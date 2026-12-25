@@ -210,6 +210,14 @@ export interface SocialProvider
   extends IAuthenticator,
     ISocialMediaIntegration {
   identifier: string;
+  // Names of the server variables the provider needs to connect a channel
+  // (PostOnce D-063). Unset ones keep it out of the add-channel screen.
+  requiredEnv?: () => string[];
+  // PostOnce (D-158): ends the platform's grant behind a stored token, where
+  // the platform has a call for that; throws when the platform refuses
+  revokeAccess?(integration: Integration): Promise<void>;
+  // what the user must do at the platform when no revoke call ends access
+  removeAccessHint?: string;
   refreshWait?: boolean;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats

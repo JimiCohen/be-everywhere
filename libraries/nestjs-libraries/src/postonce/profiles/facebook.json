@@ -1,0 +1,423 @@
+{
+  "platform": "facebook",
+  "displayName": "Facebook Pages",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://developers.facebook.com/docs/pages-api/posts",
+      "title": "Pages API: Posts",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+      "title": "Graph API Reference: Page Feed",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+      "title": "Graph API Reference: Page Photos",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/page/videos/",
+      "title": "Graph API Reference: Page Videos",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/video-api/overview",
+      "title": "Video API: Overview",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/video-api/guides/publishing",
+      "title": "Video API: Publishing",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "title": "Video API: Reels Publishing",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+      "title": "Facebook Login: Long-Lived Access Tokens",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/permissions/reference/pages_manage_posts",
+      "title": "Permissions Reference (pages_manage_posts)",
+      "read": "2026-12-15"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "utf16",
+      "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Official docs state no length or counting unit for message. utf16 chosen as conservative. Unverified."
+    },
+    "maxLength": {
+      "value": 63206,
+      "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "From playbooks/facebook.md FB-1. The Page feed reference and Pages API posts guide state no message limit. Unverified."
+    },
+    "foldChars": {
+      "value": 250,
+      "source": "https://developers.facebook.com/docs/pages-api/posts",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "From playbooks/facebook.md FB-2 (Doc B). Not in official docs. Unverified."
+    }
+  },
+  "fields": {
+    "first_comment": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Comment length limit not documented; the caption limit is applied as a guard."
+      },
+      "maxLength": {
+        "value": 63206,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Comment length limit not documented; the caption limit is applied as a guard."
+      }
+    }
+  },
+  "hashtags": {
+    "max": {
+      "value": 5,
+      "source": "https://developers.facebook.com/docs/pages-api/posts",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Playbook FB-3 cites Meta guidance (July 2025); no API limit found in official docs. Unverified; treat as guidance, not a hard API limit."
+    }
+  },
+  "mentions": {},
+  "links": {
+    "clickableInCaption": {
+      "value": true,
+      "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Feed posts accept a link param (link or message required); a link whose URL cannot be fetched makes the post fail. Clickability of raw URLs in message is not stated explicitly."
+    }
+  },
+  "mixImagesAndVideo": {
+    "value": false,
+    "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+    "verified": "2026-12-15",
+    "status": "research",
+    "note": "From research/rules (no photo+video mixing). Official docs read do not address mixing in multi-photo posts. Unverified."
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/pages-api/posts",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "POST /{page-id}/feed with message (and optional link)."
+      }
+    },
+    "image": {
+      "kind": "images",
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/bmp",
+            "image/png",
+            "image/gif",
+            "image/tiff"
+          ],
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Upload types .jpeg, .bmp, .png, .gif, .tiff. PNG recommended under 1 MB (may pixelate)."
+        },
+        "maxBytes": {
+          "value": 4000000,
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Docs: files must not exceed '4 MB' (MB vs MiB not stated). Ayrshare (secondary) reports 10 MB; the official 4 MB is used."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "carousel": {
+      "kind": "images",
+      "minItems": {
+        "value": 2,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Multi-photo post = unpublished photos attached to a feed post via attached_media. Minimum not documented; 2 is the logical minimum. Unverified."
+      },
+      "maxItems": {
+        "value": 35,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "From playbooks/facebook.md (35 images). No official maximum found in the Page feed or photos references. Unverified."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/bmp",
+            "image/png",
+            "image/gif",
+            "image/tiff"
+          ],
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxBytes": {
+          "value": 4000000,
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/photos/",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'4 MB' per photo; unpublished photos are deleted if not published within about 24 h."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "video": {
+      "kind": "video",
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/quicktime"
+          ],
+          "source": "https://www.ayrshare.com/docs/media-guidelines/facebook-pages",
+          "verified": "2026-12-15",
+          "status": "secondary",
+          "note": "Ayrshare lists MP4, MOV, AVI. Official Resumable Upload API accepts video/mp4 only (https://developers.facebook.com/docs/video-api/guides/publishing); MP4 is the safe target. Stored as MIME types (docs list file extensions)."
+        },
+        "maxBytes": {
+          "value": 10000000000,
+          "source": "https://www.ayrshare.com/docs/media-guidelines/facebook-pages",
+          "verified": "2026-12-15",
+          "status": "secondary",
+          "note": "'Max video size: 10 GB.' Not stated in official developer docs. Some sources say 4 GB."
+        },
+        "maxDurationSec": {
+          "value": 14400,
+          "source": "https://www.ayrshare.com/docs/media-guidelines/facebook-pages",
+          "verified": "2026-12-15",
+          "status": "secondary",
+          "note": "'Duration max: 4 hours.' Not stated in official developer docs."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/graph-api/reference/page/videos/",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "scheduled_publish_time for videos: 10 minutes to 6 months."
+      }
+    },
+    "reel": {
+      "kind": "video",
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4"
+          ],
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'.mp4 (recommended)'. Chroma 4:2:0, closed GOP 2-5 s, fixed frame rate, progressive scan. Stored as MIME types (docs list file extensions)."
+        },
+        "videoCodecs": {
+          "value": [
+            "h264",
+            "hevc",
+            "vp9",
+            "av1"
+          ],
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Stored as ffprobe codec_name values."
+        },
+        "audioCodecs": {
+          "value": [
+            "aac"
+          ],
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "AAC Low Complexity, 48 kHz, stereo. Stored as ffprobe codec_name values."
+        },
+        "maxBytes": {
+          "value": 2000000000,
+          "source": "https://www.ayrshare.com/docs/media-guidelines/facebook-pages",
+          "verified": "2026-12-15",
+          "status": "secondary",
+          "note": "'Max video size: 2 GB.' Official Reels guide states no file size."
+        },
+        "minDurationSec": {
+          "value": 3,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxDurationSec": {
+          "value": 90,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Reels published as a Page story are capped at 60 s."
+        },
+        "aspectMin": {
+          "value": 0.5625,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Aspect ratio '9 x 16'."
+        },
+        "aspectMax": {
+          "value": 0.5625,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "minWidth": {
+          "value": 540,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Minimum 540 x 960."
+        },
+        "minFps": {
+          "value": 24,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxFps": {
+          "value": 60,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "minAudioKbps": {
+          "value": 128,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'128kbs+'."
+        },
+        "recommendedWidth": {
+          "value": 1080,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "recommendedHeight": {
+          "value": 1920,
+          "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "safeZone": {
+        "value": {
+          "top": 0.14,
+          "bottom": 0.35,
+          "left": 0.06,
+          "right": 0.06
+        },
+        "source": "https://billo.app/blog/meta-ads-safe-zones",
+        "verified": "2026-12-15",
+        "status": "secondary",
+        "note": "Meta uses one Reels safe zone for Facebook and Instagram per third-party guides of Meta's Ads Guide (top 14 %, bottom 35 %, sides 6 %). Meta's own page could not be read; ads figures used for organic Reels as the stricter choice (D-040)."
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "reels_publishing",
+      "limit": {
+        "value": 30,
+        "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'Reels API is limited to 30 API-published posts within a 24-hour moving period.' Enforced on the publish endpoint; no live quota endpoint documented. Also 10 collaborator invitations per Page per 24 h."
+      },
+      "windowSec": 86400,
+      "scope": "account"
+    }
+  ],
+  "tokens": {
+    "accessTtlSec": {
+      "value": 5184000,
+      "source": "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Long-lived User token 'generally lasts about 60 days'. Long-lived Page access tokens obtained from it 'do not have an expiration date' and only expire or are invalidated under certain conditions."
+    },
+    "refreshable": {
+      "value": false,
+      "source": "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "No server-side refresh grant: an expired token cannot be exchanged; the user must re-authenticate. SDK-based native apps get daily auto-refresh. Page tokens normally do not need refreshing."
+    },
+    "expiryAlertsSec": {
+      "value": [
+        1209600,
+        604800,
+        172800
+      ],
+      "source": "https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: the long-lived user token cannot be refreshed server-side: alert 14 d, 7 d and 48 h before expiry."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "pages_manage_posts (depends on pages_read_engagement and pages_show_list; pages_show_list also needed) requires Meta App Review for Pages the developer does not own or manage; Advanced Access requires Business Verification. The app user must be able to perform CREATE_CONTENT on the Page and the app uses a Page access token.",
+      "source": "https://developers.facebook.com/docs/permissions/reference/pages_manage_posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Video API overview: 'All permissions require App Review.' (https://developers.facebook.com/docs/video-api/overview). Groups publishing is not available (research: removed 22 April 2024, not re-verified)."
+    },
+    "beforeApproval": {
+      "value": "Without App Review the app can only publish to Pages managed by people with roles on the app (data the developer owns or manages).",
+      "source": "https://developers.facebook.com/docs/permissions/reference/pages_manage_posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Paraphrase of the requirement that App Review applies to apps that need access to data you do not own or manage."
+    }
+  }
+}

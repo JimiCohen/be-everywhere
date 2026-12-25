@@ -57,6 +57,12 @@ import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farc
 import { WalletProvider } from '@gitroom/backend/services/auth/providers/wallet.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
 import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
+import { PostOnceController, PostOnceHealthController } from '@gitroom/backend/api/routes/postonce.controller';
+import { PostOnceMediaController } from '@gitroom/backend/api/routes/postonce-media.controller';
+import { PostOnceScheduleController } from '@gitroom/backend/api/routes/postonce-schedule.controller';
+import { PostOnceComposeController } from '@gitroom/backend/api/routes/postonce-compose.controller';
+import { PostOnceVoiceController } from '@gitroom/backend/api/routes/postonce-voice.controller';
+import { PostOnceGoldenController } from '@gitroom/backend/api/routes/postonce-golden.controller';
 
 const authenticatedController = [
   UsersController,
@@ -80,6 +86,12 @@ const authenticatedController = [
   OAuthAuthorizedController,
   AnnouncementsController,
   AdminController,
+  PostOnceController,
+  PostOnceMediaController,
+  PostOnceScheduleController,
+  PostOnceComposeController,
+  PostOnceVoiceController,
+  PostOnceGoldenController,
 ];
 @Module({
   imports: [UploadModule],
@@ -97,6 +109,7 @@ const authenticatedController = [
         AuthController,
         PublicController,
         MonitorController,
+        PostOnceHealthController,
         EnterpriseController,
         NoAuthIntegrationsController,
         OAuthController,

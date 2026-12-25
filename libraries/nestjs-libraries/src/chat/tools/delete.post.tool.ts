@@ -69,7 +69,13 @@ If the post cannot be deleted, the result contains output.errors explaining why.
           };
         }
 
-        await this._postsService.deletePost(organizationId, post.group);
+        try {
+          await this._postsService.deletePost(organizationId, post.group);
+        } catch (err: any) {
+          return {
+            output: { errors: err?.message || 'Failed to delete the post' },
+          };
+        }
 
         return { output: { postId: post.id } };
       },

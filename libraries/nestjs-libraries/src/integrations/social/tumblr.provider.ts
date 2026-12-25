@@ -88,6 +88,7 @@ type TumblrContentBlock =
 export class TumblrProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 3;
   identifier = 'tumblr';
+  requiredEnv = () => ['TUMBLR_CLIENT_ID', 'TUMBLR_CLIENT_SECRET'];
   name = 'Tumblr';
   isBetweenSteps = true;
   scopes = ['write', 'offline_access'];

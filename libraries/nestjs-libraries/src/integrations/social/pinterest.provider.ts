@@ -53,6 +53,7 @@ export class PinterestProvider
   implements SocialProvider
 {
   identifier = 'pinterest';
+  requiredEnv = () => ['PINTEREST_CLIENT_ID', 'PINTEREST_CLIENT_SECRET'];
   name = 'Pinterest';
   isBetweenSteps = false;
   scopes = [

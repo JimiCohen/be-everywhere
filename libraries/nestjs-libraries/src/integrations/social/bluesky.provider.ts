@@ -237,9 +237,14 @@ type BlueskyPendingData = {
 export class BlueskyProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 6; // Bluesky limits are per account and per IP
   identifier = 'bluesky';
+  // PostOnce (D-158)
+  removeAccessHint =
+    'Also delete the app password you made for it in Bluesky: Settings, Privacy and security, App passwords.';
   name = 'Bluesky';
+  // PostOnce (D-160): atproto.com/specs/xrpc asks apps to remind people to
+  // use an app password; it was telling them to switch two-factor off
   toolTip =
-    'We don’t currently support two-factor authentication. If it’s enabled on Bluesky, you’ll need to disable it.';
+    'Use an app password, not your main Bluesky password. You make one in Bluesky: Settings, Privacy and security, App passwords.';
   isBetweenSteps = false;
   scopes = ['write:statuses', 'profile', 'write:media'];
   editor = 'normal' as const;
@@ -277,13 +282,15 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       },
       {
         key: 'identifier',
-        label: 'Identifier',
+        label: 'Handle or email',
         validation: `/^.+$/`,
         type: 'text' as const,
       },
       {
         key: 'password',
-        label: 'Password',
+        label: 'App password',
+        // PostOnce (D-160): shown beside the field, also when reconnecting
+        hint: 'Make one in Bluesky: Settings, Privacy and security, App passwords.',
         validation: `/^.{3,}$/`,
         type: 'password' as const,
       },
@@ -647,7 +654,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
         const reason = (err as any)?.message || String(err);
         throw new BadBody(
           'bluesky',
-          JSON.stringify({ message: reason }),
+          JSON.stringify({ message: reason, status: (err as any)?.status }),
           {} as any,
           `Could not prepare the post for Bluesky, nothing was published: ${reason}`
         );
@@ -693,7 +700,7 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
       ) {
         throw new BadBody(
           'bluesky',
-          JSON.stringify(err?.error || err?.message || {}),
+          JSON.stringify({ error: err?.error, message: err?.message }),
           {} as any,
           'Bluesky rejected the post, nothing was published, please check the content and try again'
         );

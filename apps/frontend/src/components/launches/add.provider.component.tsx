@@ -20,6 +20,7 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
@@ -220,10 +221,13 @@ export const CustomVariables: FC<{
       }
       const { url } = await response.json();
       modals.closeAll();
+      // PostOnce (D-172): after the #, so the password never reaches a server log
       gotoUrl(
-        `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(data)
-        ).toString('base64')}${onboarding ? '&onboarding=true' : ''}`
+        `/integrations/social/${identifier}?state=${url}${
+          onboarding ? '&onboarding=true' : ''
+        }#code=${encodeURIComponent(
+          Buffer.from(JSON.stringify(data)).toString('base64')
+        )}`
       );
     },
     [variables, onboarding]
@@ -398,9 +402,11 @@ export const useExtensionConnect = () => {
         }
         const { url } = await response.json();
         modal.closeAll();
-        window.location.href = `/integrations/social/${identifier}?state=${url}&code=${Buffer.from(
-          JSON.stringify(cookieResponse.cookies)
-        ).toString('base64')}${params.onboarding ? '&onboarding=true' : ''}`;
+        window.location.href = `/integrations/social/${identifier}?state=${url}${
+          params.onboarding ? '&onboarding=true' : ''
+        }#code=${encodeURIComponent(
+          Buffer.from(JSON.stringify(cookieResponse.cookies)).toString('base64')
+        )}`;
       } catch {
         toaster.show(
           t(
@@ -452,7 +458,7 @@ const ChromeExtensionWarning: FC<{
           We will store your cookies securely to facilitate the connection.
         </li>
         <li>
-          Postiz does not take responsibility for any issues arising or account
+          {BRAND.name} does not take responsibility for any issues arising or account
           termination due to the use of this method.
         </li>
       </ul>
@@ -490,6 +496,8 @@ export const AddProviderComponent: FC<{
     isExternal: boolean;
     isWeb3: boolean;
     isChromeExtension?: boolean;
+    // PostOnce D-063: false when the server lacks the platform's app credentials
+    configured?: boolean;
     extensionCookies?: Array<{
       name: string;
       domain: string;
@@ -547,7 +555,18 @@ export const AddProviderComponent: FC<{
           if (response.status === 402) {
             return;
           }
-          const { url } = await response.json();
+          const { url, msg } = await response.json();
+          if (!url) {
+            toaster.show(
+              msg ||
+                t(
+                  'could_not_connect_to_platform',
+                  'Could not connect to the platform'
+                ),
+              'warning'
+            );
+            return;
+          }
           modal.openModal({
             title: `Add ${capitalize(identifier)}`,
             withCloseButton: true,
@@ -561,9 +580,9 @@ export const AddProviderComponent: FC<{
               >
                 <Web3Providers
                   onComplete={(code, newState) => {
-                    window.location.href = `/integrations/social/${identifier}?code=${encodeURIComponent(code)}&state=${newState}${
+                    window.location.href = `/integrations/social/${identifier}?state=${newState}${
                       onboarding ? '&onboarding=true' : ''
-                    }`;
+                    }#code=${encodeURIComponent(code)}`;
                   }}
                   nonce={url}
                 />
@@ -592,13 +611,14 @@ export const AddProviderComponent: FC<{
           if (response.status === 402) {
             return;
           }
-          const { url, err } = await response.json();
-          if (err) {
+          const { url, err, msg } = await response.json();
+          if (err || !url) {
             toaster.show(
-              t(
-                'could_not_connect_to_platform',
-                'Could not connect to the platform'
-              ),
+              msg ||
+                t(
+                  'could_not_connect_to_platform',
+                  'Could not connect to the platform'
+                ),
               'warning'
             );
             return;
@@ -721,24 +741,31 @@ export const AddProviderComponent: FC<{
               }
 
               return (
+                item.configured !== false &&
                 !item.isExternal &&
                 !item.isWeb3 &&
                 !item.isChromeExtension &&
                 !item.customFields
               );
             })
+            // PostOnce (D-172): what can be connected today comes first
+            .sort((a, b) => Number(a.configured === false) - Number(b.configured === false))
             .map((item) => (
               <div
                 key={item.identifier}
-                onClick={getSocialLink(
-                  props.invite,
-                  item.identifier,
-                  item.isExternal,
-                  item.isWeb3,
-                  item.isChromeExtension,
-                  item.customFields
-                )}
-                {...(!!item.toolTip
+                {...(item.configured === false
+                  ? { 'aria-disabled': true }
+                  : {
+                      onClick: getSocialLink(
+                        props.invite,
+                        item.identifier,
+                        item.isExternal,
+                        item.isWeb3,
+                        item.isChromeExtension,
+                        item.customFields
+                      ),
+                    })}
+                {...(!!item.toolTip && item.configured !== false
                   ? {
                       'data-tooltip-id': 'tooltip',
                       'data-tooltip-content': item.toolTip,
@@ -748,7 +775,10 @@ export const AddProviderComponent: FC<{
                   isMobile
                     ? 'flex-row h-[72px] p-[16px]'
                     : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
-                  'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px] cursor-pointer'
+                  'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px]',
+                  item.configured === false
+                    ? 'opacity-50 cursor-not-allowed'
+                    : 'cursor-pointer'
                 )}
               >
                 <div>
@@ -768,7 +798,12 @@ export const AddProviderComponent: FC<{
                   )}
                 >
                   {item.name}
-                  {!!item.toolTip && !isMobile && (
+                  {item.configured === false && (
+                    <div className="text-[12px] text-textItemBlur">
+                      {t('not_set_up_yet', 'Not set up yet')}
+                    </div>
+                  )}
+                  {!!item.toolTip && item.configured !== false && !isMobile && (
                     <svg
                       width="15"
                       height="15"

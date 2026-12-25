@@ -47,6 +47,28 @@ model Organization {
   webhooks            Webhooks[]
   oauthApp            OAuthApp[]
   oauthAuthorizations OAuthAuthorization[]
+  // PostOnce back-relations (begin)
+  poComposedPosts     ComposedPost[]
+  poVoiceProfile      VoiceProfile?
+  poHandleMap         HandleMapEntry[]
+  poBrandFacts        BrandFact[]
+  poAlerts            PostOnceAlert[]
+  poPushSubscriptions PushSubscription[]
+  poConnectionHealth  ConnectionHealth[]
+  poImportJobs        ImportJob[]
+  poBackfillPlans     BackfillPlan[]
+  poGoldenScores      GoldenScore[]
+  poApprovalSteps     ApprovalStep[]
+  poReportShares      ReportShare[]
+  poRenewalReminders  RenewalReminder[]
+  poVariants          PostVariant[]
+  poTargets           PublishTarget[]
+  poAttempts          PublishAttempt[]
+  poTransitions       TargetTransition[]
+  poRenditions        Rendition[]
+  poImportedPosts     ImportedPost[]
+  poCaptionBriefs     CaptionBrief[]
+  // PostOnce back-relations (end)
 
   @@index([apiKey])
   @@index([streakSince])
@@ -244,6 +266,8 @@ model Media {
   agencies           SocialMediaAgency[]
   userPicture        User[]
   oauthApps          OAuthApp[]
+  // PostOnce back-relation
+  poRenditions       Rendition[]
 
   // The media library: the count is answered from this index alone and the
   // newest-first page is read in index order. With organizationId only, both
@@ -414,6 +438,12 @@ model Integration {
   plugs                 Plugs[]
   posts                 Post[]
 
+  // PostOnce back-relations
+  poVariants   PostVariant[]
+  poTargets    PublishTarget[]
+  poHealth     ConnectionHealth?
+  poImportJobs ImportJob[]
+
   @@unique([organizationId, internalId])
   @@index([internalId])
   @@index([rootInternalId])
@@ -515,6 +545,9 @@ model Post {
   submittedForOrder          Orders?                   @relation(fields: [submittedForOrderId], references: [id])
   submittedForOrganization   Organization?             @relation("submittedForOrg", fields: [submittedForOrganizationId], references: [id])
   tags                       TagsPosts[]
+
+  // PostOnce back-relation
+  poTargets PublishTarget[]
 
   @@index([group])
   @@index([batchId])
@@ -1947,3 +1980,479 @@ model Announcement {
   color       AnnouncementColor @default(INFO)
   createdAt   DateTime          @default(now())
 }
+
+// ============================================================================
+// PostOnce additions (docs/PLAN.md "Data model additions"). Begin.
+// Every table carries organizationId (AR-0.1). Upstream models only gain the
+// marked back-relation blocks Prisma requires.
+// ============================================================================
+
+enum PublishTargetState {
+  draft
+  scheduled
+  preflight_passed
+  publishing
+  processing
+  published
+  verified
+  failed
+  needs_attention
+  manual_pending
+  done_manually
+  skipped
+}
+
+enum PostIntent {
+  value_first
+  ask
+}
+
+enum ProviderType {
+  native
+  bridge
+  manual_assist
+}
+
+enum ConnectionState {
+  connected
+  expiring
+  sandbox_only
+  awaiting_review
+  approved
+  broken
+}
+
+enum PostOnceJobStatus {
+  pending
+  running
+  paused
+  completed
+  failed
+  cancelled
+}
+
+model ComposedPost {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  createdById    String?
+  masterCaption  String
+  link           String?
+  goal           String?
+  intent         PostIntent    @default(value_first)
+  notes          String?
+  timeZone       String
+  localTime      String
+  scheduledAt    DateTime?
+  perTargetTimes Boolean       @default(false)
+  brief          Json?
+  briefHash      String?
+  backfillPlanId String?
+  backfillPlan   BackfillPlan? @relation(fields: [backfillPlanId], references: [id])
+  importedPostId String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
+  variants       PostVariant[]
+
+  @@index([organizationId, scheduledAt, deletedAt])
+  @@index([backfillPlanId])
+}
+
+model PostVariant {
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  composedPostId  String
+  composedPost    ComposedPost    @relation(fields: [composedPostId], references: [id])
+  integrationId   String
+  integration     Integration     @relation(fields: [integrationId], references: [id])
+  format          String
+  fields          Json
+  schemaVersion   Int             @default(1)
+  profileVersion  Int
+  locked          Boolean         @default(false)
+  enabled         Boolean         @default(true)
+  explanation     String?
+  validation      Json?
+  fidelity        Json?
+  attempts        Int             @default(0)
+  linkPlacement   String?
+  costEstimateUsd Decimal?        @db.Decimal(10, 4)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  deletedAt       DateTime?
+  targets         PublishTarget[]
+
+  @@unique([composedPostId, integrationId, format])
+  @@index([organizationId])
+  @@index([integrationId])
+}
+
+model PublishTarget {
+  id                  String             @id @default(cuid())
+  organizationId      String
+  organization        Organization       @relation(fields: [organizationId], references: [id])
+  variantId           String
+  variant             PostVariant        @relation(fields: [variantId], references: [id])
+  postId              String
+  post                Post               @relation(fields: [postId], references: [id])
+  integrationId       String
+  integration         Integration        @relation(fields: [integrationId], references: [id])
+  occurrenceKey       String             @default("once")
+  idempotencyKey      String             @unique
+  // AR-2.3: one target per channel, due time and approved text while it waits; cleared when skipped or moved (D-099)
+  scheduleKey         String?            @unique
+  state               PublishTargetState @default(draft)
+  providerType        ProviderType       @default(native)
+  // AR-2.4: IANA zone + local wall-clock time next to the computed instant
+  timeZone            String?
+  localTime           String?
+  dueAt               DateTime?
+  // earliest next automatic attempt after a transient error (AR-2.9)
+  retryAt             DateTime?
+  // when the owner last asked for a retry; the late limit counts from it (D-164)
+  retryRequestedAt    DateTime?
+  leaseExpiresAt      DateTime?
+  claimedAt           DateTime?
+  claimedBy           String?
+  // set under the current claim just before the platform call (AR-2.13)
+  callStartedAt       DateTime?
+  attemptCount        Int                @default(0)
+  publishedAt         DateTime?
+  preflightDayAt      DateTime?
+  preflightFinalAt    DateTime?
+  approvedContentHash String?
+  approvalStatus      String?
+  externalId          String?
+  permalink           String?
+  verifiedAt          DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  attempts            PublishAttempt[]
+  transitions         TargetTransition[]
+
+  @@unique([postId, integrationId, occurrenceKey])
+  @@index([state, dueAt])
+  @@index([state, retryAt])
+  @@index([state, leaseExpiresAt])
+  @@index([organizationId])
+  @@index([integrationId, state, dueAt])
+}
+
+model PublishAttempt {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  targetId       String
+  target         PublishTarget @relation(fields: [targetId], references: [id])
+  claimId        String?
+  startedAt      DateTime      @default(now())
+  callStartedAt  DateTime?
+  finishedAt     DateTime?
+  // published, processing, transient, permanent, unknown (may have posted), no_adapter
+  outcome        String?
+  httpStatus     Int?
+  rawCode        String?
+  rawResponse    Json?
+  reason         String?
+  userHint       String?
+  retryable      Boolean       @default(false)
+
+  @@index([targetId, startedAt])
+  @@index([organizationId])
+}
+
+model TargetTransition {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  targetId       String
+  target         PublishTarget       @relation(fields: [targetId], references: [id])
+  fromState      PublishTargetState?
+  toState        PublishTargetState
+  actor          String
+  note           String?
+  attemptId      String?
+  // AR-2.7: raw platform response, credentials scrubbed
+  rawResponse    Json?
+  createdAt      DateTime            @default(now())
+
+  @@index([targetId, createdAt])
+  @@index([organizationId])
+}
+
+model Rendition {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  mediaId        String
+  media          Media             @relation(fields: [mediaId], references: [id])
+  platform       String
+  format         String
+  profileVersion Int
+  /// 0 for a whole rendition; 1..n for the parts of an approved split (AR-4.6)
+  part           Int               @default(0)
+  /// "" for a rendition of this media alone; for a document built from several media (AR-4.11), a hash of their IDs, so two documents never share a row
+  variant        String            @default("")
+  /// paused = waiting for the owner (duration proposal or a refused request)
+  status         PostOnceJobStatus @default(pending)
+  progress       Int               @default(0)
+  probe          Json?
+  cropBox        Json?
+  /// approved cut window { startSec, endSec } (AR-4.6)
+  edit           Json?
+  /// automatic changes with rule IDs (AR-0.2) and warnings such as ALL-11
+  changes        Json?
+  issues         Json?
+  /// duration proposal the owner must answer (AR-4.6)
+  proposal       Json?
+  /// a crop offered instead of padding or for the playbook's ratio; applied only when the owner approves (ALL-14)
+  reframe        Json?
+  /// a document built from several media (AR-4.11): their IDs in page order
+  sources        Json?
+  coverFrameSec  Float?
+  coverPublicUrl String?
+  burnedCaptions Boolean           @default(false)
+  /// hash of what shaped the file (edit, captions, aspect, cover time, overrides); a finished rendition is reused only for the same request
+  requestKey     String?
+  path           String?
+  publicUrl      String?
+  error          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([mediaId, platform, format, profileVersion, part, variant])
+  @@index([organizationId])
+}
+
+model VoiceProfile {
+  id             String       @id @default(cuid())
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  rules          Json
+  examples       Json?
+  bannedWords    String[]
+  /// plain-words tone notes injected into every generation (AR-8.1)
+  tone           String[]     @default([])
+  updatedAt      DateTime     @updatedAt
+}
+
+model HandleMapEntry {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  label          String
+  platform       String
+  handle         String
+  platformRef    String?
+  verifiedAt     DateTime?
+
+  @@unique([organizationId, label, platform])
+}
+
+model BrandFact {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  fact           String
+  source         String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
+}
+
+model PostOnceAlert {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  kind           String
+  targetId       String?
+  integrationId  String?
+  channel        String
+  retryToken     String?      @unique
+  // one row per event and channel (outbox, AR-2.8)
+  dedupeKey      String?      @unique
+  payload        Json?
+  sentAt         DateTime?
+  // set when a channel could not deliver (no push device, no email provider); never a fake sentAt
+  skippedReason  String?
+  sendAttempts   Int          @default(0)
+  lastError      String?
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, readAt])
+  @@index([sentAt, skippedReason, createdAt])
+}
+
+model PushSubscription {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  endpoint       String       @unique
+  keys           Json
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, userId])
+}
+
+model ConnectionHealth {
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  integrationId   String          @unique
+  integration     Integration     @relation(fields: [integrationId], references: [id])
+  state           ConnectionState @default(connected)
+  nextRefreshAt   DateTime?
+  lastRefreshedAt DateTime?
+  reviewStatus    String?
+  lastCheckedAt   DateTime?
+  lastError       String?
+
+  @@index([organizationId])
+  @@index([state, nextRefreshAt])
+}
+
+model ImportJob {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  sourcePlatform String
+  sourceKind     String
+  integrationId  String?
+  integration    Integration?      @relation(fields: [integrationId], references: [id])
+  sourceAccount  String?
+  status         PostOnceJobStatus @default(pending)
+  cursor         String?
+  total          Int?
+  processed      Int               @default(0)
+  estimateUsd    Decimal?          @db.Decimal(10, 4)
+  error          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  posts          ImportedPost[]
+
+  @@index([organizationId, status])
+}
+
+model ImportedPost {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  importJobId    String
+  importJob      ImportJob    @relation(fields: [importJobId], references: [id])
+  sourcePlatform String
+  sourceAccount  String
+  externalId     String
+  text           String
+  media          Json?
+  postedAt       DateTime
+  permalink      String?
+  metrics        Json?
+  isReply        Boolean      @default(false)
+  isRepost       Boolean      @default(false)
+  ownedByUser    Boolean      @default(true)
+  classification String?
+  excludedReason String?
+
+  @@unique([organizationId, sourcePlatform, externalId])
+  @@index([importJobId])
+}
+
+model BackfillPlan {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  importJobId    String?
+  filters        Json
+  cadence        Json
+  targets        String[]
+  estimate       Json?
+  status         PostOnceJobStatus @default(pending)
+  confirmedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  composedPosts  ComposedPost[]
+
+  @@index([organizationId, status])
+}
+
+/// Content briefs by source hash, so the same master post is read by the model once (Phase 2b).
+model CaptionBrief {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  hash           String
+  brief          Json
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, hash])
+}
+
+model GoldenScore {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  runId          String
+  platform       String
+  caseId         String
+  model          String
+  scores         Json
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, runId, caseId, platform])
+  @@index([organizationId, runId])
+}
+
+// Model only, no screens yet (agency features, AR-1 and AR-5).
+model ApprovalStep {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  targetId       String
+  contentHash    String
+  approverId     String?
+  decision       String?
+  decidedAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, targetId])
+}
+
+model ReportShare {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  tokenHash      String       @unique
+  scope          Json
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+}
+
+model RenewalReminder {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  renewsAt       DateTime
+  remindAt       DateTime
+  sentAt         DateTime?
+
+  @@index([remindAt, sentAt])
+}
+
+// Scheduler heartbeat (AR-2.2). System-wide, holds no tenant data, so it is
+// the one PostOnce table without organizationId (D-052).
+model PostOnceSchedulerRun {
+  name           String    @id
+  lastRunAt      DateTime?
+  lastOk         Boolean   @default(false)
+  lastError      String?
+  staleAlertedAt DateTime?
+  updatedAt      DateTime  @updatedAt
+}
+
+// ============================================================================
+// PostOnce additions. End.
+// ============================================================================

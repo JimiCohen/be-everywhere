@@ -1,11 +1,13 @@
 export const dynamic = 'force-dynamic';
 import { Forgot } from '@gitroom/frontend/components/auth/forgot';
+import { emailReady } from '@gitroom/frontend/components/postonce/auth/email-ready';
+import { NoPasswordReset } from '@gitroom/frontend/components/postonce/auth/no-reset';
 import { Metadata } from 'next';
-import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.side';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 export const metadata: Metadata = {
-  title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Forgot Password`,
+  title: `${BRAND.name} Forgot Password`,
   description: '',
 };
 export default async function Auth() {
-  return <Forgot />;
+  return emailReady(process.env) ? <Forgot /> : <NoPasswordReset />;
 }

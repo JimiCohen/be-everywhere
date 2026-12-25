@@ -84,6 +84,10 @@ type XPendingData = {
 )
 export class XProvider extends SocialAbstract implements SocialProvider {
   identifier = 'x';
+  requiredEnv = () =>
+    process.env.X_OAUTH_VERSION === '2'
+      ? ['X_CLIENT_ID', 'X_CLIENT_SECRET']
+      : ['X_API_KEY', 'X_API_SECRET'];
   name = 'X';
   isBetweenSteps = false;
   scopes = [] as string[];
@@ -432,6 +436,52 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
 
     return false;
+  }
+
+  // PostOnce (D-158): docs.x.com/fundamentals/authentication, OAuth 2.0
+  // "revoke token" and OAuth 1.0a "POST oauth/invalidate_token"
+  async revokeAccess(integration: Integration) {
+    if (!integration.token.startsWith(OAUTH2_TOKEN_PREFIX)) {
+      const url = 'https://api.x.com/1.1/oauth/invalidate_token';
+      return this.revokeCall(url, {
+        Authorization: this.authorization('POST', url, integration.token),
+      });
+    }
+
+    // the refresh token first: it is what keeps the grant alive
+    const tokens = [
+      ...(integration.refreshToken
+        ? [[integration.refreshToken, 'refresh_token']]
+        : []),
+      [integration.token.slice(OAUTH2_TOKEN_PREFIX.length), 'access_token'],
+    ];
+    for (const [token, token_type_hint] of tokens) {
+      await this.revokeCall(
+        'https://api.x.com/2/oauth2/revoke',
+        {
+          Authorization: `Basic ${Buffer.from(
+            `${process.env.X_CLIENT_ID}:${process.env.X_CLIENT_SECRET}`
+          ).toString('base64')}`,
+        },
+        new URLSearchParams({ token, token_type_hint })
+      );
+    }
+  }
+
+  private async revokeCall(
+    url: string,
+    headers: Record<string, string>,
+    body?: URLSearchParams
+  ) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      signal: AbortSignal.timeout(10000),
+      ...(body ? { body } : {}),
+    });
+    if (!response.ok) {
+      throw new Error(`X answered ${response.status} to the revoke`);
+    }
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {

@@ -1,0 +1,452 @@
+{
+  "platform": "pinterest",
+  "displayName": "Pinterest",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+      "title": "Pinterest API v5 OpenAPI spec (v5.32.0, source of developers.pinterest.com/docs/api/v5)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+      "title": "Rate limits",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.pinterest.com/docs/key-concepts/access-tiers.md",
+      "title": "Understanding our access tiers",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/",
+      "title": "Set up authentication and authorization",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.pinterest.com/docs/api-features/creating-boards-and-pins/",
+      "title": "Creating boards and Pins",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+      "title": "Pinterest product specs (Help Center)",
+      "read": "2026-12-15"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "utf16",
+      "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Pinterest says 'characters' without defining the unit (JSON Schema maxLength means code points). utf16 is the conservative assumption."
+    },
+    "maxLength": {
+      "value": 800,
+      "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "PinCreate.description maxLength 800; Help Center product specs also say 800. The 500 figure is alt_text's limit, not description's."
+    }
+  },
+  "fields": {
+    "title": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Pinterest says 'characters' without defining the unit (JSON Schema maxLength means code points). utf16 is the conservative assumption."
+      },
+      "maxLength": {
+        "value": 100,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "PinCreate.title maxLength 100; Help Center agrees."
+      },
+      "foldChars": {
+        "value": 40,
+        "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "First 40 characters may show in feeds (30 for double-byte languages)."
+      }
+    },
+    "alt_text": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Pinterest says 'characters' without defining the unit (JSON Schema maxLength means code points). utf16 is the conservative assumption."
+      },
+      "maxLength": {
+        "value": 500,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "PinCreate.alt_text maxLength 500."
+      }
+    },
+    "link": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "research",
+        "note": "Pinterest says 'characters' without defining the unit (JSON Schema maxLength means code points). utf16 is the conservative assumption."
+      },
+      "maxLength": {
+        "value": 2048,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "PinCreate.link maxLength 2048. One destination link per Pin."
+      }
+    },
+    "board_id": {
+      "counting": {
+        "value": "codepoints",
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Numeric string, pattern ^\\d+$."
+      },
+      "required": {
+        "value": true,
+        "source": "https://developers.pinterest.com/docs/api-features/creating-boards-and-pins/",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Required except for ad-only Pins (is_removable=true), which go to an 'Ad-only Pins' board."
+      }
+    }
+  },
+  "hashtags": {},
+  "mentions": {},
+  "links": {},
+  "mixImagesAndVideo": {
+    "value": false,
+    "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+    "verified": "2026-12-15",
+    "status": "official",
+    "note": "Organic carousels are images only (2 to 5); image+video carousels apply only to the Sales objective from catalogs."
+  },
+  "formats": {
+    "pin": {
+      "kind": "images",
+      "minItems": {
+        "value": 1,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "media_source image_url or image_base64."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png"
+          ],
+          "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "ContentType enum for base64; Help Center: .PNG or .JPEG."
+        },
+        "maxBytes": {
+          "value": 20000000,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Standard Pin max file size: desktop 20 MB, in-app 32 MB. The 10 MB research figure matches collections creatives, not standard Pins. 20 MB read as 20,000,000 bytes (conservative); the page does not say MB or MiB."
+        },
+        "recommendedWidth": {
+          "value": 1000,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "2:3 recommended; taller than 2:3 may be cut off in feeds."
+        },
+        "recommendedHeight": {
+          "value": 1500,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "altTextMaxLength": {
+          "value": 500,
+          "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "carousel": {
+      "kind": "images",
+      "minItems": {
+        "value": 2,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "multiple_image_urls / multiple_image_base64 items minItems 2."
+      },
+      "maxItems": {
+        "value": 5,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "maxItems 5; Help Center agrees (2 to 5 images)."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png"
+          ],
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxBytes": {
+          "value": 20000000,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "20 MB per image. 20 MB read as 20,000,000 bytes (conservative); the page does not say MB or MiB."
+        },
+        "aspectMin": {
+          "value": 0.6667,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Allowed ratios are exactly 1:1 or 2:3; this range is an approximation."
+        },
+        "aspectMax": {
+          "value": 1,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "altTextMaxLength": {
+          "value": 500,
+          "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "video_pin": {
+      "kind": "video",
+      "minItems": {
+        "value": 1,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "media_source video_id plus a required cover image (URL, base64 or key frame)."
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/quicktime",
+            "video/x-m4v"
+          ],
+          "source": "https://developers.pinterest.com/docs/api-features/creating-boards-and-pins/",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Three-step upload: POST /media, multipart upload to upload_url, poll GET /media/{id}, then create Pin. Stored as MIME types (docs list file extensions)."
+        },
+        "videoCodecs": {
+          "value": [
+            "h264",
+            "hevc"
+          ],
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Stored as ffprobe codec_name values."
+        },
+        "maxBytes": {
+          "value": 2000000000,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'Up to 2GB', read as 2,000,000,000 bytes (conservative)."
+        },
+        "minDurationSec": {
+          "value": 4,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxDurationSec": {
+          "value": 900,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Standard video: 4 s to 15 min. The 5 min figure in research is the Idea ad (9:16 full-screen) spec."
+        },
+        "aspectMin": {
+          "value": 0.5,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'Shorter than 1:2 (w:h), taller than 1.91:1'. Square or vertical (2:3, 4:5, 9:16) recommended."
+        },
+        "aspectMax": {
+          "value": 1.91,
+          "source": "https://help.pinterest.com/en/business/article/pinterest-product-specs",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/pinterest/api-description/blob/main/v5/openapi.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "trial-all-requests-day",
+      "limit": {
+        "value": 1000,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Trial access universal cap, per app."
+      },
+      "windowSec": 86400,
+      "scope": "app"
+    },
+    {
+      "id": "trial-org_write-day",
+      "limit": {
+        "value": 300,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "POST /pins is category org_write."
+      },
+      "windowSec": 86400,
+      "scope": "app"
+    },
+    {
+      "id": "trial-org_read-day",
+      "limit": {
+        "value": 1000,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "windowSec": 86400,
+      "scope": "app"
+    },
+    {
+      "id": "standard-all-requests-sec",
+      "limit": {
+        "value": 100,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Standard access universal cap, per user per app."
+      },
+      "windowSec": 1,
+      "scope": "user"
+    },
+    {
+      "id": "standard-org_write-min",
+      "limit": {
+        "value": 100,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Per user per app. Response headers x-ratelimit-limit/remaining/reset give live values."
+      },
+      "windowSec": 60,
+      "scope": "user"
+    },
+    {
+      "id": "standard-org_read-min",
+      "limit": {
+        "value": 1000,
+        "source": "https://developers.pinterest.com/docs/reference/rate-limits.md",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "windowSec": 60,
+      "scope": "user"
+    }
+  ],
+  "tokens": {
+    "accessTtlSec": {
+      "value": 2592000,
+      "source": "https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "30 days (expires_in 2592000)."
+    },
+    "refreshable": {
+      "value": true,
+      "source": "https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/",
+      "verified": "2026-12-15",
+      "status": "official"
+    },
+    "refreshTtlSec": {
+      "value": 5184000,
+      "source": "https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Continuous refresh token, 60 days (refresh_token_expires_in 5184000), refreshable indefinitely; each refresh returns a new one. Legacy 365-day token no longer supported."
+    },
+    "refreshEverySec": {
+      "value": 604800,
+      "source": "https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: refresh weekly; each refresh also renews the 60-day continuous refresh token."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "Trial access on approval; Standard access needs an upgrade request with a video of the OAuth flow, reviewed by Pinterest.",
+      "source": "https://developers.pinterest.com/docs/key-concepts/access-tiers.md",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Apps registered on or after 2026-09-14 may get 403 PINNER_DATA_ACCESS_DENIED reading non-business users' boards/Pins without extra authorization."
+    },
+    "beforeApproval": {
+      "value": "Trial access: Pins and boards created are visible only to their creator (Sandbox entities).",
+      "source": "https://developers.pinterest.com/docs/key-concepts/access-tiers.md",
+      "verified": "2026-12-15",
+      "status": "official"
+    }
+  }
+}

@@ -17,6 +17,10 @@ import { TemporalRegisterMissingSearchAttributesModule } from '@gitroom/nestjs-l
 import { InfiniteWorkflowRegisterModule } from '@gitroom/nestjs-libraries/temporal/infinite.workflow.register';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { PostOnceSchedulerModule } from '@gitroom/nestjs-libraries/postonce/publishing/scheduler.module';
+import { PostOnceReconcilerRegisterModule } from '@gitroom/nestjs-libraries/postonce/publishing/reconciler.register';
+import { PostOnceMediaModule } from '@gitroom/nestjs-libraries/postonce/media/media.module';
+import { PostOnceComposeModule } from '@gitroom/nestjs-libraries/postonce/composer/compose.module';
 
 @Global()
 @Module({
@@ -32,6 +36,10 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
     getTemporalModule(false),
     TemporalRegisterMissingSearchAttributesModule,
     InfiniteWorkflowRegisterModule,
+    PostOnceSchedulerModule,
+    PostOnceReconcilerRegisterModule,
+    PostOnceMediaModule,
+    PostOnceComposeModule,
     ThrottlerModule.forRoot({
       throttlers: [
         {

@@ -24,6 +24,7 @@ import {
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { PublishingRepository } from '@gitroom/nestjs-libraries/postonce/publishing/publishing.repository';
 import {
   setHeartbeatDetails,
   withHeartbeat,
@@ -105,12 +106,16 @@ export class PostActivity {
     private _refreshIntegrationService: RefreshIntegrationService,
     private _webhookService: WebhooksService,
     private _temporalService: TemporalService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    // PostOnce D-080: rows a PostOnce target publishes are never sent by these workflows
+    private _postOnce: PublishingRepository
   ) {}
 
   @ActivityMethod()
   async getIntegrationById(orgId: string, id: string) {
-    return this._integrationService.getIntegrationById(orgId, id);
+    return this._integrationService.encryptTokens(
+      await this._integrationService.getIntegrationById(orgId, id)
+    );
   }
 
   @ActivityMethod()
@@ -170,11 +175,22 @@ export class PostActivity {
       }
     }
     const post = await this._postService.getPostById(postId, orgId);
-    if (post.deletedAt) {
+    if (post.deletedAt || (await this._postOnce.ownsUpstreamPost(post.id))) {
       return false;
     }
 
-    return reanchorInterval(post);
+    return this.encryptChannel(reanchorInterval(post));
+  }
+
+  // PostOnce (D-169): a post is loaded with its channel, and what an activity
+  // returns stays in the job history until a day after the job ends
+  private async encryptChannel(post: any) {
+    return {
+      ...post,
+      integration: await this._integrationService.encryptTokens(
+        post.integration
+      ),
+    };
   }
 
   @ActivityMethod()
@@ -193,14 +209,23 @@ export class PostActivity {
       true,
       orgId
     );
-    if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
+    if (
+      !getPosts ||
+      getPosts.length === 0 ||
+      getPosts[0].parentPostId ||
+      (await this._postOnce.ownsUpstreamPost(getPosts[0].id))
+    ) {
       return [];
     }
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
     const [root, ...comments] = getPosts.map(slimPost);
-    return [reanchorInterval(root), ...comments];
+    return Promise.all(
+      [reanchorInterval(root), ...comments].map((post) =>
+        this.encryptChannel(post)
+      )
+    );
   }
 
   @ActivityMethod()
@@ -572,6 +597,10 @@ export class PostActivity {
 
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
+    // a workflow stopped by the PostOnce guard above leaves the row as PostOnce wrote it
+    if (await this._postOnce.ownsUpstreamPost(id)) {
+      return;
+    }
     await this._postService.changeState(id, state, err, body);
   }
 
@@ -688,7 +717,7 @@ export class PostActivity {
         await timer(10000);
       }
 
-      return refresh;
+      return await this._integrationService.encryptRefreshed(refresh);
     } catch (err) {
       await this._refreshIntegrationService.setBetweenSteps(
         integration,
@@ -733,7 +762,7 @@ export class PostActivity {
         await timer(10000);
       }
 
-      return refresh;
+      return await this._integrationService.encryptRefreshed(refresh);
     } catch (err) {
       await this._refreshIntegrationService.setBetweenSteps(
         integration,

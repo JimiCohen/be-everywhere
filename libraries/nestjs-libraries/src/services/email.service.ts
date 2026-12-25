@@ -7,6 +7,7 @@ import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
+import { brandText } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 @Injectable()
 export class EmailService {
@@ -67,6 +68,10 @@ export class EmailService {
     if (to.indexOf('@') === -1) {
       return;
     }
+
+    // D-060, D-064: emails name the product as BRAND.name
+    subject = brandText(subject);
+    html = brandText(html);
 
     if (!process.env.EMAIL_FROM_ADDRESS || !process.env.EMAIL_FROM_NAME) {
       console.log(

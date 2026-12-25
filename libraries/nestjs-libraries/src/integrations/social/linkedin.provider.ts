@@ -63,19 +63,14 @@ type LinkedinPendingData = {
 )
 export class LinkedinProvider extends SocialAbstract implements SocialProvider {
   identifier = 'linkedin';
+  requiredEnv = () => ['LINKEDIN_CLIENT_ID', 'LINKEDIN_CLIENT_SECRET'];
   name = 'LinkedIn';
   oneTimeToken = true;
 
   isBetweenSteps = false;
-  scopes = [
-    'openid',
-    'profile',
-    'w_member_social',
-    'r_basicprofile',
-    'rw_organization_admin',
-    'w_organization_social',
-    'r_organization_social',
-  ];
+  // PostOnce D-077: a self-serve app (Share on LinkedIn + Sign In with OpenID Connect) grants only
+  // these; the organization scopes need the Community Management API review. Pages keep theirs.
+  scopes = ['openid', 'profile', 'w_member_social'];
   override maxConcurrentJob = 8; // LinkedIn limits are daily budgets
   refreshWait = true;
   refreshRepeat = true;

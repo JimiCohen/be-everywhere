@@ -1,0 +1,32 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+
+/** What the compose flow reads besides channels: saved brand facts and the picked media with their renditions. Scoped by organization (AR-0.1). */
+@Injectable()
+export class ComposeRepository {
+  constructor(
+    private _brandFact: PrismaRepository<'brandFact'>,
+    private _media: PrismaRepository<'media'>,
+  ) {}
+
+  async brandFacts(organizationId: string) {
+    const rows = await this._brandFact.model.brandFact.findMany({ where: { organizationId }, orderBy: { createdAt: 'asc' }, select: { fact: true } });
+    return rows.map((r) => r.fact);
+  }
+
+  async media(organizationId: string, ids: string[]) {
+    const rows = await this._media.model.media.findMany({
+      where: { organizationId, id: { in: ids }, deletedAt: null },
+      select: {
+        id: true,
+        type: true,
+        alt: true,
+        poRenditions: {
+          where: { organizationId, part: 0, variant: '' },
+          select: { platform: true, format: true, status: true, probe: true, publicUrl: true },
+        },
+      },
+    });
+    return rows.map(({ poRenditions, ...m }) => ({ ...m, renditions: poRenditions }));
+  }
+}

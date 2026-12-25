@@ -382,7 +382,16 @@ export class UsersController {
       }
     }
 
-    await this._userService.deleteAccount(user.id);
+    try {
+      await this._userService.deleteAccount(user.id);
+    } catch (err) {
+      console.error(err);
+      // PostOnce (D-176): it goes on where it stopped
+      throw new HttpException(
+        'We could not finish deleting your account. Some of it may be gone already: waiting posts are cancelled first, then channels are disconnected. Press Delete Account again to finish.',
+        500
+      );
+    }
 
     return this.logout(response);
   }

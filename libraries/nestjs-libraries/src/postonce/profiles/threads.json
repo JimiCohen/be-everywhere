@@ -1,0 +1,373 @@
+{
+  "platform": "threads",
+  "displayName": "Threads",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://developers.facebook.com/docs/threads/posts",
+      "title": "Threads API: Posts (publishing)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/overview",
+      "title": "Threads API: Overview (media specs and rate limits)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/troubleshooting",
+      "title": "Threads API: Troubleshooting",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/get-started",
+      "title": "Threads API: Get Started",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/get-started/long-lived-tokens",
+      "title": "Threads API: Long-Lived Tokens",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/changelog",
+      "title": "Threads API: Changelog",
+      "read": "2026-12-15"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "emoji-bytes",
+      "source": "https://developers.facebook.com/docs/threads/posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "500 characters, with each emoji counted as its UTF-8 byte length (Threads API limits page)."
+    },
+    "maxLength": {
+      "value": 500,
+      "source": "https://developers.facebook.com/docs/threads/posts",
+      "verified": "2026-12-15",
+      "status": "official"
+    }
+  },
+  "fields": {},
+  "hashtags": {
+    "max": {
+      "value": 1,
+      "source": "https://developers.facebook.com/docs/threads/posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'Only one topic tag is allowed per post.' For in-text tags the first valid one is used. No periods or ampersands."
+    },
+    "maxLength": {
+      "value": 50,
+      "source": "https://developers.facebook.com/docs/threads/posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'at least 1 character and no more than 50 characters long'."
+    }
+  },
+  "mentions": {},
+  "links": {
+    "max": {
+      "value": 5,
+      "source": "https://developers.facebook.com/docs/threads/posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'restricted to 5 or fewer'. Since 22 Dec 2025 more than 5 links fails with THREADS_API__LINK_LIMIT_EXCEEDED. link_attachment only on text-only posts."
+    }
+  },
+  "mixImagesAndVideo": {
+    "value": true,
+    "source": "https://developers.facebook.com/docs/threads/posts",
+    "verified": "2026-12-15",
+    "status": "official",
+    "note": "Carousels: 'limited to 20 images, videos, or a mix of the two.'"
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "image": {
+      "kind": "images",
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "sRGB; other color spaces converted."
+        },
+        "maxBytes": {
+          "value": 8000000,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'8 MB maximum'; MB vs MiB not stated."
+        },
+        "aspectMax": {
+          "value": 10,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Aspect ratio limit '10:1'."
+        },
+        "minWidth": {
+          "value": 320,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Scaled up if smaller."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "carousel": {
+      "kind": "images",
+      "minItems": {
+        "value": 2,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'Carousels require a minimum of two children.'"
+      },
+      "maxItems": {
+        "value": 20,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Conflict 2-20 vs 2-10 settled: 20. Changelog 19 Sep 2024: 'Carousel posts are now allowed up to 20 images, videos, or a mix of the two.' Counts as one post."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxBytes": {
+          "value": 8000000,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/quicktime"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Stored as MIME types (docs list file extensions)."
+        },
+        "maxBytes": {
+          "value": 1000000000,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'1 GB maximum'; GB vs GiB not stated."
+        },
+        "maxDurationSec": {
+          "value": 300,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "video": {
+      "kind": "video",
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/quicktime"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'MOV or MP4 (MPEG-4 Part 14), no edit lists, moov atom at the front of the file.' Progressive, closed GOP, 4:2:0, VBR max 100 Mbps; audio 48 kHz max, mono or stereo. Stored as MIME types (docs list file extensions)."
+        },
+        "videoCodecs": {
+          "value": [
+            "h264",
+            "hevc"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "audioCodecs": {
+          "value": [
+            "aac"
+          ],
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxBytes": {
+          "value": 1000000000,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'1 GB maximum'; GB vs GiB not stated."
+        },
+        "maxDurationSec": {
+          "value": 300,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'300 seconds (5 minutes) maximum'; minimum is just greater than 0 s."
+        },
+        "aspectMin": {
+          "value": 0.01,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "0.01:1 to 10:1, 9:16 recommended."
+        },
+        "aspectMax": {
+          "value": 10,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxWidth": {
+          "value": 1920,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "minFps": {
+          "value": 23,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxFps": {
+          "value": 60,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "minAudioKbps": {
+          "value": 128,
+          "source": "https://developers.facebook.com/docs/threads/overview",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'128 kbps' stated without min/max qualifier."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/threads/posts",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "threads_publishing_limit",
+      "limit": {
+        "value": 250,
+        "source": "https://developers.facebook.com/docs/threads/overview",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'250 API-published posts within a rolling 24-hour period.' Carousels count as one post."
+      },
+      "windowSec": 86400,
+      "scope": "user",
+      "liveEndpoint": "GET /{threads-user-id}/threads_publishing_limit?fields=quota_usage,config"
+    },
+    {
+      "id": "threads_reply_limit",
+      "limit": {
+        "value": 1000,
+        "source": "https://developers.facebook.com/docs/threads/overview",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'1,000 replies within a rolling 24-hour period.' Thread chains (self-replies) count here. Requires threads_manage_replies to read."
+      },
+      "windowSec": 86400,
+      "scope": "user",
+      "liveEndpoint": "GET /{threads-user-id}/threads_publishing_limit?fields=reply_quota_usage,reply_config"
+    },
+    {
+      "id": "threads_delete_limit",
+      "limit": {
+        "value": 100,
+        "source": "https://developers.facebook.com/docs/threads/overview",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'100 deletions within a rolling 24-hour period.' Requires threads_delete to read."
+      },
+      "windowSec": 86400,
+      "scope": "user",
+      "liveEndpoint": "GET /{threads-user-id}/threads_publishing_limit?fields=delete_quota_usage,delete_config"
+    }
+  ],
+  "tokens": {
+    "accessTtlSec": {
+      "value": 5184000,
+      "source": "https://developers.facebook.com/docs/threads/get-started/long-lived-tokens",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'Long-lived tokens are valid for 60 days.' Short-lived tokens and auth codes: 1 hour."
+    },
+    "refreshable": {
+      "value": true,
+      "source": "https://developers.facebook.com/docs/threads/get-started/long-lived-tokens",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Refreshable when at least 24 h old and not expired; refreshed tokens are valid 60 days from refresh. For private profiles refreshing does not extend the 90-day permission grant, so they must re-authorize."
+    },
+    "refreshAtFraction": {
+      "value": 0.75,
+      "source": "https://developers.facebook.com/docs/threads/get-started/long-lived-tokens",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: refresh by day 45 of 60; tokens must be at least 24 h old to refresh, which day 45 satisfies."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "For app users without a role on the app, each permission (threads_basic, threads_content_publish, plus threads_manage_replies / threads_delete etc. as needed) must be approved through App Review and the app must be published.",
+      "source": "https://developers.facebook.com/docs/threads/get-started",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Linked Instagram account NOT required: changelog 23 Sep 2025, 'The Threads API is now available to Threads profiles without a linked Instagram account' (https://developers.facebook.com/docs/threads/changelog). Business Verification requirement not stated on the pages read."
+    },
+    "beforeApproval": {
+      "value": "Only Threads users with a role on the app (invited via App Dashboard > App roles > Roles and accepted under Website permissions in their Threads settings) can authorize and publish.",
+      "source": "https://developers.facebook.com/docs/threads/get-started",
+      "verified": "2026-12-15",
+      "status": "official"
+    }
+  }
+}

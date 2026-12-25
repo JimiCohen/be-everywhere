@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -30,6 +31,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 import { timer } from '@gitroom/helpers/utils/timer';
+import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
 import {
@@ -40,6 +42,7 @@ import { uniqBy } from 'lodash';
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { PermissionsService } from '@gitroom/backend/services/auth/permissions/permissions.service';
+import { PostOnceSchedulerService } from '@gitroom/nestjs-libraries/postonce/publishing/scheduler.service';
 
 @ApiTags('Integrations')
 @Controller('/integrations')
@@ -50,7 +53,8 @@ export class IntegrationsController {
     private _postService: PostsService,
     private _refreshIntegrationService: RefreshIntegrationService,
     private _automationService: AutomationService,
-    private _permissionsService: PermissionsService
+    private _permissionsService: PermissionsService,
+    private _scheduler: PostOnceSchedulerService
   ) {}
 
   @Post('/provider/:id/connect')
@@ -277,6 +281,8 @@ export class IntegrationsController {
     if (integrationProvider.externalUrl && !externalUrl) {
       throw new Error('Missing external url');
     }
+
+    assertProviderConfigured(integrationProvider);
 
     try {
       const getExternalUrl = integrationProvider.externalUrl
@@ -514,15 +520,12 @@ export class IntegrationsController {
     @GetOrgFromRequest() org: Organization,
     @Body('id') id: string
   ) {
-    const isTherePosts = await this._integrationService.getPostsForChannel(
-      org.id,
-      id
-    );
-    if (isTherePosts.length) {
-      for (const post of isTherePosts) {
-        this._postService.deletePost(org.id, post.group).catch((err) => {});
-      }
+    // PostOnce (D-170): without an ID the query would match every channel
+    if (!id || typeof id !== 'string') {
+      throw new BadRequestException('No channel provided');
     }
+    await this._postService.deletePostsForChannel(org.id, id);
+    await this._scheduler.cancelForChannel(org.id, id);
 
     return this._integrationService.deleteChannel(org.id, id);
   }

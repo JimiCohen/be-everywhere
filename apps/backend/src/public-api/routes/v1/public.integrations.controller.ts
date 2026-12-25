@@ -1,3 +1,4 @@
+import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import {
   BadRequestException,
   Body,
@@ -61,6 +62,7 @@ import { GetOrgActivityDto } from '@gitroom/nestjs-libraries/dtos/analytics/get.
 import { ResetCreditsDto } from '@gitroom/nestjs-libraries/dtos/billing/reset.credits.dto';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import dayjs from 'dayjs';
+import { PostOnceSchedulerService } from '@gitroom/nestjs-libraries/postonce/publishing/scheduler.service';
 
 @ApiTags('Public API')
 @Controller('/public/v1')
@@ -76,7 +78,8 @@ export class PublicIntegrationsController {
     private _adminStatsService: AdminStatsService,
     private _organizationService: OrganizationService,
     private _clippingService: ClippingService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _scheduler: PostOnceSchedulerService
   ) {}
 
   @Post('/upload')
@@ -373,6 +376,8 @@ export class PublicIntegrationsController {
       migrateTo || integration
     );
 
+    assertProviderConfigured(integrationProvider);
+
     if (integrationProvider.externalUrl) {
       throw new HttpException(
         {
@@ -597,15 +602,8 @@ export class PublicIntegrationsController {
     @Param('id') id: string
   ) {
     Sentry.metrics.count('public_api-request', 1);
-    const isTherePosts = await this._integrationService.getPostsForChannel(
-      org.id,
-      id
-    );
-    if (isTherePosts.length) {
-      for (const post of isTherePosts) {
-        this._postsService.deletePost(org.id, post.group).catch(() => {});
-      }
-    }
+    await this._postsService.deletePostsForChannel(org.id, id);
+    await this._scheduler.cancelForChannel(org.id, id);
 
     return this._integrationService.deleteChannel(org.id, id);
   }

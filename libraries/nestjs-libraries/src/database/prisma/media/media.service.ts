@@ -183,6 +183,18 @@ export class MediaService {
     );
   }
 
+  // PostOnce (D-176): a video cover is not shown in the library, and once it is
+  // replaced nothing names it. Its own row finds it when the account is deleted
+  saveHiddenFile(org: string, fileName: string, filePath: string) {
+    return this._mediaRepository.saveFile(
+      org,
+      fileName,
+      filePath,
+      undefined,
+      new Date()
+    );
+  }
+
   // Saves an upload and, when a normalizer is configured, hands it to the
   // processing workflow; the caller polls getMediaStatus until it is ready
   async saveUploadedFile(

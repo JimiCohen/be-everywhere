@@ -3,6 +3,7 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import resourcesToBackend from 'i18next-resources-to-backend';
 import { initReactI18next } from 'react-i18next/initReactI18next';
 import { fallbackLng, languages, defaultNS } from './i18n.config';
+import { brandText } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 const runsOnServerSide = typeof window === 'undefined';
 
 i18next
@@ -13,6 +14,8 @@ i18next
       return import(`./locales/${language}/${namespace}.json`);
     })
   )
+  // PostOnce (D-060): every translated string names the product PostOnce
+  .use({ type: 'postProcessor', name: 'brand', process: brandText })
   .init({
     supportedLngs: languages,
     fallbackLng,
@@ -23,6 +26,7 @@ i18next
       order: ['cookie', 'header'],
     },
     preload: runsOnServerSide ? languages : [],
+    postProcess: ['brand'],
   });
 
 export default i18next;

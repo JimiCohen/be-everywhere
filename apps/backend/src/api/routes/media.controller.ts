@@ -188,6 +188,7 @@ export class MediaController {
     }
 
     if (preventSave === 'true') {
+      await this._mediaService.saveHiddenFile(org.id, file.filename, file.path);
       return { path: file.path };
     }
 

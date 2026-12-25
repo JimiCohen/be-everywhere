@@ -1,0 +1,18 @@
+{
+  "id": "gen-fixture-0001",
+  "provider": "Anthropic",
+  "model": "anthropic/claude-opus-5.5",
+  "object": "chat.completion",
+  "created": 1765800000,
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "{\"caption\":\"We planted 1,200 trees this spring.\",\"fields\":{},\"explanation\":[\"X-2: kept under 240.\",\"X-4: no hashtags.\"]}"
+      }
+    }
+  ],
+  "usage": { "prompt_tokens": 812, "completion_tokens": 164, "total_tokens": 976 }
+}

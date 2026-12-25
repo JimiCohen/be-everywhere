@@ -1,9 +1,9 @@
 'use client';
 
-import { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HttpStatusCode } from 'axios';
 import { useRouter } from 'next/navigation';
-import { Redirect } from '@gitroom/frontend/components/layout/redirect';
+import { Button } from '@gitroom/react/form/button';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { continueProviderList } from '@gitroom/frontend/components/new-launch/providers/continue-provider/list';
@@ -126,14 +126,31 @@ export const ContinueIntegration: FC<{
     return searchParams;
   }, []);
 
+  const params = useRef(modifiedParams);
+
   useEffect(() => {
+    // PostOnce (D-172): a login typed into a form comes after the #, see
+    // add.provider.component. Read here and not while rendering, when the
+    // address is still the one of the page before. It must not stay in the
+    // history.
+    const typed = new URLSearchParams(window.location.hash.substring(1)).get(
+      'code'
+    );
+    if (typed) {
+      params.current = { ...params.current, code: typed };
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
     (async () => {
       const timezone = String(newDayjs().utcOffset());
 
       // Try public endpoint first (handles both public and fallback scenarios)
       let data = await fetch(`/integrations/social-connect/${provider}`, {
         method: 'POST',
-        body: JSON.stringify({ ...modifiedParams, timezone }),
+        body: JSON.stringify({ ...params.current, timezone }),
       });
 
       // If public endpoint fails with specific errors, try authenticated endpoint
@@ -146,7 +163,7 @@ export const ContinueIntegration: FC<{
         ) {
           data = await fetch(`/integrations/social-connect/${provider}`, {
             method: 'POST',
-            body: JSON.stringify({ ...modifiedParams, timezone }),
+            body: JSON.stringify({ ...params.current, timezone }),
           });
         }
       }
@@ -257,13 +274,13 @@ export const ContinueIntegration: FC<{
         const body = JSON.stringify(
           data?.pages
             ? {
-                ...modifiedParams,
+                ...params.current,
                 pages: data.pages.map((page: any) => ({
-                  ...modifiedParams,
+                  ...params.current,
                   ...page,
                 })),
               }
-            : { ...modifiedParams, ...data }
+            : { ...params.current, ...data }
         );
         let response = await fetch(endpoint, {
           method: 'POST',
@@ -321,7 +338,7 @@ export const ContinueIntegration: FC<{
         setIsSaving(false);
       }
     },
-    [twoStepState, fetch, modifiedParams, provider, navigateOrShow]
+    [twoStepState, fetch, provider, navigateOrShow]
   );
 
   // Several pages when the provider supports it, in the app and through
@@ -452,7 +469,12 @@ export const ContinueIntegration: FC<{
                 'An error occurred. Please try again.'
               )}
           </div>
-          {logged && <Redirect url="/launches" delay={3000} />}
+          {/* PostOnce (D-172): the reason stays until the person has read it */}
+          {logged && (
+            <Button className="mt-[24px] mx-auto" onClick={() => push('/launches')}>
+              {t('postonce_back_to_channels', 'Back to your channels')}
+            </Button>
+          )}
         </div>
       </div>
     );

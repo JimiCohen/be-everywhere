@@ -3,6 +3,7 @@
 import { FC, FormEvent, useCallback, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Input } from '@gitroom/react/form/input';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 // Where the consent screen may send the browser after the server answers:
 // the client's callback, a web or app (cursor://) address, never a scheme the
@@ -100,7 +101,7 @@ export const OAuthSelfHosted: FC<{
       <div className="flex flex-col gap-[4px]">
         <div className="text-[16px] font-semibold">Use self-hosted</div>
         <div className="text-[14px] text-gray-400">
-          {appName} will work with your own Postiz instance. Postiz Cloud
+          {appName} will work with your own {BRAND.name} instance. {BRAND.name} Cloud
           relays its requests, and your API key is stored encrypted.
         </div>
       </div>

@@ -1,3 +1,6 @@
+import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
+import { disconnectChannel } from '@gitroom/nestjs-libraries/postonce/connections/disconnect';
+import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
 import {
   forwardRef,
   HttpException,
@@ -9,6 +12,7 @@ import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
   AnalyticsData,
+  AuthTokenDetails,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { Integration, Organization } from '@prisma/client';
@@ -49,7 +53,8 @@ export class IntegrationService {
     @Inject(forwardRef(() => RefreshIntegrationService))
     private _refreshIntegrationService: RefreshIntegrationService,
     private _temporalService: TemporalService,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    private _storedFiles: StoredFilesService
   ) {}
 
   async changeActiveCron(orgId: string) {
@@ -123,8 +128,15 @@ export class IntegrationService {
     rootInternalId?: string,
     expectedRootInternalId?: string | null
   ) {
+    const current = picture
+      ? await this._integrationRepository.getPicture(org, { internalId })
+      : null;
     const uploadedPicture = picture
-      ? picture?.indexOf('imagedelivery.net') > -1
+      ? picture?.indexOf('imagedelivery.net') > -1 ||
+        // PostOnce (D-168): a token renewal sends the picture we already have.
+        // Any other address is copied, also one of our own storage: a platform
+        // profile can name someone else's file (D-176)
+        (picture === current && this.storage.isStoredUrl(picture))
         ? picture
         : await this.storage.uploadSimple(picture).catch((err) => {
             console.log('Failed to upload profile picture:', picture, err);
@@ -132,26 +144,35 @@ export class IntegrationService {
           })
       : undefined;
 
-    return this._integrationRepository.createOrUpdateIntegration(
-      additionalSettings,
-      oneTimeToken,
-      org,
-      name,
-      uploadedPicture,
-      type,
-      internalId,
-      provider,
-      token,
-      refreshToken,
-      expiresIn,
-      username,
-      isBetweenSteps,
-      refresh,
-      timezone,
-      customInstanceDetails,
-      rootInternalId,
-      expectedRootInternalId
-    );
+    const integration =
+      await this._integrationRepository.createOrUpdateIntegration(
+        additionalSettings,
+        oneTimeToken,
+        org,
+        name,
+        uploadedPicture,
+        type,
+        internalId,
+        provider,
+        token,
+        refreshToken,
+        expiresIn,
+        username,
+        isBetweenSteps,
+        refresh,
+        timezone,
+        customInstanceDetails,
+        rootInternalId,
+        expectedRootInternalId
+      );
+
+    // PostOnce (D-168): nothing would name the old copy any more, so deleting
+    // the account could not remove it
+    if (uploadedPicture && uploadedPicture !== current) {
+      await this._storedFiles.removeUnused([current]);
+    }
+
+    return integration;
   }
 
   saveScopes(org: string, id: string, scopes: string[]) {
@@ -579,12 +600,43 @@ export class IntegrationService {
     return this._integrationRepository.enableChannel(org, id);
   }
 
-  async getPostsForChannel(org: string, id: string) {
-    return this._integrationRepository.getPostsForChannel(org, id);
+  // PostOnce (D-158): ask the platform to revoke, then wipe what is stored
+  async deleteChannel(org: string, id: string) {
+    const picture = await this._integrationRepository.getPicture(org, { id });
+    // PostOnce (D-176): its history holds the channel until the login expires
+    await this._refreshIntegrationService.stopRefreshWorkflow(id);
+    // a channel that cannot be read (key trouble) is still wiped
+    const channel = await this._integrationRepository
+      .getIntegrationById(org, id)
+      .catch((): null => null);
+    const sharedLogin =
+      !!channel &&
+      (await this._integrationRepository.countLiveChannelsSharingLogin(
+        channel.providerIdentifier,
+        [channel.internalId, channel.rootInternalId].filter(Boolean),
+        id
+      )) > 0;
+    const disconnected = await disconnectChannel({
+      channel,
+      sharedLogin,
+      provider: channel
+        ? this._integrationManager.getSocialIntegration(
+            channel.providerIdentifier
+          )
+        : undefined,
+      wipe: () => this._integrationRepository.deleteChannel(org, id),
+      log: (message) => console.error(message),
+    });
+    await this._storedFiles.removeUnused([picture]);
+    return disconnected;
   }
 
-  async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
+  countDisconnectedWithCredentials() {
+    return this._integrationRepository.countDisconnectedWithCredentials();
+  }
+
+  wipeDisconnectedCredentials() {
+    return this._integrationRepository.wipeDisconnectedCredentials();
   }
 
   async disableIntegrations(org: string, totalChannels: number) {
@@ -679,6 +731,12 @@ export class IntegrationService {
     if (!saved) {
       throw new HttpException('Invalid request', HttpStatus.BAD_REQUEST);
     }
+
+    // PostOnce (D-176): the login's picture, and the page's own from before
+    await this._storedFiles.removeUnused([
+      getIntegration.picture,
+      connected?.picture,
+    ]);
 
     return { success: true };
   }
@@ -820,6 +878,10 @@ export class IntegrationService {
       throw new HttpException('Integration not allowed', HttpStatus.BAD_REQUEST);
     }
 
+    assertProviderConfigured(
+      this._integrationManager.getSocialIntegration(integration)
+    );
+
     if (
       !this._integrationManager
         .getLinkableSocialsIntegrations()
@@ -912,6 +974,7 @@ export class IntegrationService {
     const { org, integration, redirectUrl, allowMultiple } =
       await this.loadConnectLink(token);
     const provider = this._integrationManager.getSocialIntegration(integration);
+    assertProviderConfigured(provider);
 
     try {
       const { codeVerifier, state, url } = await provider.generateAuthUrl();
@@ -1279,6 +1342,28 @@ export class IntegrationService {
           integrationEncryptedFields
         )
       : integration;
+  }
+
+  // PostOnce (D-169): the way back. What an activity returns is written to the
+  // job history, so every activity that hands a channel to a workflow goes
+  // through here last.
+  async encryptTokens<T extends Partial<Integration>>(integration: T) {
+    return integration
+      ? this._encryptionService.encryptFields(
+          integration,
+          integrationEncryptedFields
+        )
+      : integration;
+  }
+
+  // PostOnce (D-169): the same for a login that was just renewed
+  async encryptRefreshed(refresh: false | AuthTokenDetails) {
+    return refresh
+      ? this._encryptionService.encryptFields(refresh, [
+          'accessToken',
+          'refreshToken',
+        ])
+      : refresh;
   }
 
   // One page of the encryptTokensWorkflow: encrypts the tokens that are still

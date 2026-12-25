@@ -1,0 +1,147 @@
+{
+  "platform": "youtube",
+  "displayName": "YouTube",
+  "profileVersion": 1,
+  "docs": [
+    { "url": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "title": "Data API v3: videos.insert", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "title": "Data API v3: Video resource (title, description, tags, privacyStatus)", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/youtube/data/determine_quota_cost", "title": "Data API: Quota costs for API requests", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set", "title": "Data API v3: thumbnails.set", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/youtube/data/guides/using_resumable_upload_protocol", "title": "Data API: Resumable uploads", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/youtube/data/guides/quota_and_compliance_audits", "title": "Data API: Quota and Compliance Audits", "read": "2026-12-15" },
+    { "url": "https://support.google.com/youtube/answer/15424877", "title": "YouTube Help: Shorts up to 3 minutes", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/identity/protocols/oauth2", "title": "Google Identity: OAuth 2.0 (refresh token expiry)", "read": "2026-12-15" },
+    { "url": "https://developers.google.com/identity/protocols/oauth2/web-server", "title": "Google Identity: OAuth 2.0 for web server apps", "read": "2026-12-15" },
+    { "url": "https://support.google.com/cloud/answer/7454865", "title": "Google Cloud Help: Unverified apps", "read": "2026-12-15" }
+  ],
+  "caption": {
+    "counting": {
+      "value": "codepoints",
+      "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Caption = snippet.description (also listed under fields.description). Docs say '5,000 characters' without defining a character; codepoints is our reading. No '<' or '>'."
+    },
+    "maxLength": {
+      "value": 5000,
+      "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'The value has a maximum length of 5,000 characters and can contain any valid UTF-8 characters except < and >.'"
+    },
+    "maxBytes": {
+      "value": 5000,
+      "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Research and .claude/rules say 5,000 UTF-8 bytes (older docs wording). The current official page says characters, not bytes. Kept as a conservative guard; drop once a live non-ASCII test confirms characters."
+    }
+  },
+  "fields": {
+    "title": {
+      "counting": { "value": "codepoints", "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "Docs say 'characters'; codepoints is our reading. No '<' or '>'." },
+      "maxLength": { "value": 100, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "'maximum length of 100 characters'." },
+      "required": { "value": true, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "Required when updating the snippet part via videos.update." }
+    },
+    "description": {
+      "counting": { "value": "codepoints", "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "Docs say 'characters'. See caption.maxBytes for the unverified bytes guard." },
+      "maxLength": { "value": 5000, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "URLs render clickable only if the channel meets platform requirements such as channel verification." },
+      "maxBytes": { "value": 5000, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "research", "note": "Older 'bytes' wording; current page says characters. Conservative guard, unverified." }
+    },
+    "tags": {
+      "counting": { "value": "codepoints", "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "Total length counted before filtering: each single-space separator between tags counts, and a tag containing spaces counts as wrapped in quotes (+2). Tags over 100 characters, single-character ASCII/Latin-1 tags and duplicates are silently dropped." },
+      "maxLength": { "value": 500, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official", "note": "'maximum total length of 500 characters, checked before filtering'." }
+    }
+  },
+  "formats": {
+    "short": {
+      "safeZone": { "value": { "top": 0.15, "bottom": 0.35, "left": 0.0444, "right": 0.1778}, "source": "https://www.socialync.io/tools/safe-zones/youtube-shorts", "verified": "2026-12-16", "status": "secondary", "note": "288 px top, 672 bottom, 48 left, 192 right on 1080x1920, from Google's vertical video ad template (support.google.com/google-ads/answer/9128498, numbers printed on the template image); AdKit (adkit.so/tools/safe-zones/youtube, Oct 2026) measures the same. Ad template, not an organic Shorts spec. D-045." },
+      "kind": "video",
+      "captionSupported": { "value": true, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official" },
+      "video": {
+        "containers": { "value": ["video/*"], "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "Accepted media MIME types: video/*, application/octet-stream. There is no Shorts flag in the API: YouTube classifies by duration and aspect." },
+        "maxBytes": { "value": 274877906944, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "256 GiB." },
+        "maxDurationSec": { "value": 180, "source": "https://support.google.com/youtube/answer/15424877", "verified": "2026-12-15", "status": "official", "note": "Square or vertical videos up to three minutes uploaded after 15 Oct 2024 are Shorts. A Short over 1 minute with any active copyright claim is blocked worldwide until resolved." },
+        "aspectMax": { "value": 1, "source": "https://support.google.com/youtube/answer/15424877", "verified": "2026-12-15", "status": "official", "note": "'square or vertical aspect ratio' (width/height <= 1). No minimum stated; 9:16 = 0.5625 is the usual target." }
+      }
+    },
+    "video": {
+      "kind": "video",
+      "captionSupported": { "value": true, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos", "verified": "2026-12-15", "status": "official" },
+      "video": {
+        "containers": { "value": ["video/*"], "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "Accepted media MIME types: video/*, application/octet-stream. Resumable upload: chunk size must be a multiple of 256 KB (except the last chunk); 308 Resume Incomplete with Range header on interruption." },
+        "maxBytes": { "value": 274877906944, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "'256 GiB (about 275 GB)'. Max duration not stated on the API pages read." }
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "uploads.videos_insert.daily",
+      "limit": { "value": 100, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "Dedicated Video Uploads quota bucket: 1 unit per call, default 100 uploads per day per project, shared by every user of the app, separate from the 10,000-unit pool. Resets at midnight Pacific Time, not a rolling window. The 'since 1 June 2026' start date was not found on the pages read." },
+      "windowSec": 86400,
+      "scope": "project"
+    },
+    {
+      "id": "uploads.videos_insert.per_minute",
+      "limit": { "value": 100, "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos/insert", "verified": "2026-12-15", "status": "official", "note": "'100 per minute per project'." },
+      "windowSec": 60,
+      "scope": "project"
+    },
+    {
+      "id": "units.general.daily",
+      "limit": { "value": 10000, "source": "https://developers.google.com/youtube/data/determine_quota_cost", "verified": "2026-12-15", "status": "official", "note": "'10,000 units per day combined for all other endpoints'. Resets at midnight Pacific Time." },
+      "windowSec": 86400,
+      "scope": "project"
+    },
+    {
+      "id": "units.cost.thumbnails_set",
+      "limit": { "value": 50, "source": "https://developers.google.com/youtube/data/determine_quota_cost", "verified": "2026-12-15", "status": "official", "note": "Unit COST per call drawn from units.general.daily, not a limit. thumbnails.set: max 50 MiB (2 MiB for Movies category), image/jpeg or image/png; for Shorts call only after processing finishes." },
+      "windowSec": 86400,
+      "scope": "project"
+    },
+    {
+      "id": "units.cost.videos_update",
+      "limit": { "value": 50, "source": "https://developers.google.com/youtube/data/determine_quota_cost", "verified": "2026-12-15", "status": "official", "note": "Unit COST per call from units.general.daily, not a limit." },
+      "windowSec": 86400,
+      "scope": "project"
+    },
+    {
+      "id": "units.cost.videos_list",
+      "limit": { "value": 1, "source": "https://developers.google.com/youtube/data/determine_quota_cost", "verified": "2026-12-15", "status": "official", "note": "Unit COST per call from units.general.daily, not a limit." },
+      "windowSec": 86400,
+      "scope": "project"
+    }
+  ],
+  "tokens": {
+    "refreshable": {
+      "value": true,
+      "source": "https://developers.google.com/identity/protocols/oauth2",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "No fixed refresh TTL in production. Refresh tokens expire after 6 months unused; 7 days if the OAuth consent screen is External + 'Testing'; max 100 refresh tokens per Google Account per client ID (oldest silently invalidated). Access token lifetime is not fixed in docs: read expires_in (seconds) from each token response (sample shows 3920)."
+    },
+    "refreshAtFraction": {
+      "value": 0.75,
+      "source": "https://developers.google.com/identity/protocols/oauth2",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: refresh after three quarters of expires_in from the last token response."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "Google OAuth app verification before launching a user-facing app (unverified apps show the unverified-app screen and are capped at 100 new users). YouTube API Services compliance audit (Audit and Quota Extension Form) only to get quota beyond the default 100 uploads/day and 10,000 units/day.",
+      "source": "https://developers.google.com/youtube/data/guides/quota_and_compliance_audits",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "100-new-user cap from https://support.google.com/cloud/answer/7454865. Whether youtube.upload is classed sensitive or restricted was not checked on an official page."
+    },
+    "beforeApproval": {
+      "value": "Uploads are NOT forced private: public or unlisted uploads work within default quota without an audit. Limits are the default quota and, before OAuth verification, the 100-new-user cap and 7-day refresh tokens in Testing status.",
+      "source": "https://developers.google.com/youtube/data/reference/rest/v3/videos",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "status.privacyStatus: 'Videos uploaded from unverified API projects are not restricted to private viewing mode.' Audits page: 'You don't need an audit to upload public or unlisted videos within your default quota.' Default privacy if unset is public. This overturns the playbook claim that unaudited projects upload as private."
+    }
+  }
+}

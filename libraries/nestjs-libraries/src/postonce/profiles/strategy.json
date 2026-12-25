@@ -1,0 +1,272 @@
+{
+  "_readme": "Strategy defaults from playbooks/. Platform limits live in <platform>.json; this file holds playbook rules. HARD rules always apply; DEFAULT rules apply unless the owner turns them off; SOFT rules apply when enabled (default shown) or turned on. A rule in a platform section is merged over the same ID in 'all'. Each key names a generic check in validators/validate.ts. Numbers in a rule (such as X-2's 240 or YT-6's 60 s) are playbook strategy, cited in the playbook row with the same ID; platform limits never go here.",
+  "prefixes": {
+    "x": "X",
+    "linkedin": "LI",
+    "linkedin-page": "LI",
+    "instagram": "IG",
+    "facebook": "FB",
+    "threads": "TH",
+    "tiktok": "TT",
+    "youtube": "YT",
+    "bluesky": "BS",
+    "pinterest": "PIN"
+  },
+  "rules": {
+    "all": {
+      "ALL-1": {
+        "grade": "HARD",
+        "minSharedHashtags": 3
+      },
+      "ALL-2": {
+        "grade": "HARD",
+        "blockWatermark": true
+      },
+      "ALL-3": {
+        "grade": "HARD",
+        "linkInBioPatterns": [
+          "link in (my |the )?bio",
+          "link in profile",
+          "link above"
+        ]
+      },
+      "ALL-5": {
+        "grade": "HARD",
+        "blockRecentDuplicate": true
+      },
+      "ALL-6": {
+        "grade": "DEFAULT",
+        "valueFirstNoLink": true
+      },
+      "ALL-7": {
+        "grade": "DEFAULT",
+        "foldCheck": true
+      },
+      "ALL-11": {
+        "grade": "DEFAULT",
+        "openingMaxSec": 0.5,
+        "openingWindowSec": 3
+      },
+      "ALL-13": {
+        "grade": "DEFAULT",
+        "background": "#111111",
+        "color": "#ffffff",
+        "font": "sans bold",
+        "marginShare": 0.1,
+        "maxFontShare": 0.075,
+        "minFontShare": 0.03,
+        "cardWidth": 1080,
+        "cardHeight": 1080
+      },
+      "ALL-14": {
+        "grade": "DEFAULT",
+        "minChange": 0.05
+      }
+    },
+    "x": {
+      "X-2": {
+        "grade": "DEFAULT",
+        "idealMax": 240
+      },
+      "X-4": {
+        "grade": "SOFT",
+        "enabled": true,
+        "maxHashtags": 0
+      },
+      "X-5": {
+        "grade": "HARD",
+        "paidAdMaxHashtags": 0
+      },
+      "X-7": {
+        "grade": "HARD",
+        "linkFee": true
+      }
+    },
+    "linkedin": {
+      "LI-5": {
+        "grade": "DEFAULT",
+        "maxHashtags": 2
+      },
+      "LI-8": {
+        "grade": "DEFAULT",
+        "patterns": [
+          "\\bagree\\?\\s*$",
+          "comment ['\"]?yes['\"]?",
+          "comment below (and|&) i'?ll (send|dm)"
+        ]
+      },
+      "LI-10": {
+        "grade": "DEFAULT",
+        "maxMentions": 5
+      },
+      "LI-12": {
+        "grade": "DEFAULT",
+        "minPages": 5,
+        "maxPages": 10,
+        "pageWidth": 1080,
+        "pageHeights": [
+          1080,
+          1350
+        ]
+      }
+    },
+    "linkedin-page": {
+      "LI-5": {
+        "grade": "DEFAULT",
+        "maxHashtags": 2
+      },
+      "LI-8": {
+        "grade": "DEFAULT",
+        "patterns": [
+          "\\bagree\\?\\s*$",
+          "comment ['\"]?yes['\"]?",
+          "comment below (and|&) i'?ll (send|dm)"
+        ]
+      },
+      "LI-10": {
+        "grade": "DEFAULT",
+        "maxMentions": 5
+      },
+      "LI-12": {
+        "grade": "DEFAULT",
+        "minPages": 5,
+        "maxPages": 10,
+        "pageWidth": 1080,
+        "pageHeights": [
+          1080,
+          1350
+        ]
+      }
+    },
+    "instagram": {
+      "ALL-3": {
+        "linkInBioAllowed": true
+      },
+      "IG-4": {
+        "grade": "HARD",
+        "limit": "hashtags"
+      },
+      "IG-5": {
+        "grade": "DEFAULT",
+        "banned": [
+          "love",
+          "fyp",
+          "instagood"
+        ]
+      },
+      "IG-6": {
+        "grade": "DEFAULT",
+        "noUrl": true
+      },
+      "IG-7": {
+        "grade": "DEFAULT",
+        "requireAltText": true
+      },
+      "ALL-14": {
+        "formatRatios": {
+          "reel": 0.5625,
+          "story": 0.5625
+        }
+      }
+    },
+    "facebook": {
+      "FB-3": {
+        "grade": "DEFAULT",
+        "maxHashtags": 2
+      },
+      "FB-4": {
+        "grade": "SOFT",
+        "enabled": true,
+        "moveLinksToField": "first_comment",
+        "unlessOption": "pageVerified"
+      },
+      "ALL-14": {
+        "formatRatios": {
+          "reel": 0.5625,
+          "story": 0.5625
+        }
+      }
+    },
+    "threads": {
+      "TH-3": {
+        "grade": "HARD",
+        "stripOtherHashtags": true,
+        "tagField": "topic_tag"
+      }
+    },
+    "tiktok": {
+      "TT-2": {
+        "grade": "HARD",
+        "limit": "newlines"
+      },
+      "TT-4": {
+        "grade": "DEFAULT",
+        "maxHashtags": 5,
+        "banned": [
+          "fyp",
+          "viral",
+          "foryou",
+          "foryoupage"
+        ]
+      },
+      "TT-6": {
+        "grade": "DEFAULT",
+        "noUrl": true
+      },
+      "ALL-14": {
+        "formatRatios": {
+          "video": 0.5625
+        }
+      }
+    },
+    "bluesky": {
+      "BS-4": {
+        "grade": "DEFAULT",
+        "maxHashtags": 2
+      },
+      "BS-5": {
+        "grade": "DEFAULT",
+        "requireAltText": true
+      }
+    },
+    "youtube": {
+      "YT-6": {
+        "grade": "HARD",
+        "maxSecondsWithoutClearedAudio": 60
+      },
+      "ALL-14": {
+        "formatRatios": {
+          "short": 0.5625
+        }
+      }
+    },
+    "pinterest": {
+      "PIN-2": {
+        "grade": "DEFAULT",
+        "keywordWithinFirstWords": 3,
+        "field": "title"
+      },
+      "PIN-4": {
+        "grade": "HARD",
+        "requireField": "board_id"
+      },
+      "PIN-5": {
+        "grade": "HARD",
+        "requireField": "link",
+        "appendQuery": {
+          "utm_source": "pinterest",
+          "utm_medium": "organic"
+        }
+      },
+      "PIN-8": {
+        "grade": "DEFAULT",
+        "descriptiveFileName": true
+      },
+      "PIN-F-ratio": {
+        "grade": "DEFAULT",
+        "aspect": 0.6667,
+        "tolerance": 0.02
+      }
+    }
+  }
+}

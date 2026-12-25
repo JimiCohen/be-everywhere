@@ -3,7 +3,6 @@ import {
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
-import { createHash } from 'crypto';
 import { Provider, Role } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details.dto';
@@ -194,32 +193,33 @@ export class UsersRepository {
       },
     });
 
-    if (!user || user.deletedAt) {
+    if (!user) {
       return;
     }
 
-    const hash = (value: string) =>
-      createHash('md5').update(value).digest('hex');
-
-    // Hash the identifying fields instead of removing the row, the random
-    // suffix keeps [email, providerName] unique if the same email is deleted
-    // more than once
+    // PostOnce (D-168): the identifying fields are emptied. Upstream scrambled
+    // them, and a scrambled email or name can be guessed back; an account it
+    // deleted comes here again through postonce:erase-account. The row stays
+    // for what other workspaces point at, the random email keeps
+    // [email, providerName] unique.
     return this._user.model.user.update({
       where: {
         id: userId,
       },
       data: {
-        email: `deleted_${hash(user.email.toLowerCase())}_${makeId(5)}`,
+        email: `deleted_${makeId(30)}`,
         password: null,
-        name: user.name ? hash(user.name) : null,
-        lastName: user.lastName ? hash(user.lastName) : null,
-        providerId: user.providerId ? hash(user.providerId) : null,
+        name: null,
+        lastName: null,
+        providerId: null,
+        timezoneName: null,
+        inviteId: null,
         bio: null,
         ip: null,
         agent: null,
         account: null,
         pictureId: null,
-        deletedAt: new Date(),
+        deletedAt: user.deletedAt || new Date(),
       },
     });
   }

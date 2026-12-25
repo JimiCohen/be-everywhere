@@ -6,6 +6,7 @@ import {
   CreationMethod,
   Integration,
   Post,
+  PublishTargetState,
   State,
 } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
@@ -29,6 +30,14 @@ dayjs.extend(isoWeek);
 dayjs.extend(weekOfYear);
 dayjs.extend(isSameOrAfter);
 dayjs.extend(utc);
+
+// What goes when a channel is removed (D-158, D-176) stays out of the records
+const channelSecrets = [
+  ...integrationEncryptedFields,
+  'customInstanceDetails',
+  'picture',
+  'profile',
+];
 
 @Injectable()
 export class PostsRepository {
@@ -642,6 +651,27 @@ export class PostsRepository {
     });
   }
 
+  // PostOnce (D-170): the posts of one channel. Upstream deleted their whole
+  // groups, and with them the same post waiting for another channel. Returns
+  // the ones that can have a job: a published post still has one while it
+  // repeats, or while a plug waits to repost it.
+  async deletePostsForChannel(organizationId: string, integrationId: string) {
+    const where = { organizationId, integrationId, deletedAt: null as null };
+    const posts = await this._post.model.post.findMany({
+      where: {
+        ...where,
+        parentPostId: null,
+        state: { in: ['QUEUE', 'PUBLISHED'] },
+      },
+      select: { id: true },
+    });
+    await this._post.model.post.updateMany({
+      where,
+      data: { deletedAt: new Date() },
+    });
+    return posts;
+  }
+
   async getPostsByGroup(orgId: string, group: string) {
     const posts = await this._post.model.post.findMany({
       where: {
@@ -801,7 +831,14 @@ export class PostsRepository {
             organizationId: update.organizationId,
             platform: update.integration.providerIdentifier,
             postId: update.id,
-            body: typeof body === 'string' ? body : JSON.stringify(body),
+            // PostOnce (D-169): the posts come with their channel; its login,
+            // picture and handle have no place in the record of a failure
+            body:
+              typeof body === 'string'
+                ? body
+                : JSON.stringify(body, (key, value) =>
+                    channelSecrets.includes(key) ? undefined : value
+                  ),
           },
         });
       } catch (err) {}
@@ -864,6 +901,24 @@ export class PostsRepository {
             state: 'PUBLISHED',
           },
         ],
+      },
+    });
+  }
+
+  // PostOnce (D-175): how many of these posts the Schedule screen sends
+  countOfSchedule(
+    organizationId: string,
+    {
+      ids = [],
+      groups = [],
+      states,
+    }: { ids?: string[]; groups?: string[]; states?: PublishTargetState[] }
+  ) {
+    return this._post.model.post.count({
+      where: {
+        organizationId,
+        OR: [{ id: { in: ids } }, { group: { in: groups } }],
+        poTargets: { some: states ? { state: { in: states } } : {} },
       },
     });
   }

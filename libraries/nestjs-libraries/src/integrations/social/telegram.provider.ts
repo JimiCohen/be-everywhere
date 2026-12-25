@@ -26,6 +26,11 @@ const mediaStorage = process.env.STORAGE_PROVIDER || 'local';
 export class TelegramProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 3; // Telegram has moderate bot API limits
   identifier = 'telegram';
+  // PostOnce (D-158)
+  removeAccessHint =
+    'Also remove the bot from your Telegram channel or group.';
+  // The connect modal tells people to add @TELEGRAM_BOT_NAME to their channel.
+  requiredEnv = () => ['TELEGRAM_TOKEN', 'TELEGRAM_BOT_NAME'];
   name = 'Telegram';
   isBetweenSteps = false;
   isWeb3 = true;

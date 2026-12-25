@@ -124,6 +124,38 @@ export const useMenuItem = () => {
       ),
       path: '/media',
     },
+    // PostOnce: schedule flow (Phase 5)
+    {
+      name: t('postonce_schedule', 'Schedule'),
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="21" viewBox="0 0 20 21" fill="none">
+          <path
+            d="M10 7.5V10.5L12 12.5M18 10.5C18 14.9183 14.4183 18.5 10 18.5C5.58172 18.5 2 14.9183 2 10.5C2 6.08172 5.58172 2.5 10 2.5C14.4183 2.5 18 6.08172 18 10.5Z"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/postonce/schedule',
+    },
+    // PostOnce: Failure centre (AR-2.8)
+    {
+      name: t('postonce_failures', 'Failures'),
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="21" viewBox="0 0 20 21" fill="none">
+          <path
+            d="M10 8V11.3333M10 14.6667H10.0083M8.575 3.71667L1.51667 15.5C1.37115 15.752 1.29416 16.0377 1.29334 16.3287C1.29252 16.6197 1.3679 16.9058 1.51197 17.1586C1.65604 17.4114 1.86378 17.622 2.11453 17.7696C2.36529 17.9171 2.65035 17.9964 2.94167 18H17.0583C17.3497 17.9964 17.6347 17.9171 17.8855 17.7696C18.1362 17.622 18.344 17.4114 18.488 17.1586C18.6321 16.9058 18.7075 16.6197 18.7067 16.3287C18.7058 16.0377 18.6289 15.752 18.4833 15.5L11.425 3.71667C11.2765 3.47176 11.0673 3.26927 10.8177 3.12874C10.5681 2.98821 10.2865 2.91438 10 2.91438C9.71352 2.91438 9.43188 2.98821 9.18229 3.12874C8.9327 3.26927 8.72353 3.47176 8.575 3.71667Z"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/postonce/failures',
+    },
   ] satisfies MenuItemInterface[] as MenuItemInterface[];
 
   const secondMenu = [

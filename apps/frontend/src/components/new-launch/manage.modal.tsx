@@ -378,9 +378,20 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setLoading(false);
       return;
     }
-    await fetch(`/posts/${existingData.group}`, {
+    const response = await fetch(`/posts/${existingData.group}`, {
       method: 'DELETE',
     });
+    if (!response.ok) {
+      const { message } = await response.json().catch(() => ({}));
+      toaster.show(
+        typeof message === 'string'
+          ? message
+          : t('could_not_delete_post', 'Could not delete the post'),
+        'warning'
+      );
+      setLoading(false);
+      return;
+    }
     mutate();
     (onClose || modal.closeAll)();
     return;

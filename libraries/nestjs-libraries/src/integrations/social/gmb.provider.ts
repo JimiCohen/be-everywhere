@@ -42,6 +42,11 @@ const clientAndGmb = () => {
 export class GmbProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 3;
   identifier = 'gmb';
+  // Falls back to the YouTube client when no GMB client is set.
+  requiredEnv = () =>
+    process.env.GOOGLE_GMB_CLIENT_ID
+      ? ['GOOGLE_GMB_CLIENT_ID', 'GOOGLE_GMB_CLIENT_SECRET']
+      : ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET'];
   name = 'Google My Business';
   isBetweenSteps = true;
   multiAdd = true;

@@ -1,0 +1,98 @@
+{
+  "platform": "telegram",
+  "displayName": "Telegram",
+  "profileVersion": 1,
+  "docs": [
+    { "url": "https://core.telegram.org/bots/api", "title": "Bot API 10.5 (sendMessage, sendPhoto, sendMediaGroup, error format)", "read": "2026-12-16" },
+    { "url": "https://core.telegram.org/bots/faq", "title": "Bots FAQ (broadcast limits)", "read": "2026-12-16" },
+    { "url": "https://core.telegram.org/api/links", "title": "Deep links (t.me message links)", "read": "2026-12-16" },
+    { "url": "https://core.telegram.org/widgets/post", "title": "Post widget (public channels only)", "read": "2026-12-16" }
+  ],
+  "caption": {
+    "counting": {
+      "value": "utf16",
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "The docs say 1-4096 characters after entities parsing and measure entity offsets in UTF-16 code units; the unit of the length limit itself is not named. UTF-16 is the longer count for emoji, so PostOnce refuses early rather than late."
+    },
+    "maxLength": {
+      "value": 4096,
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "official",
+      "note": "sendMessage text, after entities parsing. Captions on photos and videos are 0-1024."
+    },
+    "newlinesPreserved": {
+      "value": true,
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "HTML parse mode keeps line breaks as sent; not stated as a rule on the page read."
+    }
+  },
+  "links": {
+    "clickableInCaption": {
+      "value": true,
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "Telegram clients link bare URLs; link_preview_options controls the preview. Not stated as a rule on the page read."
+    }
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://core.telegram.org/bots/api",
+        "verified": "2026-12-16",
+        "status": "official"
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "messages-per-chat-second",
+      "limit": {
+        "value": 1,
+        "source": "https://core.telegram.org/bots/faq",
+        "verified": "2026-12-16",
+        "status": "official",
+        "note": "Avoid more than one message per second in one chat; short bursts are tolerated, then 429 with parameters.retry_after."
+      },
+      "windowSec": 1,
+      "scope": "account"
+    },
+    {
+      "id": "messages-per-group-minute",
+      "limit": {
+        "value": 20,
+        "source": "https://core.telegram.org/bots/faq",
+        "verified": "2026-12-16",
+        "status": "official",
+        "note": "In a group the bot may send at most 20 messages per minute."
+      },
+      "windowSec": 60,
+      "scope": "account"
+    }
+  ],
+  "tokens": {
+    "refreshable": {
+      "value": false,
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "The bot token comes from @BotFather and does not expire; it is revoked only through BotFather. The connected channel or group is stored as a chat id, which is not a credential."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "none",
+      "source": "https://core.telegram.org/bots/api",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "No app review: create a bot with @BotFather and add it to the channel or group as an admin that can post."
+    }
+  }
+}

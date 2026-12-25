@@ -11,6 +11,10 @@ import { ClippingActivity } from '@gitroom/orchestrator/activities/clipping.acti
 import { AutomationActivity } from '@gitroom/orchestrator/activities/automation.activity';
 import { VideoModule } from '@gitroom/nestjs-libraries/videos/video.module';
 import { HealthController } from '@gitroom/orchestrator/health.controller';
+import { PostOnceActivity } from '@gitroom/orchestrator/activities/postonce.activity';
+import { PostOnceSchedulerModule } from '@gitroom/nestjs-libraries/postonce/publishing/scheduler.module';
+import { PostOnceMediaActivity } from '@gitroom/orchestrator/activities/postonce-media.activity';
+import { PostOnceMediaModule } from '@gitroom/nestjs-libraries/postonce/media/media.module';
 
 const activities = [
   PostActivity,
@@ -21,11 +25,15 @@ const activities = [
   MediaActivity,
   ClippingActivity,
   AutomationActivity,
+  PostOnceActivity,
+  PostOnceMediaActivity,
 ];
 @Module({
   imports: [
     DatabaseModule,
     VideoModule,
+    PostOnceSchedulerModule,
+    PostOnceMediaModule,
     getTemporalModule(true, require.resolve('./workflows'), activities),
   ],
   controllers: [HealthController],

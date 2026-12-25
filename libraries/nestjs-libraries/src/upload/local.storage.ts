@@ -1,5 +1,12 @@
 import { IUploadProvider, UploadedStream } from './upload.interface';
-import { createWriteStream, mkdirSync, unlink, writeFileSync } from 'fs';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  unlink,
+  writeFileSync,
+} from 'fs';
 import { resolve, sep } from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -22,6 +29,8 @@ const LOCAL_STORAGE_ALLOWED_MIME = new Set<string>([
   'audio/mp4',
   'audio/wav',
   'audio/ogg',
+  // PostOnce LinkedIn document carousels (AR-4.11); user uploads stay limited by UPLOAD_ALLOWED_MIME
+  'application/pdf',
 ]);
 export class LocalStorage implements IUploadProvider {
   constructor(private uploadDirectory: string) {}
@@ -138,10 +147,26 @@ export class LocalStorage implements IUploadProvider {
     }
   }
 
+  // The form newFilePath writes
   isStoredUrl(url: string) {
+    const publicPrefix = process.env.FRONTEND_URL + '/uploads';
     return (
       !!process.env.FRONTEND_URL &&
-      url.startsWith(process.env.FRONTEND_URL + '/uploads/')
+      url.startsWith(publicPrefix) &&
+      /^\/\d{4}\/\d{2}\/\d{2}\/[0-9a-f]+\.[a-zA-Z0-9]+$/.test(
+        url.slice(publicPrefix.length)
+      )
+    );
+  }
+
+  // On Fly only the web machine has the disk. The worker can hold a folder of
+  // the same name with a picture it converted, so having one is not enough
+  isReachable() {
+    return (
+      ['web', undefined].includes(process.env.FLY_PROCESS_GROUP) &&
+      !!this.uploadDirectory &&
+      existsSync(this.uploadDirectory) &&
+      readdirSync(this.uploadDirectory).length > 0
     );
   }
 

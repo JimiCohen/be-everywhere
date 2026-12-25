@@ -15,6 +15,22 @@ interface ListErrorsParams {
 export class ErrorsRepository {
   constructor(private _errors: PrismaRepository<'errors'>) {}
 
+  // PostOnce (D-169): a failure recorded before D-169 kept the channel of its
+  // post, with a readable login
+  private withLogin = { body: { contains: '"token":"' } };
+
+  countWithLogin() {
+    return this._errors.model.errors.count({ where: this.withLogin });
+  }
+
+  // The message and the platform stay, only the copy of the post is emptied
+  emptyWithLogin() {
+    return this._errors.model.errors.updateMany({
+      where: this.withLogin,
+      data: { body: '{}' },
+    });
+  }
+
   private buildWhere(params: ListErrorsParams) {
     const where: any = {};
     if (params.platform) {

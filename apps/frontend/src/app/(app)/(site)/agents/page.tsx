@@ -1,8 +1,9 @@
 import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 export const metadata: Metadata = {
-  title: 'Postiz - Agent',
+  title: `${BRAND.name} - Agent`,
   description: '',
 };
 

@@ -26,6 +26,16 @@ export class IntegrationRepository {
     private _encryptionService: EncryptionService
   ) {}
 
+  // PostOnce (D-158, D-176): a removed channel keeps no credentials, picture or
+  // handle. Its name stays for the record of its posts
+  private wiped = {
+    token: '',
+    refreshToken: null,
+    customInstanceDetails: null,
+    picture: null,
+    profile: null,
+  };
+
   private async decryptTokens<T extends Partial<Integration>>(
     integration: T | null
   ) {
@@ -230,7 +240,7 @@ export class IntegrationRepository {
   removeInBetweenIntegration(org: string, id: string) {
     return this._integration.model.integration.updateMany({
       where: { id, organizationId: org, inBetweenSteps: true },
-      data: { deletedAt: new Date() },
+      data: { ...this.wiped, deletedAt: new Date() },
     });
   }
 
@@ -300,6 +310,7 @@ export class IntegrationRepository {
         where: stillPicked,
         data: {
           internalId: `deleted_${params.internalId}_${makeId(10)}`,
+          ...this.wiped,
           deletedAt: new Date(),
         },
       });
@@ -455,6 +466,21 @@ export class IntegrationRepository {
         rootInternalId,
       },
     });
+  }
+
+  // PostOnce (D-168): the picture a channel has now, to remove once replaced
+  async getPicture(
+    organizationId: string,
+    channel: { id: string } | { internalId: string }
+  ) {
+    return (
+      (
+        await this._integration.model.integration.findFirst({
+          where: { organizationId, ...channel },
+          select: { picture: true },
+        })
+      )?.picture || null
+    );
   }
 
   async createOrUpdateIntegration(
@@ -1044,17 +1070,6 @@ export class IntegrationRepository {
     });
   }
 
-  getPostsForChannel(org: string, id: string) {
-    return this._posts.model.post.groupBy({
-      by: ['group'],
-      where: {
-        organizationId: org,
-        integrationId: id,
-        deletedAt: null,
-      },
-    });
-  }
-
   deleteChannel(org: string, id: string) {
     return this._integration.model.integration.update({
       select: {
@@ -1064,9 +1079,50 @@ export class IntegrationRepository {
         id,
         organizationId: org,
       },
-      data: {
-        deletedAt: new Date(),
+      data: { ...this.wiped, deletedAt: new Date() },
+    });
+  }
+
+  // PostOnce (D-158): channels disconnected before disconnect wiped them
+  private disconnectedWithCredentials: Prisma.IntegrationWhereInput = {
+    deletedAt: { not: null },
+    OR: [
+      { token: { not: '' } },
+      { refreshToken: { not: null } },
+      { customInstanceDetails: { not: null } },
+    ],
+  };
+
+  // PostOnce (D-158): the same login connected as another live channel, in
+  // any workspace; revoking its token would cut that channel off too
+  countLiveChannelsSharingLogin(
+    providerIdentifier: string,
+    internalIds: string[],
+    exceptId: string
+  ) {
+    return this._integration.model.integration.count({
+      where: {
+        id: { not: exceptId },
+        providerIdentifier,
+        deletedAt: null,
+        OR: [
+          { internalId: { in: internalIds } },
+          { rootInternalId: { in: internalIds } },
+        ],
       },
+    });
+  }
+
+  countDisconnectedWithCredentials() {
+    return this._integration.model.integration.count({
+      where: this.disconnectedWithCredentials,
+    });
+  }
+
+  wipeDisconnectedCredentials() {
+    return this._integration.model.integration.updateMany({
+      where: this.disconnectedWithCredentials,
+      data: { token: '', refreshToken: null, customInstanceDetails: null },
     });
   }
 

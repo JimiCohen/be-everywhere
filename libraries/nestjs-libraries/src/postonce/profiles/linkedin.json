@@ -1,0 +1,379 @@
+{
+  "platform": "linkedin",
+  "displayName": "LinkedIn (personal profile)",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+      "title": "Posts API",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/post-api-schema?view=li-lms-2026-11",
+      "title": "Post API schema",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/ugc-post-api?view=li-lms-2026-11",
+      "title": "UGC Post API (legacy) - commentary length",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format?view=li-lms-2026-11",
+      "title": "little text format",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+      "title": "Images API",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+      "title": "MultiImage API",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+      "title": "Videos API",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+      "title": "Documents API",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/versioning",
+      "title": "LMS API versioning",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/migrations?view=li-lms-2026-11",
+      "title": "Migrations (version sunset dates)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits",
+      "title": "API rate limiting",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin",
+      "title": "Share on LinkedIn (self-serve product)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow",
+      "title": "3-legged OAuth (authorization code flow)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens",
+      "title": "Programmatic refresh tokens",
+      "read": "2026-12-15"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "utf16",
+      "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/ugc-post-api?view=li-lms-2026-11",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "LinkedIn does not document its counting unit. utf16 (emoji count 2) is a conservative assumption. Commentary uses the little text format: reserved characters must be backslash-escaped, so count the unescaped text."
+    },
+    "maxLength": {
+      "value": 3000,
+      "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/ugc-post-api?view=li-lms-2026-11",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Stated on the official legacy UGC Post API page (\"maximum length of the text of a UGC Post is 3000 characters\"). The current Posts API page states no number, only a FIELD_LENGTH_TOO_LONG error. Send headers Linkedin-Version: 202611 (latest, November 2026; sunset November 16, 2027) and X-Restli-Protocol-Version: 2.0.0 on every /rest call. Versions are released monthly and supported at least one year before sunset; 202601 sunsets January 15, 2027. Re-pin monthly-to-quarterly and alert 60 days before the pinned version sunsets."
+    },
+    "required": {
+      "value": true,
+      "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/post-api-schema?view=li-lms-2026-11",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "commentary is marked required in the Post schema (may be empty string in API examples)."
+    }
+  },
+  "hashtags": {},
+  "mentions": {},
+  "links": {},
+  "mixImagesAndVideo": {
+    "value": false,
+    "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+    "verified": "2026-12-15",
+    "status": "official",
+    "note": "MultiImage \"only supports images\"; a post carries one content.media item otherwise."
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "image": {
+      "kind": "images",
+      "minItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Single-image post uses content.media with one urn:li:image; 2+ images use the MultiImage API (carousel format here)."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png",
+            "image/gif"
+          ],
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "JPG, GIF and PNG; GIF up to 250 frames. No maximum file size is documented on the Images or MultiImage pages."
+        },
+        "maxPixels": {
+          "value": 36152319,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Docs: \"Images with less than 36,152,320 pixels\" (strictly less), so the inclusive maximum is 36,152,319."
+        },
+        "altTextMaxLength": {
+          "value": 4086,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Maximum 4,086 characters; recommended under 120."
+        }
+      }
+    },
+    "carousel": {
+      "kind": "images",
+      "minItems": {
+        "value": 2,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 20,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Organic multi-image = MultiImage API (2 to 20 images, images only). LinkedIn's \"Carousel\" content type is sponsored-only (\"Organic carousel is currently not supported\"). The PDF \"document carousel\" is the document format."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png",
+            "image/gif"
+          ],
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "JPG, GIF and PNG; GIF up to 250 frames. No maximum file size is documented on the Images or MultiImage pages."
+        },
+        "maxPixels": {
+          "value": 36152319,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Docs: \"Images with less than 36,152,320 pixels\" (strictly less), so the inclusive maximum is 36,152,319."
+        },
+        "altTextMaxLength": {
+          "value": 4086,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Maximum 4,086 characters; recommended under 120."
+        }
+      }
+    },
+    "video": {
+      "safeZone": {
+        "value": {
+          "top": 0.149,
+          "bottom": 0.2917,
+          "left": 0.1037,
+          "right": 0.1944
+        },
+        "source": "https://adkit.so/tools/safe-zones/linkedin",
+        "verified": "2026-12-16",
+        "status": "secondary",
+        "note": "No LinkedIn spec. Stricter of two secondary sets on 1080x1920 (D-040 rule): AdKit (adkit.so/tools/safe-zones/linkedin, Oct 2026) 260 top, 560 bottom, 112 left, 210 right; aiCarousels 173/480/65/173. Top raised to 0.149 because the feed shows vertical video cropped to 4:5 (aiCarousels), which hides 285 px top and bottom. D-045."
+      },
+      "kind": "video",
+      "minItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4"
+          ],
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "File format: MP4. One optional English caption file (SRT) and one optional thumbnail can be uploaded with the video."
+        },
+        "maxBytes": {
+          "value": 500000000,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Specs say 75 KB to 500 MB; initializeUploadRequest.fileSizeBytes allows up to 5 GB. Enforce 500 MB (stored as decimal bytes). Upload in 4 MB parts."
+        },
+        "minDurationSec": {
+          "value": 3,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxDurationSec": {
+          "value": 1800,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "CONFLICT settled: \"Three seconds to 30 minutes\" on the Videos API page; research said 15 minutes."
+        }
+      }
+    },
+    "document": {
+      "kind": "images",
+      "minItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Document post uses content.media with one urn:li:document; content.media.title is required for documents. Schema has no document kind, so file rules sit in images."
+      },
+      "maxPages": {
+        "value": 300,
+        "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "The Documents API page lists a 300-page maximum (moved here from the mimeTypes note). Checked on the built PDF (AR-4.11)."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "application/pdf",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          ],
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Supported file types PPT, PPTX, DOC, DOCX and PDF (MIME types mapped by us). Max 300 pages."
+        },
+        "maxBytes": {
+          "value": 100000000,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "File size cannot exceed 100 MB (stored as decimal bytes); also max 300 pages."
+        }
+      }
+    }
+  },
+  "tokens": {
+    "accessTtlSec": {
+      "value": 5184000,
+      "source": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "expires_in 5184000 (60 days). Requesting a different scope invalidates all previous access tokens. Alert at 14 d, 7 d, 48 h."
+    },
+    "refreshable": {
+      "value": false,
+      "source": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Programmatic refresh tokens are available only to a limited set of approved partners; otherwise the member re-runs the OAuth flow (screen is bypassed if still logged in and authorized)."
+    },
+    "refreshTtlSec": {
+      "value": 31536000,
+      "source": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Only if the app is approved for programmatic refresh tokens: refresh token lives 365 days from first authorization and does not roll; each refresh mints a 60-day access token."
+    },
+    "expiryAlertsSec": {
+      "value": [
+        1209600,
+        604800,
+        172800
+      ],
+      "source": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: member tokens are not refreshable by this app: alert 14 d, 7 d and 48 h before expiry."
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "member-daily",
+      "limit": {
+        "value": 150,
+        "source": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Share on LinkedIn daily request limit per member, reset midnight UTC. Counts requests, not posts: image/video upload calls also consume it."
+      },
+      "windowSec": 86400,
+      "scope": "user"
+    },
+    {
+      "id": "app-daily",
+      "limit": {
+        "value": 100000,
+        "source": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Share on LinkedIn daily request limit per application, reset midnight UTC. Live per-endpoint limits are in the Developer Portal app Analytics tab; standard limits are otherwise unpublished."
+      },
+      "windowSec": 86400,
+      "scope": "app"
+    }
+  ],
+  "gates": {
+    "review": {
+      "value": "Self-serve: add the Share on LinkedIn product to the app in the Developer Portal to get w_member_social. No review.",
+      "source": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Send headers Linkedin-Version: 202611 (latest, November 2026; sunset November 16, 2027) and X-Restli-Protocol-Version: 2.0.0 on every /rest call. Versions are released monthly and supported at least one year before sunset; 202601 sunsets January 15, 2027. Re-pin monthly-to-quarterly and alert 60 days before the pinned version sunsets."
+    }
+  }
+}

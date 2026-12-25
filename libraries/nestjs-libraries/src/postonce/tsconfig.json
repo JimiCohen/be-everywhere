@@ -1,0 +1,38 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "strictNullChecks": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "target": "es2022",
+    "lib": [
+      "es2022",
+      "dom"
+    ],
+    "types": [
+      "node"
+    ],
+    "incremental": false
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.json"
+  ],
+  "exclude": [
+    "./vitest.config.mts",
+    "./account/account-erase.service.ts",
+    "./alerts/alert-senders.service.ts",
+    "./connections/connections.service.ts",
+    "./publishing/scheduler.service.ts",
+    "./publishing/scheduler.module.ts",
+    "./publishing/reconciler.register.ts",
+    "./publishing/adapters/upstream.gateway.ts",
+    "./composer/schedule.service.ts",
+    "./composer/schedule.service.test.ts",
+    "./composer/compose.service.ts",
+    "./composer/compose.service.test.ts",
+    "./composer/compose.module.ts",
+    "./publishing/upstream-guard.test.ts"
+  ]
+}

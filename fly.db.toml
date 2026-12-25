@@ -1,0 +1,35 @@
+# PostOnce Postgres on a Fly volume (D-016, D-029). Private only: no public IPs.
+# Reached from the app at postonce-db.internal:5432. Secret: POSTGRES_PASSWORD.
+# Deploy: fly deploy -c fly.db.toml
+app = "postonce-db"
+primary_region = "iad"
+swap_size_mb = 512
+
+[build]
+  image = "postgres:17-alpine"
+
+[env]
+  POSTGRES_USER = "postonce"
+  POSTGRES_DB = "postonce"
+  # The volume root holds lost+found, so data lives in a subfolder.
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+
+[processes]
+  # Sized for a 256 MB machine: defaults (128 MB shared_buffers, 100 connections) leave no room.
+  app = "postgres -c shared_buffers=32MB -c max_connections=40 -c work_mem=2MB"
+
+[[mounts]]
+  source = "pgdata"
+  destination = "/var/lib/postgresql/data"
+  initial_size = "1gb"
+
+[checks.pg]
+  type = "tcp"
+  port = 5432
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

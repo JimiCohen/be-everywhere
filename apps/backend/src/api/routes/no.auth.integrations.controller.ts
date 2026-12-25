@@ -581,6 +581,8 @@ export class NoAuthIntegrationsController {
     );
     if (
       !integration ||
+      // PostOnce (D-158): a disconnected channel is not brought back
+      integration.deletedAt ||
       integration.internalId !== internalId ||
       integration.providerIdentifier !== provider
     ) {

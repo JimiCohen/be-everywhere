@@ -33,6 +33,8 @@ const ALLOWED_MIME_TYPES = new Set<string>([
   'audio/mp4',
   'audio/wav',
   'audio/ogg',
+  // PostOnce LinkedIn document carousels (AR-4.11); user uploads stay limited by UPLOAD_ALLOWED_MIME
+  'application/pdf',
 ]);
 
 class CloudflareStorage implements IUploadProvider {
@@ -224,9 +226,18 @@ class CloudflareStorage implements IUploadProvider {
     return `${this._uploadUrl}/${fileName}`;
   }
 
+  // Every key is a plain file name, without folders
   isStoredUrl(url: string) {
     const base = (this._uploadUrl || '').replace(/\/+$/, '');
-    return !!base && url.startsWith(base + '/');
+    return (
+      !!base &&
+      url.startsWith(base + '/') &&
+      /^(?!\.)[^/\\?#%]+$/.test(url.slice(base.length + 1))
+    );
+  }
+
+  isReachable() {
+    return true;
   }
 
   async readFile(fileName: string) {

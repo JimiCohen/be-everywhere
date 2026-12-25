@@ -1,6 +1,7 @@
 import { TemporalModule } from 'nestjs-temporal-core';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { emailQueues } from '@gitroom/nestjs-libraries/temporal/email.queues';
+import { MEDIA_TASK_QUEUE, MEDIA_WORKER_CONCURRENCY } from '@gitroom/nestjs-libraries/postonce/media/workflow-args';
 
 export const getTemporalModule = (
   isWorkers: boolean,
@@ -91,6 +92,18 @@ export const getTemporalModule = (
                 workerOptions: {
                   maxConcurrentActivityTaskExecutions: 10,
                   maxTaskQueueActivitiesPerSecond: perSecond,
+                },
+              })),
+            // PostOnce renditions (FFmpeg): activity-only, few at a time, so
+            // transcodes never hold up the publishing queues
+            ...[MEDIA_TASK_QUEUE]
+              .filter((taskQueue) => !excludeQueues.includes(taskQueue))
+              .map((taskQueue) => ({
+                taskQueue,
+                activityClasses: activityClasses!,
+                autoStart: true,
+                workerOptions: {
+                  maxConcurrentActivityTaskExecutions: MEDIA_WORKER_CONCURRENCY,
                 },
               })),
           ],

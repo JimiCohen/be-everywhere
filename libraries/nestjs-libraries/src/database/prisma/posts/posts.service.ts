@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   ValidationPipe,
@@ -20,7 +21,7 @@ import {
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
 import { GetPostsListDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
 import { SearchPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/search.posts.dto';
-import { groupBy, shuffle, uniqBy } from 'lodash';
+import { chunk, groupBy, shuffle, uniqBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { CreateGeneratedPostsDto } from '@gitroom/nestjs-libraries/dtos/generator/create.generated.posts.dto';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -61,6 +62,10 @@ import { postContentPlainText } from '@gitroom/helpers/utils/sanitize.post.conte
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
+import {
+  CLAIMABLE_STATES,
+  FAILURE_STATES,
+} from '@gitroom/nestjs-libraries/postonce/publishing/states';
 
 type PostWithConditionals = Post & {
   integration?: Integration;
@@ -999,36 +1004,75 @@ export class PostsService {
   }
 
   async deletePost(orgId: string, group: string) {
+    // PostOnce (D-175): Schedule still has work to do for this post, or for
+    // another channel of a group that was stored before each had its own
+    if (
+      await this._postRepository.countOfSchedule(orgId, {
+        groups: [group],
+        states: [
+          ...CLAIMABLE_STATES,
+          'publishing',
+          'processing',
+          ...FAILURE_STATES,
+        ],
+      })
+    ) {
+      throw new ConflictException(
+        'This post is not finished yet. Cancel it in Schedule, or skip it in Failures, and then delete it here.'
+      );
+    }
+
     const post = await this._postRepository.deletePost(orgId, group);
 
     if (post?.id) {
-      try {
-        const workflows = this._temporalService.client
-          .getRawClient()
-          ?.workflow.list({
-            query: `postId="${post.id}" AND ExecutionStatus="Running"`,
-          });
-
-        for await (const executionInfo of workflows) {
-          try {
-            const workflow =
-              await this._temporalService.client.getWorkflowHandle(
-                executionInfo.workflowId
-              );
-            if (
-              workflow &&
-              (await workflow.describe()).status.name !== 'TERMINATED'
-            ) {
-              await workflow.terminate();
-            }
-          } catch (err) {}
-        }
-      } catch (err) {}
+      await this.stopPostJobs([post.id]);
 
       return { id: post.id };
     }
 
     return { error: true };
+  }
+
+  // PostOnce (D-170): removing a channel takes its own posts with it, and
+  // leaves the posts of the other channels alone
+  async deletePostsForChannel(orgId: string, integrationId: string) {
+    const posts = await this._postRepository.deletePostsForChannel(
+      orgId,
+      integrationId
+    );
+    for (const some of chunk(posts, 100)) {
+      await this.stopPostJobs(some.map((post) => post.id));
+    }
+  }
+
+  async stopPostJobs(postIds: string[]) {
+    try {
+      const workflows = this._temporalService.client
+        .getRawClient()
+        ?.workflow.list({
+          // a text attribute: the server has no IN for it
+          query: `(${postIds
+            .map((id) => `postId="${id}"`)
+            .join(' OR ')}) AND ExecutionStatus="Running"`,
+        });
+
+      for await (const executionInfo of workflows) {
+        try {
+          const workflow =
+            await this._temporalService.client.getWorkflowHandle(
+              executionInfo.workflowId
+            );
+          if (
+            workflow &&
+            (await workflow.describe()).status.name !== 'TERMINATED'
+          ) {
+            await workflow.terminate();
+          }
+        } catch (err) {}
+      }
+    } catch (err) {
+      console.error(`Could not stop the jobs of ${postIds.length} posts`);
+    }
   }
 
   async countPostsFromDay(orgId: string, date: Date) {
@@ -1221,12 +1265,35 @@ export class PostsService {
     return '';
   }
 
+  // PostOnce (D-175): Schedule sends its posts itself, at its own time and only
+  // the text that was approved. Saved or moved here, such a post would look
+  // scheduled and never go out, or go out at its old time
+  private async refusePostsOfSchedule(
+    orgId: string,
+    ids: string[],
+    groups: string[] = []
+  ) {
+    if (await this._postRepository.countOfSchedule(orgId, { ids, groups })) {
+      throw new ConflictException(
+        'This post was made in Schedule and cannot be changed here. To change it, cancel it in Schedule and write it again.'
+      );
+    }
+  }
+
   async createPost(
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
     keepGroup = false
   ): Promise<any[]> {
+    await this.refusePostsOfSchedule(
+      orgId,
+      body.posts.flatMap((post) =>
+        (post.value || []).map((p) => p.id).filter(Boolean)
+      ),
+      body.posts.map((post) => post.group).filter(Boolean)
+    );
+
     const postList = [];
     const batchId = uuidv4();
 
@@ -1520,6 +1587,8 @@ export class PostsService {
     id: string,
     status: 'draft' | 'schedule'
   ) {
+    await this.refusePostsOfSchedule(orgId, [id]);
+
     const getPostById = await this._postRepository.getPostById(id, orgId);
     if (!getPostById) {
       throw new BadRequestException('Post not found');
@@ -1546,6 +1615,8 @@ export class PostsService {
     date: string,
     action: 'schedule' | 'update' = 'schedule'
   ) {
+    await this.refusePostsOfSchedule(orgId, [id]);
+
     const getPostById = await this._postRepository.getPostById(id, orgId);
     const queued = getPostById.state === 'QUEUE';
 

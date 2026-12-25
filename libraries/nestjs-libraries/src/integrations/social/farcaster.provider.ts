@@ -44,6 +44,7 @@ export class FarcasterProvider
   implements SocialProvider
 {
   identifier = 'wrapcast';
+  requiredEnv = () => ['NEYNAR_SECRET_KEY', 'NEYNAR_APP_FID', 'NEYNAR_APP_MNEMONIC'];
   name = 'Farcaster';
   isBetweenSteps = false;
   isWeb3 = true;

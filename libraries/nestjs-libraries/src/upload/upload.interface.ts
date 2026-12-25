@@ -19,8 +19,13 @@ export interface IUploadProvider {
     ext: string
   ): Promise<UploadedStream>;
   removeFile(filePath: string): Promise<void>;
-  // Whether a public URL points at a file of this storage
+  // Whether this is exactly the public URL this storage gives one of its files.
+  // Another spelling of it is not: it would point at the same file and still
+  // look like a different one to whoever compares the two
   isStoredUrl(url: string): boolean;
+  // Whether this machine can see the stored files. Local ones are only on the
+  // machine that has the upload folder
+  isReachable(): boolean;
   // Presigned URLs handed to the media processor, which has no storage
   // credentials; only cloud storage can mint them
   signDownloadUrl?(fileName: string): Promise<string>;

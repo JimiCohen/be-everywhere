@@ -1,0 +1,354 @@
+{
+  "platform": "tiktok",
+  "displayName": "TikTok",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-get-started",
+      "title": "Content Posting API: Get started",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "title": "Content Posting API: Direct Post reference",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+      "title": "Content Posting API: Photo Post reference",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-reference-upload-video",
+      "title": "Content Posting API: Upload (draft) reference",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide",
+      "title": "Content Posting API: Media transfer guide",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+      "title": "Content Posting API: Media requirements",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-reference-send-video-file",
+      "title": "Content Posting API: Send video file (chunk restrictions)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-posting-api-reference-query-creator-info",
+      "title": "Content Posting API: Query Creator Info",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "title": "Content Sharing Guidelines (UX, caps, audit)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/tiktok-api-v2-rate-limit",
+      "title": "API v2 rate limits",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.tiktok.com/doc/oauth-user-access-token-management",
+      "title": "OAuth user access token management",
+      "read": "2026-12-15"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "utf16",
+      "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Docs count in 'UTF-16 runes'. Caption is post_info.title for video posts. For photo posts the caption is post_info.description (see fields.photo_description)."
+    },
+    "maxLength": {
+      "value": 2200,
+      "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Video post title: 'Maximum: 2,200 UTF-16 runes'."
+    },
+    "newlinesPreserved": {
+      "value": false,
+      "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Kept false (TT-2) until one live test post shows line breaks survive. The docs say hashtags may be 'separated by spaces or line breaks', which suggests they are kept; not confirmed."
+    },
+    "required": {
+      "value": false,
+      "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "'If omitted, the post has no caption.'"
+    }
+  },
+  "fields": {
+    "photo_title": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxLength": {
+        "value": 90,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Photo post post_info.title: 'Maximum: 90 UTF-16 runes'."
+      }
+    },
+    "photo_description": {
+      "counting": {
+        "value": "utf16",
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxLength": {
+        "value": 4000,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Photo post post_info.description: 'Maximum: 4,000 UTF-16 runes'. Newline handling not stated on this page."
+      }
+    }
+  },
+  "formats": {
+    "video": {
+      "kind": "video",
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/webm",
+            "video/quicktime"
+          ],
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'MP4 (recommended), WebM, or MOV'. Stored as MIME types (docs list file extensions)."
+        },
+        "videoCodecs": {
+          "value": [
+            "h264",
+            "hevc",
+            "vp8",
+            "vp9"
+          ],
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'H.264 (recommended), H.265, VP8, or VP9'. Audio codecs not listed. Stored as ffprobe codec_name values."
+        },
+        "maxBytes": {
+          "value": 4000000000,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Docs say '<= 4 GB'; decimal used as the stricter reading. FILE_UPLOAD chunking (send-video-file page): chunks 5 MB min, 64 MB max, final chunk may be up to 128 MB, 1 to 1,000 chunks, total_chunk_count = floor(video_size / chunk_size); under 5 MB send whole; over 64 MB must be chunked. Upload must finish within 1 hour of init."
+        },
+        "maxDurationSec": {
+          "value": 600,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'<= 10 minutes. All creators can post 3-minute videos, and some can post 5-minute or 10-minute videos.' Enforce the per-creator max_video_post_duration_sec from Query Creator Info, not this ceiling. Minimum duration not stated."
+        },
+        "minWidth": {
+          "value": 360,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'>= 360 pixels and <= 4096 pixels, for both height and width'. Aspect ratio not specified by the API docs."
+        },
+        "maxWidth": {
+          "value": 4096,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Applies to height too."
+        },
+        "minFps": {
+          "value": 23,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official"
+        },
+        "maxFps": {
+          "value": 60,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official"
+        }
+      },
+      "safeZone": {
+        "value": {
+          "top": 0.1,
+          "bottom": 0.281,
+          "left": 0.061,
+          "right": 0.14
+        },
+        "source": "https://admanage.ai/tiktok-safe-zone",
+        "verified": "2026-12-15",
+        "status": "secondary",
+        "note": "TikTok publishes its safe zone only as template files, not numbers. Measured from TikTok's 1080x1920 template by AdManage: 192 px top, 538 px bottom, 65 px left, 151 px right (rounded up). research/platform-context-study.md says bottom 15 % and clear of the right-hand buttons; the stricter template bottom is used (D-040)."
+      }
+    },
+    "photo_post": {
+      "kind": "images",
+      "captionSupported": {
+        "value": true,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-photo-post",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 35,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'<= 35' photos; photo_images 'Maximum: 35 URLs'. Minimum not stated."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/webp"
+          ],
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Format: 'WebP or JPEG'. PNG is not listed, so convert PNG. Photos are PULL_FROM_URL only, from a verified domain or URL prefix; HTTPS, no redirects, download times out 1 hour after start. Picture size '<= 1080p' (no exact pixel numbers given)."
+        },
+        "maxBytes": {
+          "value": 20000000,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "'<= 20 MB per photo'; decimal used as the stricter reading."
+        }
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "post.init.per_token",
+      "limit": {
+        "value": 6,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'Each user access token is limited to 6 requests per minute.' Same on photo post and upload (draft) endpoints. Sliding one-minute window per the rate-limit page."
+      },
+      "windowSec": 60,
+      "scope": "user"
+    },
+    {
+      "id": "creator_info.per_token",
+      "limit": {
+        "value": 20,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-query-creator-info",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'Each user access token is limited to 20 requests per minute.'"
+      },
+      "windowSec": 60,
+      "scope": "user"
+    },
+    {
+      "id": "posts.per_creator.daily",
+      "limit": {
+        "value": 15,
+        "source": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'The upper limit may vary among creators (typically around 15 posts per day/ creator account)' and is shared across all API clients using Direct Post. No '15 to 25' figure appears officially. Treat as soft: the real signal is error spam_risk_too_many_posts."
+      },
+      "windowSec": 86400,
+      "scope": "account"
+    },
+    {
+      "id": "drafts.pending.per_creator",
+      "limit": {
+        "value": 5,
+        "source": "https://developers.tiktok.com/doc/content-posting-api-reference-upload-video",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "MEDIA_UPLOAD (draft) mode: 'a user can have at most 5 uploads in any 24-hour period that they haven't yet posted' (error spam_risk_too_many_pending_share)."
+      },
+      "windowSec": 86400,
+      "scope": "account"
+    },
+    {
+      "id": "unaudited.users.daily",
+      "limit": {
+        "value": 5,
+        "source": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "'Unaudited API Clients can allow up to 5 users to post in a 24 hour window.' After audit, a per-client 24 h active creator cap applies, set from the audit form estimates (error reached_active_user_cap)."
+      },
+      "windowSec": 86400,
+      "scope": "app"
+    }
+  ],
+  "tokens": {
+    "accessTtlSec": {
+      "value": 7200,
+      "source": "https://developers.tiktok.com/doc/oauth-user-access-token-management",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Lifetime table: access token '2 hours' (expires_in, remaining seconds)."
+    },
+    "refreshable": {
+      "value": true,
+      "source": "https://developers.tiktok.com/doc/oauth-user-access-token-management",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Refresh rotates: 'A refresh request will return a different refresh_token from the one you sent.' Always store the new one."
+    },
+    "refreshTtlSec": {
+      "value": 15552000,
+      "source": "https://developers.tiktok.com/doc/oauth-user-access-token-management",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "180 days (refresh_expires_in)."
+    },
+    "refreshAtFraction": {
+      "value": 0.75,
+      "source": "https://developers.tiktok.com/doc/oauth-user-access-token-management",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: refresh after 90 of the 120 minutes; store the rotated refresh token every time."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "Content Posting API audit (form in the developer portal) to lift the private-only restriction. The posting UI must follow the Content Sharing Guidelines: live creator_info query and creator nickname, privacy dropdown with no default, comment/duet/stitch toggles off by default (duet and stitch not for photos), commercial content disclosure (off by default; if on, 'Your brand' or 'Branded content' required or publish disabled), music usage consent declaration.",
+      "source": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "verified": "2026-12-15",
+      "status": "official"
+    },
+    "beforeApproval": {
+      "value": "All posts restricted to private viewing (SELF_ONLY); at most 5 users may post in a 24 h window; every posting account must be set to private at posting time (error unaudited_client_can_only_post_to_private_accounts).",
+      "source": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Get-started page confirms: 'All content that unaudited apps post is restricted to private viewing.'"
+    }
+  }
+}

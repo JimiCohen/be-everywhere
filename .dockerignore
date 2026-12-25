@@ -21,3 +21,12 @@ dist
 .git
 .github
 reports
+# PostOnce: secrets never enter the image; playbooks must (D-025)
+.env
+.env.*
+**/.env
+**/.env.*
+handoff
+research
+.claude
+!playbooks/*.md

@@ -1,0 +1,44 @@
+# PostOnce image for Fly (D-016, D-029). Same build as Dockerfile.dev, plus:
+# - the Temporal CLI binary (dev server with SQLite) for the `temporal` process group
+# - redis-server for the `redis` process group
+# - ffmpeg and fonts for the Phase 3 media engine (ffprobe, renditions, burned-in captions)
+# - `nginx -t` on the copied nginx.conf, so a mistake in it stops the build, not the one web machine (D-153)
+# Process commands live in fly.toml; nothing here starts a process.
+FROM temporalio/temporal:1.10.2 AS temporal
+
+FROM node:22.23.4-bookworm-slim
+ARG NEXT_PUBLIC_VERSION
+ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    g++ \
+    make \
+    python3-pip \
+    bash \
+    nginx \
+    redis-server \
+    ffmpeg \
+    fonts-dejavu-core \
+    fontconfig \
+    ca-certificates \
+&& rm -rf /var/lib/apt/lists/*
+
+RUN addgroup --system www \
+ && adduser --system --ingroup www --home /www --shell /usr/sbin/nologin www \
+ && mkdir -p /www \
+ && chown -R www:www /www /var/lib/nginx
+
+COPY --from=temporal /usr/local/bin/temporal /usr/local/bin/temporal
+
+RUN npm --no-update-notifier --no-fund --global install pnpm@10.6.1 pm2
+
+WORKDIR /app
+
+COPY . /app
+COPY var/docker/nginx.conf /etc/nginx/nginx.conf
+# A mistake in the nginx file stops the build here, not the live site at start (D-153)
+RUN nginx -t
+
+RUN pnpm install
+RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build
+
+CMD ["sh", "-c", "nginx && pnpm run pm2"]

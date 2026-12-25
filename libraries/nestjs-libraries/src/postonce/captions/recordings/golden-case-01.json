@@ -1,0 +1,40 @@
+{
+  "note": "Hand-written replies in the shape the model returns, for the golden runner test. Not captured from the live API (no key yet); re-record once OPENROUTER_API_KEY exists.",
+  "case": "g01",
+  "recordings": [
+    {
+      "stage": "brief",
+      "reply": "{\"summary\": \"A morning of tree planting with volunteers.\", \"facts\": [\"Volunteers planted trees in the morning\", \"64 saplings were planted before lunch\"], \"claims\": [], \"names\": [], \"quotes\": []}"
+    },
+    {
+      "stage": "generate",
+      "tag": "x",
+      "reply": "{\"caption\": \"64 saplings in the ground before lunch with our volunteers. Muddy boots, full hearts.\", \"fields\": {}, \"explanation\": [\"X-2: one short standalone post, well under 240.\", \"X-4: no hashtags.\"]}"
+    },
+    {
+      "stage": "fidelity",
+      "tag": "x",
+      "reply": "{\"additions\": []}"
+    },
+    {
+      "stage": "judge",
+      "tag": "x",
+      "reply": "{\"native\": 4, \"hook\": 4, \"voice\": 5, \"note\": \"Leads with the number.\"}"
+    },
+    {
+      "stage": "generate",
+      "tag": "threads",
+      "reply": "{\"caption\": \"spent the morning planting with our volunteers and we got 64 saplings in before lunch. boots are wrecked, hearts are full.\", \"fields\": {}, \"explanation\": [\"TH-2: one tight paragraph, casual tone.\", \"TH-3: no topic tag needed here.\"]}"
+    },
+    {
+      "stage": "fidelity",
+      "tag": "threads",
+      "reply": "{\"additions\": []}"
+    },
+    {
+      "stage": "judge",
+      "tag": "threads",
+      "reply": "{\"native\": 5, \"hook\": 3, \"voice\": 5, \"note\": \"Casual, fits Threads.\"}"
+    }
+  ]
+}

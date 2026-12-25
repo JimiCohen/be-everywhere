@@ -21,6 +21,7 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 export class VkProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 5; // VK limits are per user token
   identifier = 'vk';
+  requiredEnv = () => ['VK_ID'];
   name = 'VK';
   isBetweenSteps = false;
   scopes = [

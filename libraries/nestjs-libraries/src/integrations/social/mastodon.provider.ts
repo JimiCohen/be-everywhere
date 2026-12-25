@@ -35,7 +35,12 @@ type MastodonPendingData = {
 export class MastodonProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 10; // Mastodon limits are per user, not per app
   identifier = 'mastodon';
+  requiredEnv = () => ['MASTODON_CLIENT_ID', 'MASTODON_CLIENT_SECRET'];
   name = 'Mastodon';
+  // PostOnce (D-160): the app keys belong to one server, so accounts elsewhere cannot connect
+  toolTip = `Works with accounts on ${(
+    process.env.MASTODON_URL || 'https://mastodon.social'
+  ).replace(/^https?:\/\/|\/+$/g, '')} only, for now.`;
   isBetweenSteps = false;
   scopes = ['write:statuses', 'profile', 'write:media'];
   editor = 'normal' as const;
@@ -73,6 +78,25 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  // PostOnce (D-158): https://docs.joinmastodon.org/methods/oauth/#revoke
+  async revokeAccess(integration: Integration) {
+    const response = await fetch(
+      `${process.env.MASTODON_URL || 'https://mastodon.social'}/oauth/revoke`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({
+          client_id: process.env.MASTODON_CLIENT_ID!,
+          client_secret: process.env.MASTODON_CLIENT_SECRET!,
+          token: integration.token,
+        }),
+      }
+    );
+    if (!response.ok) {
+      throw new Error(`Mastodon answered ${response.status} to the revoke`);
+    }
   }
 
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {

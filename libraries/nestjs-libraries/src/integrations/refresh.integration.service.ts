@@ -80,6 +80,16 @@ export class RefreshIntegrationService {
       });
   }
 
+  // PostOnce (D-176): a removed channel has nothing left to renew
+  public async stopRefreshWorkflow(id: string) {
+    try {
+      await this._temporalService.client
+        .getRawClient()
+        ?.workflow.getHandle(`refresh_${id}`)
+        .terminate();
+    } catch (err) {}
+  }
+
   private async refreshProcess(
     integration: Integration,
     socialProvider: SocialProvider,

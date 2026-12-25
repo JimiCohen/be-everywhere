@@ -1,4 +1,12 @@
-import { Body, Controller, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpException,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
+import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import { ApiTags } from '@nestjs/swagger';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
@@ -6,6 +14,7 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { PostOnceSchedulerService } from '@gitroom/nestjs-libraries/postonce/publishing/scheduler.service';
 
 @ApiTags('Enterprise')
 @Controller('/enterprise')
@@ -14,7 +23,8 @@ export class EnterpriseController {
     private _integrationManager: IntegrationManager,
     private _organizationService: OrganizationService,
     private _integrationService: IntegrationService,
-    private _postsService: PostsService
+    private _postsService: PostsService,
+    private _scheduler: PostOnceSchedulerService
   ) {}
 
   private verifyEnterpriseToken<T extends object>(params: string): T {
@@ -99,6 +109,8 @@ export class EnterpriseController {
         load.provider
       );
 
+      assertProviderConfigured(integrationProvider);
+
       const { codeVerifier, state, url } =
         await integrationProvider.generateAuthUrl();
 
@@ -118,7 +130,12 @@ export class EnterpriseController {
       );
 
       return url;
-    } catch (err) {}
+    } catch (err) {
+      // PostOnce D-063: "not set up" is a clear 400, not an empty answer
+      if (err instanceof HttpException) {
+        throw err;
+      }
+    }
   }
 
   @Post('/delete-channel')
@@ -145,15 +162,8 @@ export class EnterpriseController {
         return { success: false };
       }
 
-      const isTherePosts = await this._integrationService.getPostsForChannel(
-        org.id,
-        load.id
-      );
-      if (isTherePosts.length) {
-        for (const post of isTherePosts) {
-          this._postsService.deletePost(org.id, post.group).catch(() => {});
-        }
-      }
+      await this._postsService.deletePostsForChannel(org.id, load.id);
+      await this._scheduler.cancelForChannel(org.id, load.id);
 
       await this._integrationService.deleteChannel(org.id, load.id);
       return { success: true };

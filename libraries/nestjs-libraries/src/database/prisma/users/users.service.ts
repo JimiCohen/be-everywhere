@@ -7,6 +7,7 @@ import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { AccountEraseService } from '@gitroom/nestjs-libraries/postonce/account/account-erase.service';
 import {
   ReviewAskDto,
   ReviewAskLinkDto,
@@ -20,7 +21,8 @@ export class UsersService {
     private _usersRepository: UsersRepository,
     private _organizationRepository: OrganizationRepository,
     private _integrationRepository: IntegrationRepository,
-    private _notificationService: NotificationService
+    private _notificationService: NotificationService,
+    private _accountErase: AccountEraseService
   ) {}
 
   private readonly _logger = new Logger(UsersService.name);
@@ -130,6 +132,10 @@ export class UsersService {
 
     for (const org of orgs) {
       if (deletedOrgs.some((deletedOrg) => deletedOrg.id === org.id)) {
+        // PostOnce (D-168): erased, not only marked as deleted. First, so that
+        // nobody else loses the workspace when it fails halfway (D-176)
+        await this._accountErase.eraseWorkspace(org.id);
+
         const team = await this._organizationRepository.getTeam(org.id);
         for (const member of team?.users || []) {
           if (member.user.id !== userId) {
@@ -147,6 +153,7 @@ export class UsersService {
       }
     }
 
+    await this._accountErase.eraseUser(userId);
     await this._usersRepository.deleteAccount(userId);
 
     this._logger.log(

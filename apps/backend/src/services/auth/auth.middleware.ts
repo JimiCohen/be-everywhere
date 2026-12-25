@@ -8,6 +8,7 @@ import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.man
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 export const removeAuth = (res: Response) => {
   res.cookie('auth', '', {
@@ -44,6 +45,20 @@ const refuseStaleSelection = (res: Response, cookie: string) => {
   res.status(403).send();
 };
 
+// PostOnce (D-174): the session cookie is SameSite=None, so the browser sends it
+// with a form on any other website, and a form asks no CORS first. A request
+// that changes something has to come from our own pages. A browser always says
+// where such a request comes from, and a page cannot change what it says. Only a
+// phone app says nothing; it sends the session header, which no form can add
+const fromAnotherSite = (req: Request) =>
+  !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+  req.headers['sec-fetch-site'] !== 'same-origin' &&
+  (req.headers.origin
+    ? ![process.env.FRONTEND_URL, process.env.MAIN_URL].includes(
+        req.headers.origin
+      )
+    : !req.headers.auth);
+
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
@@ -57,6 +72,13 @@ export class AuthMiddleware implements NestMiddleware {
     const auth = req.cookies.auth || req.headers.auth;
     if (!auth) {
       throw new HttpForbiddenException();
+    }
+    // answered here: HttpForbiddenException would also sign the person out
+    if (req.cookies.auth && fromAnotherSite(req)) {
+      res.status(403).json({
+        message: `This did not come from our own page. Please open ${BRAND.name} and try again.`,
+      });
+      return;
     }
     try {
       // Verify the JWT signature only. Never trust authorization-relevant

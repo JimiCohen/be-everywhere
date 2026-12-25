@@ -1,0 +1,102 @@
+{
+  "platform": "mastodon",
+  "displayName": "Mastodon",
+  "profileVersion": 1,
+  "docs": [
+    { "url": "https://docs.joinmastodon.org/methods/statuses/", "title": "statuses API (POST /api/v1/statuses, Idempotency-Key, GET /api/v1/statuses/:id)", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/methods/accounts/", "title": "accounts API (GET /api/v1/accounts/:id/statuses, used by the PostOnce lookup)", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/methods/instance/", "title": "instance API (GET /api/v2/instance, per-instance limits)", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/entities/Instance/", "title": "Instance entity (configuration.statuses, configuration.media_attachments)", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/user/posting/", "title": "Posting (500 characters by default, links count as 23)", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/api/rate-limits/", "title": "Rate limits", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/api/oauth-scopes/", "title": "OAuth scopes", "read": "2026-12-16" },
+    { "url": "https://docs.joinmastodon.org/entities/Error/", "title": "Error entity", "read": "2026-12-16" },
+    { "url": "https://github.com/mastodon/mastodon/blob/main/app/lib/rate_limiter.rb", "title": "Mastodon source: per-account status rate limit", "read": "2026-12-16" }
+  ],
+  "caption": {
+    "counting": {
+      "value": "graphemes",
+      "source": "https://docs.joinmastodon.org/user/posting/",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "The docs say characters and that every link counts as 23 whatever its length; they do not name the unit. Counting graphemes over the whole text overcounts long links, so PostOnce can only refuse too early, never let a too-long post through."
+    },
+    "maxLength": {
+      "value": 500,
+      "source": "https://docs.joinmastodon.org/user/posting/",
+      "verified": "2026-12-16",
+      "status": "official",
+      "note": "Default for mastodon.social and most instances. Each instance publishes its own value at /api/v2/instance configuration.statuses.max_characters; PostOnce posts to the instance in MASTODON_URL (mastodon.social when unset)."
+    },
+    "newlinesPreserved": {
+      "value": true,
+      "source": "https://docs.joinmastodon.org/methods/statuses/",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "The status text is plain text that the server turns into HTML paragraphs and line breaks; not stated as a rule on the page read."
+    }
+  },
+  "links": {
+    "clickableInCaption": {
+      "value": true,
+      "source": "https://docs.joinmastodon.org/user/posting/",
+      "verified": "2026-12-16",
+      "status": "official"
+    }
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://docs.joinmastodon.org/methods/statuses/",
+        "verified": "2026-12-16",
+        "status": "official"
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "api-calls-5min",
+      "limit": {
+        "value": 300,
+        "source": "https://docs.joinmastodon.org/api/rate-limits/",
+        "verified": "2026-12-16",
+        "status": "official",
+        "note": "All endpoints, per account. Instances may change it."
+      },
+      "windowSec": 300,
+      "scope": "account"
+    },
+    {
+      "id": "statuses-3h",
+      "limit": {
+        "value": 300,
+        "source": "https://github.com/mastodon/mastodon/blob/main/app/lib/rate_limiter.rb",
+        "verified": "2026-12-16",
+        "status": "secondary",
+        "note": "Read in the Mastodon source code, not on a docs page: 300 new statuses per account per 3 hours."
+      },
+      "windowSec": 10800,
+      "scope": "account"
+    }
+  ],
+  "tokens": {
+    "refreshable": {
+      "value": false,
+      "source": "https://docs.joinmastodon.org/api/oauth-scopes/",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "No expiry or refresh flow is stated on the pages read; the upstream Postiz provider stores no refresh token. The account reconnects if the token is revoked."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "none",
+      "source": "https://docs.joinmastodon.org/api/oauth-scopes/",
+      "verified": "2026-12-16",
+      "status": "research",
+      "note": "Any app registers on the instance with the write:statuses scope; no review is described on the pages read."
+    }
+  }
+}

@@ -179,7 +179,10 @@ export const Menu: FC<{
   const deleteChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
-        t('are_you_sure_delete_channel', 'Are you sure you want to delete this channel?'),
+        t(
+          'postonce_delete_channel_confirm',
+          'Delete this channel? Posts waiting for it will not be published. Posts for your other channels stay.'
+        ),
         t('delete_channel_title', 'Delete Channel')
       ))
     ) {
@@ -219,6 +222,13 @@ export const Menu: FC<{
       }
     }
     toast.show(t('channel_deleted', 'Channel Deleted'), 'success');
+    // PostOnce (D-158): say when the platform still holds the app's access
+    const { note } = await deleteIntegration
+      .json()
+      .catch(() => ({} as { note?: string }));
+    if (note) {
+      toast.show(note, 'warning');
+    }
     setShow(false);
     onChange(true);
   }, [t, extensionId, id]);

@@ -60,6 +60,10 @@ import { ErrorsRepository } from '@gitroom/nestjs-libraries/database/prisma/erro
 import { ErrorsService } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.service';
 import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.repository';
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
+import { AccountEraseService } from '@gitroom/nestjs-libraries/postonce/account/account-erase.service';
+import { AccountEraseRepository } from '@gitroom/nestjs-libraries/postonce/account/account-erase.repository';
+import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
+import { StoredFilesRepository } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.repository';
 
 @Global()
 @Module({
@@ -71,6 +75,10 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     PrismaTransaction,
     UsersService,
     UsersRepository,
+    AccountEraseService,
+    AccountEraseRepository,
+    StoredFilesService,
+    StoredFilesRepository,
     OrganizationService,
     OrganizationRepository,
     SubscriptionService,

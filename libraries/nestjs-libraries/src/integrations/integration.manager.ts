@@ -39,6 +39,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { isProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -139,6 +140,8 @@ export class IntegrationManager {
             isExternal: !!p.externalUrl,
             isWeb3: !!p.isWeb3,
             isChromeExtension: !!p.isChromeExtension,
+            // PostOnce D-063: false greys the platform out as "Not set up yet"
+            configured: isProviderConfigured(p),
             analyticsDays: p.analyticsDays?.() || [],
             ...(p.extensionCookies
               ? { extensionCookies: p.extensionCookies }
@@ -273,6 +276,7 @@ export class IntegrationManager {
       .filter(
         (p) =>
           !this.isHiddenProvider(p.identifier) &&
+          isProviderConfigured(p) &&
           !p.externalUrl &&
           !p.customFields &&
           !p.isWeb3 &&

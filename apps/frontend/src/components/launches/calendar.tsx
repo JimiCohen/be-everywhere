@@ -35,6 +35,7 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useDrag, useDrop } from 'react-dnd';
+import { useRouter } from 'next/navigation';
 import { Integration, Post, State, Tags } from '@prisma/client';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -66,6 +67,10 @@ import {
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
+import {
+  CalendarState,
+  useScheduledPost,
+} from '@gitroom/frontend/components/postonce/schedule/calendar-state.component';
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -290,9 +295,19 @@ export const usePostActions = (
         return;
       }
 
-      await fetch(`/posts/${post.group}`, {
+      const response = await fetch(`/posts/${post.group}`, {
         method: 'DELETE',
       });
+      if (!response.ok) {
+        const { message } = await response.json().catch(() => ({}));
+        toaster.show(
+          typeof message === 'string'
+            ? message
+            : t('could_not_delete_post', 'Could not delete the post'),
+          'warning'
+        );
+        return;
+      }
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
@@ -800,6 +815,7 @@ export const CalendarColumn: FC<{
   } = useCalendar();
   const modal = useModals();
   const fetch = useFetch();
+  const toaster = useToaster();
 
   // Use shared post actions hook
   const { editPost, deletePost, copyDebugJson, openStatistics, openMissingRelease, openPost } = usePostActions();
@@ -918,19 +934,31 @@ export const CalendarColumn: FC<{
       if (!item.interval) {
         changeDate(item.id, getDate);
       }
-      const { status } = await fetch(`/posts/${item.id}/date`, {
+      const response = await fetch(`/posts/${item.id}/date`, {
         method: 'PUT',
         body: JSON.stringify({
           date: getDate.utc().format('YYYY-MM-DDTHH:mm:ss'),
           action,
         }),
       });
-      if (status !== 500) {
-        if (item.interval || action === 'schedule') {
-          reloadCalendarView();
-          return;
+      if (!response.ok) {
+        // the card was moved already: say why it did not hold and put it back
+        const { message } = await response.json().catch(() => ({}));
+        toaster.show(
+          typeof message === 'string'
+            ? message
+            : t('could_not_move_post', 'Could not move the post'),
+          'warning'
+        );
+        // by hand: the list the server sends is the same one, so it changes nothing
+        if (post && !item.interval) {
+          changeDate(item.id, fromUtc(post.publishDate));
         }
+        reloadCalendarView();
         return;
+      }
+      if (item.interval || action === 'schedule') {
+        reloadCalendarView();
       }
     },
     collect: (monitor) => ({
@@ -1250,9 +1278,19 @@ export const CalendarItem: FC<{
   const preview = useCallback(() => {
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
+  // PostOnce (D-175): only Schedule can change what it sends
+  const router = useRouter();
+  const modal = useModals();
+  const scheduled = useScheduledPost(post);
+  const inSchedule = !!scheduled;
+  const openSchedule = useCallback(() => {
+    modal.closeAll();
+    router.push('/postonce/schedule');
+  }, [modal, router]);
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
+      canDrag: !inSchedule,
       item: {
         id: post.id,
         interval: !!post.intervalInDays,
@@ -1262,7 +1300,7 @@ export const CalendarItem: FC<{
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [inSchedule]
   );
   return (
     <div
@@ -1404,7 +1442,7 @@ export const CalendarItem: FC<{
         </div>
       </div>
       <div
-        onClick={editPost}
+        onClick={inSchedule ? openSchedule : editPost}
         className={clsx(
           'gap-[5px] w-full flex h-full flex-1 rounded-br-[10px] rounded-bl-[10px] p-[8px] text-[14px] bg-newColColor',
           'relative',
@@ -1453,7 +1491,7 @@ export const CalendarItem: FC<{
           )}
         >
           <div className="text-start">
-            {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
+            {state === 'DRAFT' ? <CalendarState item={scheduled} /> : ''}
           </div>
             <div className="w-full relative">
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">

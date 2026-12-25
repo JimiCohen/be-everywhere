@@ -17,6 +17,7 @@ import { Menu } from '@gitroom/frontend/components/launches/menu/menu';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Integration } from '@prisma/client';
 import ImageWithFallback from '@gitroom/react/helpers/image.with.fallback';
+import { NoChannelsArt } from '@gitroom/frontend/components/postonce/channels/no-channels.art';
 import {
   isBrandMark,
   PlatformIcon,
@@ -503,7 +504,6 @@ export const LaunchesComponent = () => {
   const [reload, setReload] = useState(false);
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const [channelsOpen, setChannelsOpen] = useState(false);
-  const [mode] = useCookie('mode', 'dark');
   const { isLoading, data: integrations, mutate } = useIntegrationList();
 
   const totalNonDisabledChannels = useMemo(() => {
@@ -618,7 +618,7 @@ export const LaunchesComponent = () => {
           return;
         }
 
-        const { url } = await (
+        const { url, msg } = await (
           await fetch(
             `/integrations/social/${integration.identifier}?refresh=${integration.internalId}`,
             {
@@ -626,6 +626,14 @@ export const LaunchesComponent = () => {
             }
           )
         ).json();
+        if (!url) {
+          toast.show(
+            msg ||
+              t('could_not_connect_to_platform', 'Could not connect to the platform'),
+            'warning'
+          );
+          return;
+        }
         window.location.href = url;
       },
     []
@@ -755,15 +763,8 @@ export const LaunchesComponent = () => {
                 (collapseMenu === '0' || channelsOpen) && (
                   <div className="flex-1 max-h-[500px] justify-center items-center flex">
                     <div className="flex flex-col gap-[12px] text-center">
-                      <img
-                        src={
-                          mode === 'dark'
-                            ? '/no-channels.svg'
-                            : '/no-channels-colors.svg'
-                        }
-                        alt="No channels"
-                        className="mx-auto min-w-[100%]"
-                      />
+                      {/* PostOnce (D-160): no logos of platforms this site cannot post to */}
+                      <NoChannelsArt />
                       <div className="font-[600] text-[20px]">
                         {t('no_channels', 'No channels yet')}
                       </div>

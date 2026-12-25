@@ -16,6 +16,12 @@ export class MastodonCustomProvider extends MastodonProvider {
   override maxConcurrentJob = 5; // Custom Mastodon instances typically have generous limits
   editor = 'normal' as const;
 
+  // PostOnce (D-158): the token belongs to the user's own instance and app,
+  // never to the default ones the parent would send it to
+  override async revokeAccess() {
+    throw new Error('No revoke call for a custom Mastodon instance');
+  }
+
   async externalUrl(url: string) {
     const form = new FormData();
     form.append('client_name', 'Postiz');

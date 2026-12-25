@@ -1,0 +1,115 @@
+# PostOnce on Fly (D-016, D-029). One app, four process groups.
+# Postgres runs in its own app (fly.db.toml) so app deploys never restart the database.
+# Secrets (fly secrets set): DATABASE_URL, REDIS_URL, REDIS_PASSWORD, JWT_SECRET, ENCRYPTION_KEY.
+app = "postonce-app"
+primary_region = "iad"
+swap_size_mb = 512
+# Gives the orchestrator time to finish a running activity on deploys (default 5 s).
+kill_timeout = "120s"
+
+[build]
+  dockerfile = "Dockerfile.fly"
+
+[deploy]
+  # Brings the database to this release's schema, adding only; it stops
+  # before anything that removes or rewrites data (D-159).
+  release_command = "sh scripts/postonce-release-schema.sh"
+
+  [deploy.release_command_vm]
+    size = "shared-cpu-1x"
+    memory = "1gb"
+
+[env]
+  MAIN_URL = "https://beeverywhere.org"
+  FRONTEND_URL = "https://beeverywhere.org"
+  NEXT_PUBLIC_BACKEND_URL = "https://beeverywhere.org/api"
+  BACKEND_INTERNAL_URL = "http://localhost:3000"
+  TEMPORAL_ADDRESS = "temporal.process.postonce-app.internal:7233"
+  IS_GENERAL = "true"
+  # Hides the frontend sign-up page. The API is closed by nginx (see the web process). Owner sign-up: docs/NEXT.md.
+  DISABLE_REGISTRATION = "true"
+  # The web command below makes nginx refuse sign-up unless POSTONCE_OPEN_REGISTRATION=true.
+  # This tells the pages that lock exists, so none offers a sign-up that would end in a 403 (D-156).
+  POSTONCE_REGISTRATION_LOCK = "nginx"
+  # Local storage on the web volume until R2 keys exist (SETUP.md item 4).
+  STORAGE_PROVIDER = "local"
+  UPLOAD_DIRECTORY = "/uploads"
+  NEXT_PUBLIC_UPLOAD_DIRECTORY = "/uploads"
+  ENCRYPTION_PROVIDER = "local"
+  # Starts upstream's missed-post recovery and cleanup workflows (infinite.workflow.register.ts).
+  RUN_CRON = "true"
+  API_LIMIT = "30"
+  NX_ADD_PLUGINS = "false"
+  # The privacy page says there are no analytics. Some libraries report
+  # their own use to their makers unless told not to (D-167).
+  COPILOTKIT_TELEMETRY_DISABLED = "true"
+  MASTRA_TELEMETRY_DISABLED = "1"
+  DO_NOT_TRACK = "1"
+  TZ = "UTC"
+
+[processes]
+  # Upstream's backend lets anyone register while no organization exists; only its frontend page is
+  # blocked by DISABLE_REGISTRATION. Unless POSTONCE_OPEN_REGISTRATION=true (a Fly secret, set only while
+  # the owner signs up), nginx refuses the register and OAuth sign-in API before the backend sees them, however the
+  # address is written (D-180).
+  web = '''sh -c '[ "$POSTONCE_OPEN_REGISTRATION" = "true" ] || sed -i "s#location /api/ {#location ~* ^/api/auth/(register|oauth) { return 403; }\n        location /api/ {#" /etc/nginx/nginx.conf; nginx && pnpm --filter ./apps/backend run pm2 && pnpm --filter ./apps/frontend run pm2 && pm2 logs' '''
+  # Temporal bundles workflows with webpack at boot; the default heap (~250 MB) runs out.
+  worker = "sh -c 'NODE_OPTIONS=--max-old-space-size=768 exec pnpm run start:prod:orchestrator'"
+  temporal = "temporal server start-dev --ip :: --db-filename /data/temporal.db --headless --log-level warn"
+  redis = "sh -c 'exec redis-server --bind \"* -::*\" --protected-mode no --requirepass \"$REDIS_PASSWORD\" --save \"\" --appendonly no --maxmemory 64mb --maxmemory-policy volatile-lru'"
+
+[http_service]
+  processes = ["web"]
+  internal_port = 5000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    timeout = "10s"
+    method = "GET"
+    path = "/api/monitor/queue/fly"
+
+[checks.orchestrator]
+  processes = ["worker"]
+  type = "http"
+  port = 3002
+  path = "/health/status"
+  grace_period = "120s"
+  interval = "60s"
+  timeout = "15s"
+
+[[mounts]]
+  source = "uploads"
+  destination = "/uploads"
+  processes = ["web"]
+  initial_size = "1gb"
+
+[[mounts]]
+  source = "temporal_data"
+  destination = "/data"
+  processes = ["temporal"]
+  initial_size = "1gb"
+
+[[vm]]
+  processes = ["web"]
+  size = "shared-cpu-1x"
+  memory = "1536mb"
+
+[[vm]]
+  processes = ["worker"]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+[[vm]]
+  processes = ["temporal"]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+[[vm]]
+  processes = ["redis"]
+  size = "shared-cpu-1x"
+  memory = "256mb"

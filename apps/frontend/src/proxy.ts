@@ -8,6 +8,7 @@ import {
   headerName,
   languages,
 } from '@gitroom/react/translation/i18n.config';
+import { signedOutVisit } from '@gitroom/frontend/components/postonce/landing/public-site';
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -49,6 +50,11 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/icons/') ||
     // the links of the review ask email, signed in or not
     nextUrl.pathname.startsWith('/review-ask/') ||
+    // PostOnce privacy and terms pages, read by platform app reviewers (D-062)
+    nextUrl.pathname === '/privacy' ||
+    nextUrl.pathname === '/terms' ||
+    // the offer of the source code (D-178)
+    nextUrl.pathname === '/source' ||
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')
@@ -93,6 +99,20 @@ export async function proxy(request: NextRequest) {
     process.env.DISABLE_REGISTRATION === 'true'
   ) {
     return NextResponse.redirect(new URL('/auth/login', nextUrl.href));
+  }
+
+  // PostOnce (D-150): a signed-out visitor gets the landing page at / and a real
+  // 404 at an address nothing answers; only the app's own sections ask for sign-in
+  if (
+    !authCookie &&
+    !nextUrl.pathname.startsWith('/auth') &&
+    signedOutVisit(
+      nextUrl.pathname,
+      nextUrl.searchParams,
+      request.cookies.has('org')
+    ) !== 'sign-in'
+  ) {
+    return topResponse;
   }
 
   const org = nextUrl.searchParams.get('org');

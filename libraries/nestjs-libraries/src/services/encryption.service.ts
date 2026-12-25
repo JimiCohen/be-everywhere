@@ -9,6 +9,7 @@ import { EncryptionInterface } from '@gitroom/nestjs-libraries/encryption/encryp
 import { EmptyProvider } from '@gitroom/nestjs-libraries/encryption/empty.provider';
 import { LocalProvider } from '@gitroom/nestjs-libraries/encryption/local.provider';
 import { AwsKmsProvider } from '@gitroom/nestjs-libraries/encryption/aws.kms.provider';
+import { resolveEncryptionProvider } from '@gitroom/nestjs-libraries/postonce/security/encryption-policy';
 
 // An encrypted value is stored as enc:v1:<key id>:<base64 of iv + data + tag>,
 // anything without the prefix is a plain value that was stored before the
@@ -29,8 +30,9 @@ export class EncryptionService implements OnModuleInit {
   private _key?: Promise<{ id: string; value: Buffer }>;
 
   constructor() {
+    // PostOnce: encrypted by default (AR-3.1)
     this.encryptionProvider = this.selectProvider(
-      process.env.ENCRYPTION_PROVIDER!
+      resolveEncryptionProvider(process.env)
     );
     console.log('Encryption provider:', this.encryptionProvider.name);
     for (const key of this.encryptionProvider.validateEnvKeys) {

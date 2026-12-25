@@ -15,6 +15,14 @@ export class ErrorsService {
     return this._errorsRepository.listErrors(params);
   }
 
+  countWithLogin() {
+    return this._errorsRepository.countWithLogin();
+  }
+
+  emptyWithLogin() {
+    return this._errorsRepository.emptyWithLogin();
+  }
+
   listPlatforms() {
     return this._errorsRepository.listPlatforms();
   }

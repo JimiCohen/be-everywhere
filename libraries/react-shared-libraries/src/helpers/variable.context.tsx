@@ -27,6 +27,8 @@ interface VariableContextInterface {
   telegramBotName: string;
   neynarClientId: string;
   appleClientId: string;
+  // PostOnce (D-061): sign-in providers with a configured OAuth client
+  loginProviders?: string[];
   isSecured: boolean;
   disableImageCompression: boolean;
   disableXAnalytics: boolean;
@@ -68,6 +70,7 @@ const VariableContext = createContext({
   linkedinPixelEvents: '',
   neynarClientId: '',
   appleClientId: '',
+  loginProviders: [],
   disableImageCompression: false,
   disableXAnalytics: false,
   language: '',

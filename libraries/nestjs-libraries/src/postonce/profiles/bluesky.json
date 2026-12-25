@@ -1,0 +1,324 @@
+{
+  "platform": "bluesky",
+  "displayName": "Bluesky",
+  "profileVersion": 1,
+  "docs": [
+    {
+      "url": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+      "title": "Lexicon app.bsky.feed.post",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+      "title": "Lexicon app.bsky.embed.images",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/video.json",
+      "title": "Lexicon app.bsky.embed.video",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/richtext/facet.json",
+      "title": "Lexicon app.bsky.richtext.facet",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://bsky.network/docs/rate-limits",
+      "title": "Rate Limits (docs.bsky.app now redirects to bsky.network)",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://bsky.network/docs/about-bluesky-content/posts",
+      "title": "Posts in-depth",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://bsky.network/docs/about-bluesky-content/video",
+      "title": "Uploading Video",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://bsky.network/docs/api-directory",
+      "title": "API Hosts and Auth",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/server/refreshSession.json",
+      "title": "Lexicon com.atproto.server.refreshSession",
+      "read": "2026-12-15"
+    },
+    {
+      "url": "https://endpoints.bsky.app/openapi.bluesky-app.json",
+      "title": "Bluesky API reference (createRecord rkey, listRecords without auth, getPosts on the public AppView)",
+      "read": "2026-12-16"
+    },
+    {
+      "url": "https://bsky.network/docs/resolving-identities",
+      "title": "Resolving identities (DID to PDS, used by the PostOnce lookup)",
+      "read": "2026-12-16"
+    },
+    {
+      "url": "https://web.plc.directory/spec/v0.1/did-plc",
+      "title": "did:plc spec (#atproto_pds service entry)",
+      "read": "2026-12-16"
+    }
+  ],
+  "caption": {
+    "counting": {
+      "value": "graphemes",
+      "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "app.bsky.feed.post text has maxGraphemes 300 and maxLength 3000; both must hold."
+    },
+    "maxLength": {
+      "value": 300,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Lexicon maxGraphemes."
+    },
+    "maxBytes": {
+      "value": 3000,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Lexicon maxLength on a string counts UTF-8 bytes."
+    },
+    "newlinesPreserved": {
+      "value": true,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "Lexicon text is a plain string; newline preservation is the app's rendering, not stated in the docs read."
+    }
+  },
+  "fields": {},
+  "hashtags": {
+    "maxLength": {
+      "value": 64,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/richtext/facet.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Facet tag maxGraphemes 64 (maxLength 640 bytes). Post record also allows up to 8 extra 'tags' outside the text."
+    }
+  },
+  "mentions": {},
+  "links": {
+    "clickableInCaption": {
+      "value": true,
+      "source": "https://bsky.network/docs/about-bluesky-content/posts",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "Only when encoded as app.bsky.richtext.facet#link with UTF-8 byte offsets; bare URLs in text are not linked by the protocol."
+    }
+  },
+  "mixImagesAndVideo": {
+    "value": false,
+    "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+    "verified": "2026-12-15",
+    "status": "official",
+    "note": "Post embed is a single union member: images OR video (recordWithMedia also carries one media)."
+  },
+  "formats": {
+    "text": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "image": {
+      "kind": "images",
+      "minItems": {
+        "value": 1,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 4,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Lexicon images array maxLength 4; Posts guide agrees ('up to four images'). The research figure of 10 is not in the lexicon."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/*"
+          ],
+          "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Lexicon blob accept is image/*. The app converts uploads to JPEG; prefer JPEG/PNG/WebP."
+        },
+        "maxBytes": {
+          "value": 2000000,
+          "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Lexicon maxSize 2000000 ('up to 2 MB, formerly limited to 1 MB'). The Posts guide prose still says 1,000,000 bytes while its own sample code checks 2000000; the lexicon wins."
+        },
+        "altTextMaxLength": {
+          "value": 2000,
+          "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/images.json",
+          "verified": "2026-12-15",
+          "status": "research",
+          "note": "The lexicon sets no maxLength on alt (alt is required, may be empty). 2,000 is the Bluesky app's client-side limit per research/playbook, not verified officially."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "video": {
+      "kind": "video",
+      "minItems": {
+        "value": 1,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/video.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/video.json",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "embed.video holds a single video blob."
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4"
+          ],
+          "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/video.json",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Lexicon blob accept video/mp4. Stored as MIME types (docs list file extensions)."
+        },
+        "maxBytes": {
+          "value": 300000000,
+          "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/embed/video.json",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Lexicon maxSize 300000000 ('up to 300mb, formerly 100mb'). Upload via video.bsky.app; the PDS uploadBlob path caps blobs at 52,428,800 bytes (Rate Limits page)."
+        },
+        "maxDurationSec": {
+          "value": 600,
+          "source": "https://engadget.com/2244638/bluesky-now-supports-10-minute-videos-larger-file-sizes/",
+          "verified": "2026-12-15",
+          "status": "secondary",
+          "note": "10 minutes per Engadget (2026-08-26) citing the @bsky.app announcement; no official docs page states a duration. Live per-account limits: app.bsky.video.getUploadLimits. Email verification required; daily video-post limits exist (Uploading Video page) without numbers."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json",
+        "verified": "2026-12-15",
+        "status": "official"
+      }
+    },
+    "thread": {
+      "kind": "text",
+      "captionSupported": {
+        "value": true,
+        "source": "https://bsky.network/docs/about-bluesky-content/posts",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Each reply is a separate post with reply.root and reply.parent refs; per-post limits as caption."
+      }
+    }
+  },
+  "rateLimits": [
+    {
+      "id": "write-points-hour",
+      "limit": {
+        "value": 5000,
+        "source": "https://bsky.network/docs/rate-limits",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "Points per account (DID): CREATE 3, UPDATE 2, DELETE 1. About 1,666 creates/hour."
+      },
+      "windowSec": 3600,
+      "scope": "account"
+    },
+    {
+      "id": "write-points-day",
+      "limit": {
+        "value": 35000,
+        "source": "https://bsky.network/docs/rate-limits",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "About 11,666 creates/day."
+      },
+      "windowSec": 86400,
+      "scope": "account"
+    },
+    {
+      "id": "createSession-5min",
+      "limit": {
+        "value": 30,
+        "source": "https://bsky.network/docs/rate-limits",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "windowSec": 300,
+      "scope": "account"
+    },
+    {
+      "id": "createSession-day",
+      "limit": {
+        "value": 300,
+        "source": "https://bsky.network/docs/rate-limits",
+        "verified": "2026-12-15",
+        "status": "official"
+      },
+      "windowSec": 86400,
+      "scope": "account"
+    },
+    {
+      "id": "pds-requests-ip-5min",
+      "limit": {
+        "value": 3000,
+        "source": "https://bsky.network/docs/rate-limits",
+        "verified": "2026-12-15",
+        "status": "official",
+        "note": "All endpoints, per IP, Bluesky-hosted PDS."
+      },
+      "windowSec": 300,
+      "scope": "ip"
+    }
+  ],
+  "tokens": {
+    "refreshable": {
+      "value": true,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/server/refreshSession.json",
+      "verified": "2026-12-15",
+      "status": "official",
+      "note": "createSession returns accessJwt + refreshJwt; refreshSession (auth with refreshJwt) returns a new pair. Token lifetimes are not stated in the docs read, so TTLs are omitted: read exp from the JWT."
+    },
+    "refreshAtFraction": {
+      "value": 0.75,
+      "source": "https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/server/refreshSession.json",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "PostOnce policy (docs/anti-requirements.md AR-3.7, AR-3.3), not a platform limit: refresh the session after three quarters of the accessJwt lifetime read from its exp claim; the session is cached and reused, never created per post."
+    }
+  },
+  "gates": {
+    "review": {
+      "value": "none",
+      "source": "https://bsky.network/docs/rate-limits",
+      "verified": "2026-12-15",
+      "status": "research",
+      "note": "No app review is described in the Bluesky developer docs read (open protocol); stated by research, not by an official page."
+    }
+  }
+}
