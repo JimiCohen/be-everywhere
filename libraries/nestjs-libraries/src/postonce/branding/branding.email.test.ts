@@ -8,6 +8,9 @@ describe('D-060, D-064 emails name the product Be Everywhere', () => {
   });
 
   it('D-060 brands the subject and body before sending, links untouched', async () => {
+    // D-197: nothing is sent without a complete mail setup
+    process.env.EMAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = 'made-up';
     process.env.EMAIL_FROM_ADDRESS = 'hello@beeverywhere.org';
     process.env.EMAIL_FROM_NAME = 'Be Everywhere';
     process.env.FRONTEND_URL = 'https://beeverywhere.org';

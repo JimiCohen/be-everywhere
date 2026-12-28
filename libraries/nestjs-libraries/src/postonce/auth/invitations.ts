@@ -1,3 +1,5 @@
+import { mailReady } from './mail-ready';
+
 /**
  * The invitation list (D-192): the addresses that may sign up while sign-up is closed.
  * It is a setting, POSTONCE_INVITED_EMAILS, separated by commas. Unset or empty invites nobody.
@@ -34,10 +36,11 @@ export const isInvited = (address: string | null | undefined, env: Env): boolean
  * Whether an invitation lets this sign-up through the app's lock. The list opens nothing by itself:
  * the owner must also have opened nginx's lock (POSTONCE_OPEN_REGISTRATION=true), and the address must be
  * proven: by the sign-in provider saying it is verified, or, for the form, by the code of the personal
- * invitation link (D-196).
+ * invitation link (D-196). And only while the site can send email (D-197): an account made without it could
+ * not reset a forgotten password.
  */
 export const invitationPasses = (address: string | null | undefined, verified: boolean, env: Env): boolean =>
-  env.POSTONCE_OPEN_REGISTRATION === 'true' && verified === true && isInvited(address, env);
+  env.POSTONCE_OPEN_REGISTRATION === 'true' && mailReady(env) && verified === true && isInvited(address, env);
 
 /**
  * What a refused sign-up is told. While sign-up is closed the words are always the ones of closed

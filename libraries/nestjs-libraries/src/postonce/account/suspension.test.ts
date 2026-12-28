@@ -58,7 +58,7 @@ describe('D-194 keys, tokens and other ways in', () => {
     expect(join_.indexOf("OR: [{ organizationId: orgId }, { userId, role: 'SUPERADMIN' }]")).toBeGreaterThan(0);
     expect(join_.indexOf('if (suspended) {')).toBeLessThan(join_.indexOf('userOrganization.create('));
     const auth = read('apps/backend/src/services/auth/auth.service.ts');
-    const can = auth.slice(auth.indexOf('async canRegister('), auth.indexOf('async canRegister(') + 400);
+    const can = auth.slice(auth.indexOf('async canRegister('), auth.indexOf('async canRegister(') + 800);
     expect(can).toContain('ownsSuspendedWorkspace(');
     expect(can.indexOf('ownsSuspendedWorkspace(')).toBeLessThan(can.indexOf('DISABLE_REGISTRATION'));
   });

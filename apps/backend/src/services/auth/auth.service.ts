@@ -1,3 +1,5 @@
+import { mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
+import { passwordResetLink } from '@gitroom/nestjs-libraries/postonce/auth/reset-link';
 import { Injectable } from '@nestjs/common';
 import { Provider, User } from '@prisma/client';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
@@ -44,7 +46,12 @@ export class AuthService {
     ) {
       return false;
     }
-    if (process.env.DISABLE_REGISTRATION !== 'true') {
+    // PostOnce (D-197): sign-up opened here is shut again while the site
+    // cannot send email; nobody gets an account they cannot get back into
+    const noMail =
+      process.env.POSTONCE_OPEN_REGISTRATION === 'true' &&
+      !mailReady(process.env);
+    if (process.env.DISABLE_REGISTRATION !== 'true' && !noMail) {
       return true;
     }
     // PostOnce (D-196): one invited address is one account, whichever way
@@ -343,20 +350,17 @@ export class AuthService {
       return false;
     }
 
-    const resetValues = AuthChecker.signJWT(
-      {
-        id: user.id,
-        type: 'forgot',
-        expires: dayjs().add(20, 'minutes').format('YYYY-MM-DD HH:mm:ss'),
-      },
-      // it carries the user id, so it is only good for as long as the link
-      { expiresIn: '20m' }
+    // PostOnce (D-197): the same link the operator's command prints
+    const resetLink = passwordResetLink(
+      user.id,
+      (value, options) => AuthChecker.signJWT(value, options),
+      process.env
     );
 
     await this._emailService.sendEmailSync(
       user.email,
       'Reset your password',
-      `You have requested to reset your password. <br />Click <a href="${process.env.FRONTEND_URL}/auth/forgot/${resetValues}">here</a> to reset your password<br />The link will expire in 20 minutes`
+      `You have requested to reset your password. <br />Click <a href="${resetLink}">here</a> to reset your password<br />The link will expire in 20 minutes`
     );
   }
 

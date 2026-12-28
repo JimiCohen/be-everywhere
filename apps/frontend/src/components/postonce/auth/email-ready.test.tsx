@@ -16,7 +16,11 @@ import { NoPasswordReset } from './no-reset';
 
 const root = resolve(__dirname, '../../../../../..');
 const file = (path: string) => readFileSync(resolve(root, path), 'utf8');
-const ready = { EMAIL_PROVIDER: 'resend', EMAIL_FROM_ADDRESS: 'a@example.test', EMAIL_FROM_NAME: 'Test' };
+// every service's own settings too (D-197)
+const ready = {
+  EMAIL_PROVIDER: 'resend', EMAIL_FROM_ADDRESS: 'a@example.test', EMAIL_FROM_NAME: 'Test', RESEND_API_KEY: 'made-up',
+  EMAIL_HOST: 'h', EMAIL_PORT: '1', EMAIL_SECURE: 'true', EMAIL_USER: 'u', EMAIL_PASS: 'made-up', SES_REGION: 'r',
+};
 
 describe('D-160 the password page never says an email was sent when none can be', () => {
   it('D-160 email counts as ready only with a known service and both sender settings', () => {

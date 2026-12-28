@@ -9,7 +9,8 @@ import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 import { InvitationCode } from '@gitroom/frontend/components/postonce/auth/invitation-code';
 import { invitationOnly, registrationOpen } from '@gitroom/frontend/components/postonce/auth/can-register';
 export const metadata: Metadata = {
-  title: `${BRAND.name} Register`,
+  // PostOnce (D-197): sign-up is by invitation or shut, so the tab only names the site
+  title: BRAND.name,
   description: '',
 };
 export default async function Auth(params: {searchParams: Promise<{provider: string}>}) {

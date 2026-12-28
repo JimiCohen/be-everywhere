@@ -8,6 +8,10 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { invitationPasses, invitationsOn, isInvited, normaliseAddress } from './invitations';
 import { invitationCode, invitationCodeMatches, invitationLinks, printInvitationLinks } from './invitation-link';
 
+// D-197: an invitation only passes while the site can send email
+const MAIL = { EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'made-up', EMAIL_FROM_ADDRESS: 'hello@example.test', EMAIL_FROM_NAME: 'Test' };
+const mailOn = () => Object.entries(MAIL).forEach(([key, value]) => vi.stubEnv(key, value));
+
 const SECRET = { JWT_SECRET: 'a-test-secret' };
 
 const CLOSED = 'Registration is disabled';
@@ -47,12 +51,12 @@ describe('D-192 the invitation list is shut and empty by default', () => {
 
   it('D-192 being on the list opens nothing while nginx’s lock is shut', () => {
     expect(invitationPasses('ada@example.com', true, LIST)).toBe(false);
-    expect(invitationPasses('ada@example.com', true, { ...LIST, POSTONCE_OPEN_REGISTRATION: 'false' })).toBe(false);
-    expect(invitationPasses('ada@example.com', true, { ...LIST, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(true);
+    expect(invitationPasses('ada@example.com', true, { ...LIST, ...MAIL, POSTONCE_OPEN_REGISTRATION: 'false' })).toBe(false);
+    expect(invitationPasses('ada@example.com', true, { ...LIST, ...MAIL, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(true);
   });
 
   it('D-192 an address a provider has not verified is not an invitation', () => {
-    expect(invitationPasses('ada@example.com', false, { ...LIST, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(false);
+    expect(invitationPasses('ada@example.com', false, { ...LIST, ...MAIL, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(false);
   });
 
   it('D-192 the list is a secret: no file of the project names the setting with a value', () => {
@@ -109,6 +113,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-196 an invited address signs up by email with the code of its own link, written in any case', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null);
     expect(await said(s.auth.routeAuth('LOCAL', local('Ada@Example.com', linkOf('ada@example.com')), 'ip', 'agent'))).toBe('signed up');
     expect(s.orgs.createOrgAndUser).toHaveBeenCalledTimes(1);
@@ -117,6 +122,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-192 an address that is not invited and one that already has an account get the words of closed sign-up', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const stranger = service(null);
     const member = service({ id: 'u1', email: 'ada@example.com', activated: true }, 'ada@example.com', true, true);
     expect(await said(stranger.auth.routeAuth('LOCAL', local('mallory@example.com'), 'ip', 'agent'))).toBe(CLOSED);
@@ -129,6 +135,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it.each(['GENERIC', 'GITHUB', 'GOOGLE', 'APPLE'])('D-192 %s sign-in creates no account for an address that is not invited', async (provider) => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null, 'mallory@example.com');
     expect(await said(s.auth.routeAuth(provider, social(provider), 'ip', 'agent'))).toBe(CLOSED);
     expect(s.orgs.createOrgAndUser).not.toHaveBeenCalled();
@@ -143,6 +150,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-192 a sign-in that gives no address is never invited', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null, '');
     expect(await said(s.auth.routeAuth('WALLET', social('WALLET'), 'ip', 'agent'))).toBe(CLOSED);
     expect(s.orgs.createOrgAndUser).not.toHaveBeenCalled();
@@ -151,6 +159,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-192 an invited address signs up through a social sign-in', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null, 'Grace@Example.org');
     expect(await said(s.auth.routeAuth('GITHUB', social('GITHUB'), 'ip', 'agent'))).toBe('signed up');
   });
@@ -158,6 +167,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-196 typing an invited address is not enough: without the code, with a wrong one or with another address’s, nothing is created', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null);
     const other = LIST.POSTONCE_INVITED_EMAILS.split(',').map((a) => a.trim().toLowerCase()).find((a) => a && a !== 'ada@example.com')!;
     for (const code of [null, 'x'.repeat(43), linkOf(other), linkOf('ada@example.com').slice(0, -1)]) {
@@ -170,6 +180,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
     const code = linkOf('ada@example.com');
     vi.stubEnv('POSTONCE_INVITED_EMAILS', 'someone-else@example.com');
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null);
     expect(await said(s.auth.routeAuth('LOCAL', local('ada@example.com', code), 'ip', 'agent'))).toBe(CLOSED);
     expect(s.orgs.createOrgAndUser).not.toHaveBeenCalled();
@@ -178,6 +189,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-196 one invited address is one account: with an account under any way of signing in, a provider creates no second one', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null, 'ada@example.com', true, true);
     expect(await said(s.auth.routeAuth('GOOGLE', social('GOOGLE'), 'ip', 'agent'))).toBe(CLOSED);
     expect(await said(s.auth.routeAuth('GITHUB', social('GITHUB'), 'ip', 'agent'))).toBe(CLOSED);
@@ -187,6 +199,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it.each([false, null])('D-192 an invited address a provider reports as verified=%s creates no account', async (verified) => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     const s = service(null, 'ada@example.com', verified);
     expect(await said(s.auth.routeAuth('GITHUB', social('GITHUB'), 'ip', 'agent'))).toBe(CLOSED);
     expect(s.orgs.createOrgAndUser).not.toHaveBeenCalled();
@@ -215,6 +228,7 @@ describe('D-192 every way of signing up obeys the same lock', () => {
   it('D-192 the pages are told sign-up is closed, list or no list', async () => {
     vi.stubEnv('POSTONCE_INVITED_EMAILS', LIST.POSTONCE_INVITED_EMAILS);
     vi.stubEnv('POSTONCE_OPEN_REGISTRATION', 'true');
+    mailOn();
     expect(await service(null).auth.canRegister('LOCAL')).toBe(false);
   });
 
@@ -277,7 +291,7 @@ describe('D-196 the personal invitation link', () => {
     expect(page).toContain("window.history.replaceState(null, '', window.location.pathname + window.location.search)");
     expect(page).toContain('sessionStorage');
     // and nginx writes the path without what follows "?", should a link ever be mistyped that way
-    expect(readFileSync(join(root, 'var/docker/nginx.conf'), 'utf8')).toMatch(/log_format\s+postonce '[^']*"\$request_method \$uri"/);
+    expect(readFileSync(join(root, 'var/docker/nginx.conf'), 'utf8')).toMatch(/log_format\s+postonce '[^']*"\$request_method \$postonce_logged_uri"/);
   });
 
   it('D-196 the command prints a link per listed address on the operator’s screen and says when they are not usable yet', () => {

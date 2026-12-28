@@ -1,3 +1,4 @@
+import { mailMissing, mailReady } from './mail-ready';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { invitedAddresses, isInvited, normaliseAddress } from './invitations';
 
@@ -54,4 +55,6 @@ export const printInvitationLinks = (env: Env, print: (line: string) => void): v
   for (const { address, link } of links) print(`${address}  ${link}`);
   print('Send each link to its own address only. A link works for that address alone and stops when the address leaves the list.');
   if (env.POSTONCE_OPEN_REGISTRATION !== 'true') print('Not usable yet: sign-up for invited people is not open (POSTONCE_OPEN_REGISTRATION).');
+  // D-197: without email nobody could reset a forgotten password, so no invitation is accepted
+  if (!mailReady(env)) print(`Not usable yet: the site cannot send email. Missing: ${mailMissing(env).join(', ')}.`);
 };

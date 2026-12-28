@@ -1,4 +1,5 @@
 import { invitationsOn } from '@gitroom/nestjs-libraries/postonce/auth/invitations';
+import { mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
 
 /**
  * Whether a page offers "Sign up": the landing page, the login page and /auth itself.
@@ -12,7 +13,9 @@ export async function registrationOpen(
   ask: () => Promise<{ register?: boolean }>
 ): Promise<boolean> {
   if (env.POSTONCE_REGISTRATION_LOCK === 'nginx' && env.POSTONCE_OPEN_REGISTRATION !== 'true') return false;
-  if (env.DISABLE_REGISTRATION !== 'true') return true;
+  // D-197: sign-up opened here is shut again by the server while the site cannot send email, so ask it
+  const noMail = env.POSTONCE_OPEN_REGISTRATION === 'true' && !mailReady(env);
+  if (env.DISABLE_REGISTRATION !== 'true' && !noMail) return true;
   try {
     return !!(await ask()).register;
   } catch {
@@ -28,5 +31,6 @@ export async function registrationOpen(
 export function invitationOnly(env: Record<string, string | undefined>): boolean {
   // the app itself takes no invitation until the owner has opened sign-up for invited people
   if (env.POSTONCE_OPEN_REGISTRATION !== 'true') return false;
-  return env.DISABLE_REGISTRATION === 'true' && invitationsOn(env);
+  // D-197: nor while the site cannot send email, when the server refuses every invitation
+  return env.DISABLE_REGISTRATION === 'true' && invitationsOn(env) && mailReady(env);
 }

@@ -187,7 +187,9 @@ describe('D-172 a login typed into a form never reaches a log', () => {
   it('D-172 the web server keeps the page of a request and not what follows it, where platforms put their one-time codes', () => {
     const format = /log_format\s+(\w+)\s+([^;]+);/.exec(nginx);
     expect(format).not.toBeNull();
-    expect(format![2]).toContain('$uri');
+    // D-197: the page, through a map that also drops the token of a reset or activation link
+    expect(format![2]).toContain('$postonce_logged_uri');
+    expect(nginx).toMatch(/map \$uri \$postonce_logged_uri \{[^}]*default\s+\$uri;/);
     expect(format![2]).not.toMatch(/\$(request|request_uri|args|query_string|http_referer|arg_\w+)\b/);
     expect(nginx.match(/access_log[^;]*;/g)).toEqual([expect.stringMatching(new RegExp(`access\\.log ${format![1]};$`))]);
   });

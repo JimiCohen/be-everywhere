@@ -13,6 +13,35 @@ if [ -z "${POSTONCE_OWNER_WORKSPACE_ID:-}" ]; then
   exit 1
 fi
 
+# PostOnce (D-197): the mail settings come all together or not at all. With
+# only some of them the site says it sends email and sends none. And sign-up
+# must not be open while the site cannot send email, or people get accounts
+# they cannot get back into. Names only, never a value.
+MAIL_SET=""
+MAIL_MISSING=""
+# what each service cannot send without, as in postonce/auth/mail-ready.ts
+case "${EMAIL_PROVIDER:-}" in
+  ""|resend) MAIL_KEYS="RESEND_API_KEY" ;;
+  nodemailer) MAIL_KEYS="EMAIL_HOST" ;;
+  ses) MAIL_KEYS="" ;;
+  *)
+    echo "Release: REFUSED. EMAIL_PROVIDER names a mail service this site does not know, so it would send nothing. Use resend, nodemailer or ses, or unset it."
+    exit 1
+    ;;
+esac
+for KEY in EMAIL_PROVIDER EMAIL_FROM_ADDRESS EMAIL_FROM_NAME $MAIL_KEYS; do
+  eval "VALUE=\${$KEY:-}"
+  if [ -n "$VALUE" ]; then MAIL_SET="$MAIL_SET $KEY"; else MAIL_MISSING="$MAIL_MISSING $KEY"; fi
+done
+if [ -n "$MAIL_SET" ] && [ -n "$MAIL_MISSING" ]; then
+  echo "Release: REFUSED. Only some mail settings are set. Missing:$MAIL_MISSING. Set all of them or none, then release again."
+  exit 1
+fi
+if [ "${POSTONCE_OPEN_REGISTRATION:-}" = "true" ] && [ -n "$MAIL_MISSING" ]; then
+  echo "Release: REFUSED. Sign-up is open (POSTONCE_OPEN_REGISTRATION) but the site cannot send email, so nobody could reset a password. Missing:$MAIL_MISSING. Set the mail settings or close sign-up, then release again."
+  exit 1
+fi
+
 SCHEMA=./libraries/nestjs-libraries/src/database/prisma/schema.prisma
 SQL=$(pnpm dlx prisma@6.5.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel "$SCHEMA" --script)
 

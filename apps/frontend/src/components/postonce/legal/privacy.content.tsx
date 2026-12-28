@@ -79,8 +79,11 @@ export const PrivacyContent: FC = () => (
       <p>
         Only to run {BRAND.name} for you: to sign you in, prepare your posts,
         publish them at the time you chose, show you what happened, and keep the
-        service safe. If a post fails, the app shows it and says why. We do not
-        send email today.
+        service safe. If a post fails, the app shows it and says why. We send
+        email only about your account: a link to choose a new password or to
+        confirm your address, an invitation to a workspace, and notices about
+        your account, your channels and your posts. Most notices can be turned
+        off in your settings.
       </p>
       <p>
         We do not sell your data, we do not show ads, and we do not use
@@ -100,6 +103,13 @@ export const PrivacyContent: FC = () => (
           <strong>Our hosting company.</strong> {BRAND.name} runs on Fly.io
           servers in the United States (Virginia). Your data and your files are
           stored there, wherever you live.
+        </li>
+        <li>
+          <strong>A mail service, only to send you email.</strong> The emails
+          above are sent through{' '}
+          <LegalLink href="https://resend.com/legal/privacy-policy">Resend</LegalLink>
+          , which gets your email address and the text of the message. While
+          email is switched off, nothing is sent to it.
         </li>
         <li>
           <strong>An AI service, only if you ask for a draft.</strong> When AI

@@ -115,9 +115,12 @@ describe('D-167 the privacy page says what the app and its settings do today', (
     }
   });
 
-  it('D-167 a failed post is shown in the app; no email is promised while none can be sent', () => {
+  it('D-167, D-197 a failed post is shown in the app; the emails we send and the service that sends them are named', () => {
     expect(privacy()).toMatch(/if a post fails, the app shows it/i);
-    expect(privacy()).toMatch(/we do not send email today/i);
+    expect(privacy()).toMatch(/We send email only about your account/);
+    expect(privacy()).toMatch(/sent through\s+Resend\s*, which gets your email address and the text of the message/);
+    expect(file('apps/frontend/src/components/postonce/legal/privacy.content.tsx')).toContain('<LegalLink href="https://resend.com/legal/privacy-policy">Resend</LegalLink>');
+    expect(privacy()).not.toMatch(/we do not send email/i);
     expect(`${privacy()} ${terms()}`).not.toMatch(/tell you by email|email alerts/i);
   });
 

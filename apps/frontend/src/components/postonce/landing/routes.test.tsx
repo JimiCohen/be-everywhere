@@ -20,7 +20,7 @@ import { landingPlatforms } from '@gitroom/nestjs-libraries/postonce/publishing/
 
 /** The landing route as the server renders it, with these settings on the server. */
 const landing = async (env: Record<string, string>) => {
-  for (const name of ['DISABLE_REGISTRATION', 'POSTONCE_REGISTRATION_LOCK', 'POSTONCE_OPEN_REGISTRATION', 'POSTONCE_LEGAL_PAGES', 'OPENROUTER_API_KEY', 'POSTONCE_AI_DRAFTING']) {
+  for (const name of ['DISABLE_REGISTRATION', 'POSTONCE_REGISTRATION_LOCK', 'POSTONCE_OPEN_REGISTRATION', 'POSTONCE_LEGAL_PAGES', 'OPENROUTER_API_KEY', 'POSTONCE_AI_DRAFTING', 'EMAIL_PROVIDER', 'RESEND_API_KEY', 'EMAIL_FROM_ADDRESS', 'EMAIL_FROM_NAME']) {
     vi.stubEnv(name, env[name] ?? '');
   }
   return renderToStaticMarkup(await Landing());
@@ -42,7 +42,8 @@ describe('D-150 the landing route reads the server settings', () => {
   });
 
   it('D-150 sign-up open: the one action is to create an account', async () => {
-    const html = await landing({ POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true' });
+    // D-197: sign-up is only open while the site can send email
+    const html = await landing({ POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true', EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'made-up', EMAIL_FROM_ADDRESS: 'a@example.test', EMAIL_FROM_NAME: 'Test' });
     expect(html).toContain('href="/auth"');
     expect(html).not.toMatch(/new accounts are not open yet/i);
   });

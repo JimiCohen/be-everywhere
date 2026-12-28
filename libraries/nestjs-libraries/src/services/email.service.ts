@@ -7,6 +7,7 @@ import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
+import { mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
 import { brandText } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 @Injectable()
@@ -23,7 +24,11 @@ export class EmailService {
   }
 
   hasProvider() {
-    return !(this.emailService instanceof EmptyProvider);
+    // PostOnce (D-197): a service without its key or a sender sends nothing,
+    // and an account that must confirm its address by email would be locked out
+    return (
+      !(this.emailService instanceof EmptyProvider) && mailReady(process.env)
+    );
   }
 
   selectProvider(provider: string) {
@@ -66,6 +71,13 @@ export class EmailService {
     replyTo?: string
   ) {
     if (to.indexOf('@') === -1) {
+      return;
+    }
+
+    // PostOnce (D-197): with no service, or only some of its settings, nothing
+    // is sent and nothing of the message is written to the log; a message can
+    // carry a link that signs someone in
+    if (!this.hasProvider()) {
       return;
     }
 

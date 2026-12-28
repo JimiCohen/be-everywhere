@@ -32,8 +32,10 @@ describe('Sign-up link follows the server (D-095)', () => {
   });
 
   it('D-156 with the nginx lock open, the app decides as before', async () => {
-    const open = { POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true' };
+    // D-197: with the site able to send email; without, the server is asked
+    const open = { POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true', EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'made-up', EMAIL_FROM_ADDRESS: 'a@example.test', EMAIL_FROM_NAME: 'Test' };
     expect(await registrationOpen(open, async () => ({ register: false }))).toBe(true);
+    expect(await registrationOpen({ POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true' }, async () => ({ register: false }))).toBe(false);
     expect(await registrationOpen({ ...open, DISABLE_REGISTRATION: 'true' }, async () => ({ register: false }))).toBe(false);
     expect(await registrationOpen({ ...open, DISABLE_REGISTRATION: 'true' }, async () => ({ register: true }))).toBe(true);
   });
@@ -56,9 +58,12 @@ describe('D-192 /auth shows the sign-up form to invited people only when an invi
   });
 
   it('D-192 a list with nginx open shows the form', () => {
-    expect(invitationOnly({ ...list, POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(true);
+    const mail = { EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 'made-up', EMAIL_FROM_ADDRESS: 'a@example.test', EMAIL_FROM_NAME: 'Test' };
+    expect(invitationOnly({ ...list, ...mail, POSTONCE_REGISTRATION_LOCK: 'nginx', POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(true);
     expect(invitationOnly(list)).toBe(false);
-    expect(invitationOnly({ ...list, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(true);
+    // D-197: and only while the site can send email
+    expect(invitationOnly({ ...list, POSTONCE_OPEN_REGISTRATION: 'true' })).toBe(false);
+    expect(invitationOnly({ ...list, POSTONCE_OPEN_REGISTRATION: 'true', ...mail })).toBe(true);
   });
 
   it('D-192 the home and login pages still say sign-up is closed', async () => {
