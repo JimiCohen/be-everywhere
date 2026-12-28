@@ -32,6 +32,12 @@ class MockRedis {
     return 1;
   }
 
+  // PostOnce (D-199): the count of reset emails per address
+  async incr(key: string) {
+    this.data.set(key, (Number(this.data.get(key)) || 0) + 1);
+    return this.data.get(key);
+  }
+
   // Add other Redis methods as needed for your tests
 }
 

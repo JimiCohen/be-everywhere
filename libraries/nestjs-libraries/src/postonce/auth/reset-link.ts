@@ -48,3 +48,16 @@ export const printResetLink = async (email: string, deps: ResetLinkDeps): Promis
   deps.print(`Account ${user.id}.`);
   if (user.activated === false) deps.print('This account has not confirmed its address yet: a new password alone will not let it sign in.');
 };
+
+/** The one line the server writes when a reset request fails before or while sending (D-198). */
+export const RESET_REQUEST_FAILED = 'PostOnce sign-in: a password reset request failed:';
+
+/**
+ * The kind of an error and nothing it says: an error's text can hold an address, a link or a query.
+ * Only a plain class name is passed on.
+ */
+export const errorKind = (err: unknown): string => {
+  const name = err instanceof Error ? err.constructor?.name || err.name : '';
+  return /^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(name) ? name : 'Error';
+};
+

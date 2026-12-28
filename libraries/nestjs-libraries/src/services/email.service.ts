@@ -7,7 +7,7 @@ import { SesProvider } from '@gitroom/nestjs-libraries/emails/ses.provider';
 import { TemporalService } from 'nestjs-temporal-core';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { randomUUID } from 'crypto';
-import { mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
+import { mailFailure, mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
 import { brandText } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 @Injectable()
@@ -169,12 +169,13 @@ export class EmailService {
         return;
       } catch (err) {
         lastErr = err;
-        console.log(`Email attempt ${attempt + 1}/3 failed:`, err);
+        // PostOnce (D-198): what the service said, without any address
+        console.log(`Email attempt ${attempt + 1}/3 failed: ${mailFailure(err)}`);
         if (attempt < 2) {
           await timer(700);
         }
       }
     }
-    console.log(`Email to ${to} failed after 3 attempts:`, lastErr);
+    console.log(`Email failed after 3 attempts: ${mailFailure(lastErr)}`);
   }
 }

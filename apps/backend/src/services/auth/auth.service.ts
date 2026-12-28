@@ -1,5 +1,7 @@
 import { mailReady } from '@gitroom/nestjs-libraries/postonce/auth/mail-ready';
 import { passwordResetLink } from '@gitroom/nestjs-libraries/postonce/auth/reset-link';
+import { passwordMatches } from '@gitroom/nestjs-libraries/postonce/auth/password-check';
+import { resetEmailAllowed } from '@gitroom/nestjs-libraries/postonce/auth/reset-email-limit';
 import { Injectable } from '@nestjs/common';
 import { Provider, User } from '@prisma/client';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
@@ -130,7 +132,15 @@ export class AuthService {
         return obj;
       }
 
-      if (!user || !AuthChecker.comparePassword(body.password, user.password)) {
+      // PostOnce (D-199): the same hash work with and without an account
+      if (
+        !passwordMatches(
+          AuthChecker.comparePassword,
+          body.password,
+          user?.password
+        ) ||
+        !user
+      ) {
         await noteFailedSignIn(ioRedis);
         throw new Error('Invalid user name or password');
       }
@@ -347,6 +357,12 @@ export class AuthService {
   async forgot(email: string) {
     const user = await this._userService.getUserByEmail(email);
     if (!user || user.providerName !== Provider.LOCAL) {
+      return false;
+    }
+
+    // PostOnce (D-199): one reset email per address while a link works,
+    // whoever asks; past that nothing is sent and the answer is the same
+    if (!(await resetEmailAllowed(ioRedis, user.email, process.env))) {
       return false;
     }
 

@@ -1,6 +1,9 @@
 'use client';
 
-import { TOO_MANY_ATTEMPTS } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
+import {
+  afterResetRequest,
+  RESET_SENT,
+} from '@gitroom/frontend/components/postonce/auth/reset-sent';
 import { useForm, SubmitHandler, FormProvider } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -26,16 +29,21 @@ export function Forgot() {
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    const answer = await fetchData('/auth/forgot', {
+    // PostOnce (D-191, D-198): the page says "sent" only after the server took
+    // the request; at the limit, on a fault or with no connection it says so
+    const status = await fetchData('/auth/forgot', {
       method: 'POST',
       body: JSON.stringify({
         ...data,
         provider: 'LOCAL',
       }),
-    });
-    // PostOnce (D-191): at the limit nothing was sent, so the page must not say it was
-    if (answer.status === 429) {
-      form.setError('email', { message: TOO_MANY_ATTEMPTS });
+    }).then(
+      (answer) => answer.status,
+      () => null
+    );
+    const result = afterResetRequest(status);
+    if (!result.sent) {
+      form.setError('email', { message: result.error || '' });
       setLoading(false);
       return;
     }
@@ -81,10 +89,8 @@ export function Forgot() {
           ) : (
             <>
               <div className="text-start mt-6">
-                {t(
-                  'we_have_send_you_an_email_with_a_link_to_reset_your_password',
-                  'We have send you an email with a link to reset your password.'
-                )}
+                {/* PostOnce (D-198): a key of its own, the older one says an email was sent */}
+                {t('postonce_reset_sent', RESET_SENT)}
               </div>
               <p className="mt-4 text-sm">
                 <Link href="/auth/login" className="underline cursor-pointer">

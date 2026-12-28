@@ -7,7 +7,7 @@ import { plainToInstance } from 'class-transformer';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
-import { clientAddress, NEW_PASSWORD_MIN_LENGTH, SIGN_IN_LIMITS } from './sign-in.limits';
+import { clientAddress, NEW_PASSWORD_MIN_LENGTH, SIGN_IN_LIMITS, TOO_MANY_ATTEMPTS } from './sign-in.limits';
 import { SignInThrottlerGuard } from './sign-in.throttle';
 import { noteFailedSignIn } from './failed-sign-ins';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
@@ -200,14 +200,20 @@ describe('D-191 failed sign-ins are counted per hour in the log, without naming 
 });
 
 describe('D-191 the pages say so when the limit is reached', () => {
-  it.each(['login.tsx', 'forgot.tsx', 'register.tsx'])('D-191 %s shows the sentence on a 429 and never a success', (file) => {
+  it.each(['login.tsx', 'register.tsx'])('D-191 %s shows the sentence on a 429 and never a success', (file) => {
     const source = readFileSync(join(root, 'apps/frontend/src/components/auth', file), 'utf8');
     expect(source).toMatch(/status === 429[\s\S]{0,120}TOO_MANY_ATTEMPTS/);
   });
 
-  it('D-191 forgot password stops before it says an email was sent', () => {
+  it('D-191 forgot password stops before it says an email was sent', async () => {
+    // D-198: one decision for the limit, a fault and no connection; the page says "sent" only past it
+    const file = '@gitroom/frontend/components/postonce/auth/reset-sent';
+    const { afterResetRequest } = await import(/* @vite-ignore */ file);
+    expect(afterResetRequest(429)).toEqual({ sent: false, error: TOO_MANY_ATTEMPTS });
     const source = readFileSync(join(root, 'apps/frontend/src/components/auth/forgot.tsx'), 'utf8');
-    expect(source.indexOf('status === 429')).toBeLessThan(source.indexOf('setState(true)'));
-    expect(source.slice(source.indexOf('status === 429'), source.indexOf('setState(true)'))).toContain('return;');
+    const decided = source.indexOf('const result = afterResetRequest(status);');
+    expect(decided).toBeGreaterThan(0);
+    expect(decided).toBeLessThan(source.indexOf('setState(true)'));
+    expect(source.slice(decided, source.indexOf('setState(true)'))).toMatch(/if \(!result\.sent\) \{[\s\S]*message: result\.error[\s\S]*return;/);
   });
 });

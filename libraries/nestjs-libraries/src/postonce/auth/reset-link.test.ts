@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
+import { format } from 'util';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import jwt from 'jsonwebtoken';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { MAIL_SERVICES, mailMissing, mailReady } from './mail-ready';
 import { invitationPasses } from './invitations';
 import { passwordResetLink, printResetLink, RESET_LINK_MINUTES } from './reset-link';
@@ -147,6 +149,10 @@ describe('D-197 the link through the server that accepts it', () => {
   it('D-197 asking for a reset emails that link to a password account, and nothing to any other', async () => {
     vi.stubEnv('JWT_SECRET', SECRET);
     vi.stubEnv('FRONTEND_URL', 'https://site.test');
+    // D-199: the count of reset emails per address needs a counter
+    const cache = ioRedis as unknown as Record<string, unknown>;
+    cache.incr = async () => 1;
+    cache.expire = async () => 1;
     const sendEmailSync = vi.fn(async () => undefined);
     const users = (user: unknown) => ({ getUserByEmail: async () => user });
     await new AuthService(users({ id: 'user_1', email: 'ada@example.test', providerName: 'LOCAL' }), {}, { sendEmailSync }, {}, {}).forgot('ada@example.test');
@@ -157,6 +163,8 @@ describe('D-197 the link through the server that accepts it', () => {
     await new AuthService(users({ id: 'user_2', email: 'bob@example.test', providerName: 'GOOGLE' }), {}, { sendEmailSync }, {}, {}).forgot('bob@example.test');
     await new AuthService(users(null), {}, { sendEmailSync }, {}, {}).forgot('nobody@example.test');
     expect(sendEmailSync).toHaveBeenCalledTimes(1);
+    delete cache.incr;
+    delete cache.expire;
   });
 
   it('D-197 the time written in the link ends it too, not only the token’s own expiry', async () => {
@@ -326,5 +334,105 @@ describe('D-197 the tab of the sign-up page', () => {
     const meta = page.slice(page.indexOf('export const metadata'), page.indexOf('};', page.indexOf('export const metadata')));
     expect(meta).toContain('title: BRAND.name,');
     expect(meta).not.toMatch(/Register/);
+  });
+});
+
+describe('D-198 asking for a reset tells nobody who has an account', () => {
+  let AuthController: any;
+  beforeAll(async () => {
+    // Loaded by name: upstream files are outside the strict PostOnce type check
+    const file = '@gitroom/backend/api/routes/auth.controller';
+    ({ AuthController } = await import(/* @vite-ignore */ file));
+  }, 120000);
+
+  const controller = (forgot: () => Promise<unknown>) => {
+    const made = Object.create(AuthController.prototype);
+    made._authService = { forgot: vi.fn(forgot) };
+    return made;
+  };
+
+  it('D-198 the answer is the same for an account, for none, and when the send fails, and does not wait for the email', async () => {
+    const answers = [
+      await controller(async () => undefined).forgot({ email: 'ada@example.test' }),
+      await controller(async () => false).forgot({ email: 'nobody@example.test' }),
+      await controller(async () => { throw new Error('the mail service is down'); }).forgot({ email: 'ada@example.test' }),
+      // an email that never finishes sending holds nobody up
+      await controller(() => new Promise(() => undefined)).forgot({ email: 'ada@example.test' }),
+    ];
+    for (const answer of answers) expect(answer).toEqual({ forgot: true });
+  });
+
+  it('D-198 a request that fails writes one fixed line with the kind of error, and never the address, the link or the error’s words', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    class DatabaseAway extends Error {}
+    const made = controller(async () => { throw new DatabaseAway('no connection for ada@example.test at https://site.test/auth/forgot/a-made-up-token'); });
+    expect(await made.forgot({ email: 'ada@example.test' })).toEqual({ forgot: true });
+    await new Promise((done) => setImmediate(done));
+    try {
+      expect(said.mock.calls).toEqual([['PostOnce sign-in: a password reset request failed: DatabaseAway']]);
+    } finally {
+      said.mockRestore();
+    }
+  });
+
+  it('D-198 the kind of an error is a plain name or nothing more than "Error"', async () => {
+    const { errorKind } = await import('./reset-link');
+    expect(errorKind(new TypeError('x'))).toBe('TypeError');
+    expect(errorKind('ada@example.test')).toBe('Error');
+    expect(errorKind(null)).toBe('Error');
+    const odd = new Error('x');
+    Object.defineProperty(odd, 'constructor', { value: { name: 'ada@example.test' } });
+    expect(errorKind(odd)).toBe('Error');
+  });
+
+  it('D-198 an email that could not be sent is logged with what the service said and no address', async () => {
+    const file = '@gitroom/nestjs-libraries/services/email.service';
+    const { EmailService } = await import(/* @vite-ignore */ file);
+    Object.entries(mail).forEach(([key, value]) => vi.stubEnv(key, value));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const service = new EmailService({});
+      // a mail service names the recipient it refused
+      service.emailService.sendEmail = async () => { throw new Error('MessageRejected: Email address is not verified: ada@example.test, <Ada@Example.Test>'); };
+      const sending = service.sendEmailSync('ada@example.test', 'Reset your password', 'a message');
+      await vi.runAllTimersAsync();
+      await sending;
+      const lines = [...log.mock.calls, ...error.mock.calls].map((call) => format(...call));
+      expect(lines.filter((line) => line.startsWith('Email attempt'))).toHaveLength(3);
+      expect(lines).toContain('Email failed after 3 attempts: MessageRejected: Email address is not verified: [address], <[address]>');
+      expect(lines.join('\n')).not.toMatch(/example\.test/i);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('D-198 an address with an apostrophe or written with %40 is taken out whole, and a very long text is cut first', async () => {
+    const { mailFailure } = await import('./mail-ready');
+    expect(mailFailure(new Error("550 no mailbox mary.o'neil@example.test here"))).toBe('550 no mailbox [address] here');
+    expect(mailFailure('refused: to=ada%40example.test')).toBe('refused: [address]');
+    const long = mailFailure('x'.repeat(200000) + ' ada@example.test');
+    expect(long).toHaveLength(300);
+    expect(long).not.toContain('@');
+  });
+
+  it('D-198 the page says the same for every address, only where a link can exist, and gives the 20 minutes', async () => {
+    const file = '@gitroom/frontend/components/postonce/auth/reset-sent';
+    const { RESET_SENT, RESET_NOT_ASKED, afterResetRequest } = await import(/* @vite-ignore */ file);
+    expect(RESET_SENT).toBe("If this address has an account that signs in with a password, we've sent it a link to reset the password. It works for 20 minutes.");
+    // "sent" only after the server took the request
+    expect(afterResetRequest(200)).toEqual({ sent: true, error: null });
+    expect(afterResetRequest(201)).toEqual({ sent: true, error: null });
+    for (const status of [400, 403, 500, 502, null]) expect(afterResetRequest(status)).toEqual({ sent: false, error: RESET_NOT_ASKED });
+    expect(afterResetRequest(429)).toEqual({ sent: false, error: 'Too many attempts from this address. Wait a few minutes and try again.' });
+    const page = read('apps/frontend/src/components/auth/forgot.tsx');
+    expect(page).toContain("t('postonce_reset_sent', RESET_SENT)");
+    expect(page).not.toMatch(/We have send you|we_have_send_you/);
+    // the page shows the sentence through that one decision, also when the request itself fails
+    expect(page).toMatch(/\(answer\) => answer\.status,\s+\(\) => null\s+\);\s+const result = afterResetRequest\(status\);\s+if \(!result\.sent\) \{/);
+    expect(page.match(/setState\(true\)/g)).toHaveLength(1);
   });
 });

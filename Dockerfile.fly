@@ -7,8 +7,6 @@
 FROM temporalio/temporal:1.10.2 AS temporal
 
 FROM node:22.23.4-bookworm-slim
-ARG NEXT_PUBLIC_VERSION
-ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
 RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     make \
@@ -29,16 +27,47 @@ RUN addgroup --system www \
 
 COPY --from=temporal /usr/local/bin/temporal /usr/local/bin/temporal
 
-RUN npm --no-update-notifier --no-fund --global install pnpm@10.6.1 pm2
+# npm's cache goes in the step that fills it (D-199)
+RUN npm --no-update-notifier --no-fund --global install pnpm@10.6.1 pm2 \
+ && rm -rf /root/.npm
 
 WORKDIR /app
+
+# PostOnce (D-199): the packages are installed from the files that decide them,
+# before the source is copied. A release that changes only source then keeps
+# this layer (about 3.3 GB) and uploads only what follows it.
+# Every file the install reads must be listed here, or it fails or, worse, runs
+# differently: the package lists and settings, each workspace's own package
+# list, the Prisma schema (the root postinstall generates the client from it)
+# and the frontend's two postinstall scripts.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /app/
+COPY apps/backend/package.json /app/apps/backend/package.json
+COPY apps/commands/package.json /app/apps/commands/package.json
+COPY apps/extension/package.json /app/apps/extension/package.json
+COPY apps/frontend/package.json /app/apps/frontend/package.json
+COPY apps/orchestrator/package.json /app/apps/orchestrator/package.json
+COPY apps/sdk/package.json /app/apps/sdk/package.json
+COPY apps/frontend/scripts /app/apps/frontend/scripts
+COPY libraries/nestjs-libraries/src/database/prisma/schema.prisma /app/libraries/nestjs-libraries/src/database/prisma/schema.prisma
+# Removed in the same step that makes it, so it never reaches a layer: pnpm's
+# index of the registry. Kept: pnpm's store (the packages are links into it and
+# the release step's `pnpm dlx prisma` installs from it), /root/.cache/prisma
+# (the engines) and /root/.cache/pnpm/dlx, which pnpm reuses for about a day.
+RUN pnpm install \
+ && rm -rf /root/.cache/pnpm/metadata* /root/.npm
 
 COPY . /app
 COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 # A mistake in the nginx file stops the build here, not the live site at start (D-153)
 RUN nginx -t
 
-RUN pnpm install
-RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build
+# Declared here and not at the top: a value that changes per release would
+# otherwise rebuild every layer above, the install among them (D-199)
+ARG NEXT_PUBLIC_VERSION
+ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION
+
+# The build cache of Next is only read by a later build, never by the running app
+RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
+ && rm -rf /app/apps/frontend/.next/cache
 
 CMD ["sh", "-c", "nginx && pnpm run pm2"]

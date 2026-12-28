@@ -1,4 +1,8 @@
 import {
+  errorKind,
+  RESET_REQUEST_FAILED,
+} from '@gitroom/nestjs-libraries/postonce/auth/reset-link';
+import {
   Body,
   Controller,
   Get,
@@ -213,16 +217,16 @@ export class AuthController {
   @Throttle({ default: SIGN_IN_LIMITS.forgot })
   @Post('/forgot')
   async forgot(@Body() body: ForgotPasswordDto) {
-    try {
-      await this._authService.forgot(body.email);
-      return {
-        forgot: true,
-      };
-    } catch (e) {
-      return {
-        forgot: false,
-      };
-    }
+    // PostOnce (D-198): one answer for every address, given without waiting
+    // for the email, so neither the answer nor its speed tells who has an
+    // account
+    this._authService.forgot(body.email).catch((err) => {
+      // the kind of failure only: its text can hold the address or the link
+      console.error(`${RESET_REQUEST_FAILED} ${errorKind(err)}`);
+    });
+    return {
+      forgot: true,
+    };
   }
 
   @UseGuards(SignInThrottlerGuard)

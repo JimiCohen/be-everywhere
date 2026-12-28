@@ -32,3 +32,16 @@ export const mailMissing = (env: Env): string[] => {
  * account they cannot get back into, and half the settings never count as email.
  */
 export const mailReady = (env: Env): boolean => mailMissing(env).length === 0;
+
+/**
+ * What the log keeps of an email that could not be sent (D-198): what the mail service said, with every
+ * address taken out. A mail service names the recipient it refused.
+ */
+export const mailFailure = (err: unknown): string =>
+  String((err as { message?: unknown } | null)?.message ?? err)
+    // cut first: the search below is slow on a very long text without an address
+    .slice(0, 2000)
+    // an apostrophe is part of an address (o'neil@), and a service may write @ as %40
+    .replace(/[^\s<>",;:()]+(?:@|%40)[^\s<>",;:()]+/gi, '[address]')
+    .slice(0, 300);
+

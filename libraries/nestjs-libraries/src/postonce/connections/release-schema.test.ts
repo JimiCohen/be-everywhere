@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -31,5 +31,75 @@ describe('D-159 the release step adds to the database and never removes', () => 
 
   it('D-159: the image holds the script, since the release step runs inside it', () => {
     expect(read('Dockerfile.fly')).toContain('COPY . /app');
+  });
+});
+
+describe('D-199 the image installs the packages before the source arrives, from every file the install reads', () => {
+  const docker = read('Dockerfile.fly');
+  const install = docker.indexOf('RUN pnpm install');
+  const source = docker.indexOf('COPY . /app');
+  const before = docker.slice(0, install);
+
+  it('D-199 install comes before the source, and the build after it', () => {
+    expect(install).toBeGreaterThan(0);
+    expect(install).toBeLessThan(source);
+    expect(source).toBeLessThan(docker.indexOf('pnpm run build'));
+    expect(docker.match(/COPY \. \/app/g)).toHaveLength(1);
+  });
+
+  it('D-199 the package lists and settings are there first', () => {
+    expect(before).toContain('COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /app/');
+  });
+
+  it('D-199 so is the package list of every workspace the repository holds', () => {
+    const workspaces = read('pnpm-workspace.yaml').match(/- (\S+)\/\*/g)!.map((line: string) => line.slice(2, -2));
+    const lists: string[] = [];
+    for (const folder of workspaces) {
+      for (const name of readdirSync(join(root, folder))) {
+        if (existsSync(join(root, folder, name, 'package.json'))) lists.push(`${folder}/${name}/package.json`);
+      }
+    }
+    expect(lists.length).toBeGreaterThan(3);
+    for (const list of lists) expect(before, list).toContain(`COPY ${list} /app/${list}`);
+  });
+
+  it('D-199 and every file a postinstall step reads: the Prisma schema and each script a workspace runs', () => {
+    const steps = ['preinstall', 'install', 'postinstall', 'prepare'];
+    const rootScripts = JSON.parse(read('package.json')).scripts;
+    // the root step generates the Prisma client from the schema
+    expect(steps.filter((step) => rootScripts[step])).toEqual(['postinstall']);
+    expect(rootScripts.postinstall).toBe('pnpm run prisma-generate');
+    const schema = /--schema \.\/(\S+)/.exec(rootScripts['prisma-generate'])![1];
+    expect(before).toContain(`COPY ${schema} /app/${schema}`);
+    for (const app of readdirSync(join(root, 'apps'))) {
+      const file = join(root, 'apps', app, 'package.json');
+      if (!existsSync(file)) continue;
+      const scripts = JSON.parse(readFileSync(file, 'utf8')).scripts || {};
+      for (const step of steps.filter((name) => scripts[name])) {
+        // each "node <file>" of the step must be in the image before the install
+        const files = [...String(scripts[step]).matchAll(/node (\S+)/g)].map(([, path]) => path);
+        expect(files.length, `${app} ${step}: ${scripts[step]}`).toBeGreaterThan(0);
+        for (const path of files) {
+          const folder = `apps/${app}/${path.split('/')[0]}`;
+          expect(before, `${app} ${step} ${path}`).toContain(`COPY ${folder} /app/${folder}`);
+        }
+      }
+    }
+  });
+
+  it('D-199 caches the running app never reads are removed in the step that makes them; what the release step reuses stays', () => {
+    // a later step could only hide the files; they would stay in the layer below
+    expect(docker).toMatch(/--global install pnpm@\S+ pm2 \\\n && rm -rf \/root\/\.npm\n/);
+    expect(docker).toMatch(/RUN pnpm install \\\n && rm -rf \/root\/\.cache\/pnpm\/metadata\* \/root\/\.npm\n/);
+    expect(docker).toMatch(/pnpm run build \\\n && rm -rf \/app\/apps\/frontend\/\.next\/cache\n/);
+    // never the store the packages link into, nor what `pnpm dlx prisma` left for the release step
+    expect(docker).not.toMatch(/rm -rf[^\n]*(\.local|pnpm\/dlx|\.cache\/prisma|\.cache\/pnpm(\s|$)|\/root\/\.cache(\s|$))/);
+  });
+
+  it('D-199 a value that changes per release is declared after the install, so it cannot rebuild it', () => {
+    expect(docker.match(/ARG NEXT_PUBLIC_VERSION/g)).toHaveLength(1);
+    expect(docker.indexOf('ARG NEXT_PUBLIC_VERSION')).toBeGreaterThan(install);
+    expect(docker.indexOf('ARG NEXT_PUBLIC_VERSION')).toBeLessThan(docker.indexOf('pnpm run build'));
+    expect(docker.indexOf('ENV NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION')).toBeGreaterThan(docker.indexOf('ARG NEXT_PUBLIC_VERSION'));
   });
 });
