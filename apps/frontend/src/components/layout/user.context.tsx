@@ -20,6 +20,8 @@ export const UserContext = createContext<
       allowTrial: boolean;
       isTrailing: boolean;
       streakSince: string | null;
+      // PostOnce (D-195): the platforms this workspace may connect, null = any
+      guestPlatforms?: string[] | null;
     })
 >(undefined);
 export const ContextWrapper: FC<{

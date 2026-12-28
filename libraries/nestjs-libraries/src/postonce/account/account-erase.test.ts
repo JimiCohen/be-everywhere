@@ -228,7 +228,7 @@ describe('D-168 the commands that clean up can be run where the app runs', () =>
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.build).toContain('--filter ./apps/commands');
     const module = readFileSync(join(root, 'apps/commands/src/command.module.ts'), 'utf8');
     expect(module).toContain('getTemporalModule(false)');
-    for (const task of ['WipeDisconnected', 'EraseAccount', 'CleanFailures']) expect(module).toContain(`    ${task},`);
+    for (const task of ['WipeDisconnected', 'EraseAccount', 'CleanFailures', 'SuspendWorkspace']) expect(module).toContain(`    ${task},`);
     // open connections kept a finished command running for ever
     expect(readFileSync(join(root, 'apps/commands/src/main.ts'), 'utf8')).toContain('process.exit(0)');
   });

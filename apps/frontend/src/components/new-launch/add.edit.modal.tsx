@@ -16,6 +16,8 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Post } from '@prisma/client';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { WrittenInSchedule } from '@gitroom/frontend/components/postonce/schedule/written-in-schedule';
 
 export interface AddEditModalProps {
   dummy?: boolean;
@@ -52,6 +54,7 @@ export const AddEditModal: FC<AddEditModalProps> = (props) => {
       }))
     );
 
+  const guest = !!useUser()?.guestPlatforms;
   const integrations = useLaunchStore((state) => state.integrations);
   useEffect(() => {
     setDummy(!!props.dummy);
@@ -66,6 +69,11 @@ export const AddEditModal: FC<AddEditModalProps> = (props) => {
       document.querySelector('body')?.classList.remove('hideChatbase');
     };
   }, []);
+
+  // PostOnce (D-195): this workspace writes its posts in Schedule
+  if (guest) {
+    return <WrittenInSchedule />;
+  }
 
   if (!integrations.length) {
     return null;

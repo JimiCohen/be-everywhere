@@ -15,6 +15,12 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import { invitationCodeMatches } from '@gitroom/nestjs-libraries/postonce/auth/invitation-link';
+import { noteFailedSignIn } from '@gitroom/nestjs-libraries/postonce/auth/failed-sign-ins';
+import {
+  invitationPasses,
+  signUpRefusal,
+} from '@gitroom/nestjs-libraries/postonce/auth/invitations';
 
 @Injectable()
 export class AuthService {
@@ -26,12 +32,25 @@ export class AuthService {
     private _attributionService: AttributionService,
     private _trackService: TrackService
   ) {}
-  async canRegister(provider: string) {
+  // PostOnce (D-192): every provider obeys the lock, generic OAuth included,
+  // and an address on the invitation list passes it
+  async canRegister(provider: string, email?: string, verified = true) {
+    // PostOnce (D-194): no second account for the owner of a suspended workspace
     if (
-      process.env.DISABLE_REGISTRATION !== 'true' ||
-      provider === Provider.GENERIC
+      email &&
+      (await this._organizationService.ownsSuspendedWorkspace(
+        email.toLowerCase()
+      ))
     ) {
+      return false;
+    }
+    if (process.env.DISABLE_REGISTRATION !== 'true') {
       return true;
+    }
+    // PostOnce (D-196): one invited address is one account, whichever way
+    // it signs in
+    if (invitationPasses(email, verified, process.env)) {
+      return !(await this._userService.addressHasAccount(email!));
     }
 
     return (await this._organizationService.getCount()) === 0;
@@ -54,12 +73,23 @@ export class AuthService {
       }
       const user = await this._userService.getUserByEmail(body.email);
       if (body instanceof CreateOrgUserDto) {
-        if (user) {
-          throw new Error('Email already exists');
+        // asked first, so a closed sign-up says nothing about who has an account
+        // PostOnce (D-196): anyone can type an invited address, so the form
+        // needs the code of that address's own invitation link
+        if (
+          !(await this.canRegister(
+            provider,
+            body.email,
+            invitationCodeMatches(body.email, body.invite, process.env)
+          ))
+        ) {
+          throw new Error(
+            signUpRefusal(process.env, 'Registration is disabled')
+          );
         }
 
-        if (!(await this.canRegister(provider))) {
-          throw new Error('Registration is disabled');
+        if (user) {
+          throw new Error(signUpRefusal(process.env, 'Email already exists'));
         }
 
         const create = await this._organizationService.createOrgAndUser(
@@ -94,6 +124,7 @@ export class AuthService {
       }
 
       if (!user || !AuthChecker.comparePassword(body.password, user.password)) {
+        await noteFailedSignIn(ioRedis);
         throw new Error('Invalid user name or password');
       }
 
@@ -195,8 +226,14 @@ export class AuthService {
       return user;
     }
 
-    if (!(await this.canRegister(provider))) {
-      throw new Error('Registration is disabled');
+    if (
+      !(await this.canRegister(
+        provider,
+        providerUser.email,
+        providerUser.emailVerified === true
+      ))
+    ) {
+      throw new Error(signUpRefusal(process.env, 'Registration is disabled'));
     }
 
     const create = await this._organizationService.createOrgAndUser(
@@ -377,12 +414,9 @@ export class AuthService {
   async resendActivationEmail(email: string) {
     const user = await this._userService.getUserByEmail(email);
 
-    if (!user) {
-      throw new Error('User not found');
-    }
-
-    if (user.activated) {
-      throw new Error('Account is already activated');
+    // one answer for every address, so it does not tell who has an account
+    if (!user || user.activated) {
+      return true;
     }
 
     const jwt = await this.jwt(user);

@@ -246,6 +246,8 @@ export class OAuthRepository {
         revokedAt: null,
         organization: {
           deletedAt: null,
+          // PostOnce (D-194)
+          suspendedAt: null,
         },
         user: {
           deletedAt: null,

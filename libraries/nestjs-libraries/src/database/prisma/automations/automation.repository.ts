@@ -213,6 +213,8 @@ export class AutomationRepository {
         internalId,
         deletedAt: null,
         disabled: false,
+        // PostOnce (D-194)
+        organization: { suspendedAt: null },
         // a stale connection (another organization's, left without a token)
         // must not take the comments of the account from a working one
         refreshNeeded: false,
@@ -255,6 +257,8 @@ export class AutomationRepository {
       where: {
         activated: true,
         deletedAt: null,
+        // PostOnce (D-194)
+        organization: { suspendedAt: null },
         ...(cursor ? { id: { gt: cursor } } : {}),
       },
       select: {

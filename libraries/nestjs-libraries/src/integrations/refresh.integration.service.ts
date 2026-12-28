@@ -1,3 +1,4 @@
+import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { Integration } from '@prisma/client';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
@@ -15,9 +16,16 @@ export class RefreshIntegrationService {
     private _integrationManager: IntegrationManager,
     @Inject(forwardRef(() => IntegrationService))
     private _integrationService: IntegrationService,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _suspension: SuspensionService
   ) {}
   async refresh(integration: Integration, cause = ''): Promise<false | AuthTokenDetails> {
+    // PostOnce (D-194): asked before the platform is, so a suspended
+    // workspace's token is neither renewed nor used up
+    if (await this._suspension.isSuspended(integration.organizationId)) {
+      return false as const;
+    }
+
     const socialProvider = this._integrationManager.getSocialIntegration(
       integration.providerIdentifier
     );

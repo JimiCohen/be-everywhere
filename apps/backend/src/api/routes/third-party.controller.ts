@@ -6,7 +6,9 @@ import {
   Param,
   Post,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
+import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { ApiTags } from '@nestjs/swagger';
 import { ThirdPartyManager } from '@gitroom/nestjs-libraries/3rdparties/thirdparty.manager';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -60,6 +62,7 @@ export class ThirdPartyController {
     return this._thirdPartyManager.deleteIntegration(organization.id, id);
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/:id/submit')
   async generate(
     @GetOrgFromRequest() organization: Organization,
@@ -131,6 +134,7 @@ export class ThirdPartyController {
     );
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/:id/import')
   async importMedia(
     @GetOrgFromRequest() organization: Organization,

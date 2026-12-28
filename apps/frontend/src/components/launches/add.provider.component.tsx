@@ -21,6 +21,7 @@ import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.comp
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
@@ -520,6 +521,8 @@ export const AddProviderComponent: FC<{
   isMobile?: boolean;
 }> = (props) => {
   const { update, social, article, onboarding, isMobile } = props;
+  // PostOnce (D-195): a capped workspace is offered only what it can connect
+  const guestPlatforms = useUser()?.guestPlatforms;
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
   const router = useRouter();
@@ -735,6 +738,9 @@ export const AddProviderComponent: FC<{
           )}
         >
           {social
+            .filter(
+              (item) => !guestPlatforms || guestPlatforms.includes(item.identifier)
+            )
             .filter((item) => {
               if (!props.invite) {
                 return true;

@@ -1,5 +1,6 @@
 'use client';
 
+import { TOO_MANY_ATTEMPTS } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
 import { useForm, SubmitHandler, FormProvider } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -50,6 +51,11 @@ export function Login({ canRegister = true }: { canRegister?: boolean }) {
           message: errorMessage,
         });
       }
+      setLoading(false);
+    }
+    // PostOnce (D-191): the sign-in limit was reached
+    if (login.status === 429) {
+      form.setError('email', { message: TOO_MANY_ATTEMPTS });
       setLoading(false);
     }
   };

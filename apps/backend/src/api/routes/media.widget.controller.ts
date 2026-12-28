@@ -6,8 +6,10 @@ import {
   Post,
   Req,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
@@ -21,6 +23,7 @@ import { streamUploadOptions } from '@gitroom/nestjs-libraries/upload/multer.str
 export class MediaWidgetController {
   constructor(private _mediaService: MediaService) {}
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/upload')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async upload(

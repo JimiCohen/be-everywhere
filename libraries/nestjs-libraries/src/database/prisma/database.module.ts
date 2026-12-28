@@ -64,6 +64,10 @@ import { AccountEraseService } from '@gitroom/nestjs-libraries/postonce/account/
 import { AccountEraseRepository } from '@gitroom/nestjs-libraries/postonce/account/account-erase.repository';
 import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
 import { StoredFilesRepository } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.repository';
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
+import { WorkspaceLimitsRepository } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.repository';
+import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
+import { SuspensionRepository } from '@gitroom/nestjs-libraries/postonce/account/suspension.repository';
 
 @Global()
 @Module({
@@ -79,6 +83,10 @@ import { StoredFilesRepository } from '@gitroom/nestjs-libraries/postonce/storag
     AccountEraseRepository,
     StoredFilesService,
     StoredFilesRepository,
+    WorkspaceLimitsService,
+    WorkspaceLimitsRepository,
+    SuspensionService,
+    SuspensionRepository,
     OrganizationService,
     OrganizationRepository,
     SubscriptionService,

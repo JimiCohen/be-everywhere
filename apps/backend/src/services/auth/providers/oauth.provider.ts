@@ -75,7 +75,9 @@ export class OauthProvider extends AuthProviderAbstract {
     return access_token;
   }
 
-  async getUser(access_token: string): Promise<{ email: string; id: string }> {
+  async getUser(
+    access_token: string
+  ): Promise<{ email: string; id: string; emailVerified?: boolean }> {
     const { userInfoUrl } = this.getConfig();
     const response = await fetch(`${userInfoUrl}`, {
       headers: {
@@ -89,7 +91,8 @@ export class OauthProvider extends AuthProviderAbstract {
       throw new Error(`User info request failed: ${error}`);
     }
 
-    const { email, sub: id } = await response.json();
-    return { email, id };
+    const { email, sub: id, email_verified } = await response.json();
+    // PostOnce (D-192): whether the provider itself says the address is verified
+    return { email, id, emailVerified: email_verified === true };
   }
 }

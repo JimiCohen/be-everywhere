@@ -27,6 +27,10 @@ export class UsersService {
 
   private readonly _logger = new Logger(UsersService.name);
 
+  addressHasAccount(email: string) {
+    return this._usersRepository.addressHasAccount(email);
+  }
+
   getUserByEmail(email: string) {
     return this._usersRepository.getUserByEmail(email);
   }

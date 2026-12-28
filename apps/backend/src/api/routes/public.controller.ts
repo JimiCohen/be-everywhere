@@ -1,3 +1,4 @@
+import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
 import {
   Body,
   Controller,
@@ -45,8 +46,17 @@ export class PublicController {
     private _postsService: PostsService,
     private _subscriptionService: SubscriptionService,
     private _automationService: AutomationService,
-    private _usersService: UsersService
+    private _usersService: UsersService,
+    private _suspension: SuspensionService
   ) {}
+
+  // PostOnce (D-194): the public pages of a suspended workspace's post
+  // answer like a post that is not there
+  private async hiddenWhenSuspended(postId: string) {
+    if (await this._suspension.postIsOfSuspended(postId)) {
+      throw new HttpException('Not found', 404);
+    }
+  }
   @Post('/agent')
   async createAgent(@Body() body: { text: string; apiKey: string }) {
     if (
@@ -132,6 +142,7 @@ export class PublicController {
 
   @Get(`/posts/:id`)
   async getPreview(@Param('id') id: string) {
+    await this.hiddenWhenSuspended(id);
     // the batch only links the posts in the dashboard, it stays out of the
     // public preview
     return (await this._postsService.getPostsRecursively(id, true)).map(
@@ -154,6 +165,7 @@ export class PublicController {
 
   @Get(`/posts/:id/comments`)
   async getComments(@Param('id') postId: string) {
+    await this.hiddenWhenSuspended(postId);
     return { comments: await this._postsService.getComments(postId) };
   }
 
@@ -163,6 +175,7 @@ export class PublicController {
     @Body() body: CreatePublicCommentDto,
     @RealIP() ip: string
   ) {
+    await this.hiddenWhenSuspended(postId);
     return this._postsService.createPublicComment(postId, body, null, ip);
   }
 

@@ -1,3 +1,4 @@
+import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import {
   BadRequestException,
@@ -82,6 +83,7 @@ export class PublicIntegrationsController {
     private _scheduler: PostOnceSchedulerService
   ) {}
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/upload')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadSimple(
@@ -105,6 +107,7 @@ export class PublicIntegrationsController {
     return this._mediaService.saveFile(org.id, file.filename, file.path);
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/upload-from-url')
   async uploadsFromUrl(
     @GetOrgFromRequest() org: Organization,
@@ -553,6 +556,7 @@ export class PublicIntegrationsController {
     );
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/generate-video')
   generateVideo(
     @GetOrgFromRequest() org: Organization,

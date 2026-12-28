@@ -1,3 +1,9 @@
+import {
+  onlySuspendedLeft,
+  ownsSuspendedWorkspace,
+  SUSPENDED,
+  usableWorkspaces,
+} from '@gitroom/nestjs-libraries/postonce/account/suspension';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
@@ -152,9 +158,15 @@ export class AuthMiddleware implements NestMiddleware {
       }
 
       delete user.password;
-      const organization = (
-        await this._organizationService.getOrgsByUserId(user.id)
-      ).filter((f) => !f.users[0].disabled);
+      const memberOf = await this._organizationService.getOrgsByUserId(
+        user.id
+      );
+      // PostOnce (D-194): answered here, so the person reads why
+      if (ownsSuspendedWorkspace(memberOf) || onlySuspendedLeft(memberOf)) {
+        res.status(403).json({ message: SUSPENDED });
+        return;
+      }
+      const organization = usableWorkspaces(memberOf);
       const selectedOrg = orgHeader
         ? organization.find((org) => org.id === orgHeader)
         : undefined;

@@ -1,3 +1,4 @@
+import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
 import { Injectable } from '@nestjs/common';
 import {
   Activity,
@@ -108,7 +109,9 @@ export class PostActivity {
     private _temporalService: TemporalService,
     private _subscriptionService: SubscriptionService,
     // PostOnce D-080: rows a PostOnce target publishes are never sent by these workflows
-    private _postOnce: PublishingRepository
+    private _postOnce: PublishingRepository,
+    // PostOnce D-194
+    private _suspension: SuspensionService
   ) {}
 
   @ActivityMethod()
@@ -455,6 +458,11 @@ export class PostActivity {
     // the ones on their own HTTP client (x, youtube, bluesky) are still
     // narrowed down to the step they hung on.
     setHeartbeatDetails('subscription lookup');
+    // PostOnce (D-194): asked right before the platform; if it cannot be read
+    // this throws too and nothing is sent
+    if (await this._suspension.isSuspended(integration.organizationId)) {
+      throw new Error('This workspace is suspended.');
+    }
     if (process.env.STRIPE_SECRET_KEY) {
       const subscription = await this._subscriptionService.getSubscription(
         integration.organizationId

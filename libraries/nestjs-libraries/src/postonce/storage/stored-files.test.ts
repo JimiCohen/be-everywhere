@@ -136,6 +136,8 @@ describe('D-176 a channel picture is stored, replaced and removed without touchi
   const build = (current: string | null) => {
     const seen = { stored: [] as unknown[], removed: [] as unknown[], uploads: [] as string[], order: [] as string[] };
     const service = Object.assign(Object.create(IntegrationService.prototype), {
+      // the caps and the suspension are asked first (D-193, D-194); this workspace passes
+      _workspaceLimits: { mayConnect: async () => undefined },
       storage: { isStoredUrl: (url: string) => url.startsWith(`${SITE}/uploads/`), uploadSimple: async (url: string) => (seen.uploads.push(url), ours('new')) },
       _storedFiles: { removeUnused: async (paths: unknown[]) => void (seen.order.push('remove'), seen.removed.push(...paths.filter(Boolean))) },
       _refreshIntegrationService: { stopRefreshWorkflow: async (id: string) => void seen.order.push(`stop renewal ${id}`) },
@@ -211,7 +213,7 @@ describe('D-176 a video cover can be found again when the account is deleted', (
     const { MediaService } = await load('../../database/prisma/media/media.service');
     const { MediaRepository } = await load('../../database/prisma/media/media.repository');
     const create = vi.fn(async (_: { data: Record<string, unknown> }) => ({ id: 'm1' }));
-    const service = Object.assign(Object.create(MediaService.prototype), { _mediaRepository: new MediaRepository({ model: { media: { create } } }) });
+    const service = Object.assign(Object.create(MediaService.prototype), { _workspaceLimits: { mayUpload: () => undefined }, _mediaRepository: new MediaRepository({ model: { media: { create } } }) });
     await service.saveHiddenFile('org1', 'a.jpg', `${SITE}/uploads${OTHERS}`);
     expect(create.mock.calls[0][0].data).toMatchObject({ path: `${SITE}/uploads${OTHERS}`, deletedAt: expect.any(Date) });
     // and an ordinary upload is shown

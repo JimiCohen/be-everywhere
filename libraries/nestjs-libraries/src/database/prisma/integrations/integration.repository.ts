@@ -691,6 +691,8 @@ export class IntegrationRepository {
         inBetweenSteps: false,
         deletedAt: null,
         refreshNeeded: false,
+        // PostOnce (D-194)
+        organization: { suspendedAt: null },
       },
     });
 

@@ -26,6 +26,8 @@ describe('D-175 a post made in Schedule cannot be changed behind its back', () =
     const count = vi.fn(async (..._: unknown[]) => ofSchedule);
     const write = (name: string) => async () => (wrote.push(name), { id: 'p1', posts: [] as unknown[] });
     const service = Object.assign(Object.create(PostsService.prototype), {
+      // D-195: this workspace may use the calendar's composer
+      _workspaceLimits: { mayUseOldComposer: () => undefined },
       _postRepository: {
         countOfSchedule: count,
         countPostsOfOtherOrganizations: async () => 0,

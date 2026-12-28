@@ -132,11 +132,18 @@ export class AppleProvider extends AuthProviderAbstract {
         audience,
         issuer: 'https://appleid.apple.com',
       }
-    ) as unknown as { sub: string; email: string };
+    ) as unknown as {
+      sub: string;
+      email: string;
+      email_verified?: boolean | string;
+    };
 
     return {
       id: payload.sub,
       email: payload.email,
+      // PostOnce (D-192): whether the provider itself says the address is verified
+      // Apple sends it as true or as the text "true"
+      emailVerified: String(payload.email_verified) === 'true',
     };
   }
 }

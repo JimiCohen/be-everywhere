@@ -20,6 +20,9 @@ model Organization {
   deletedAt           DateTime?
   allowTrial          Boolean              @default(false)
   isTrailing          Boolean              @default(false)
+  // PostOnce (D-194): set by the owner's command; a suspended workspace can do nothing
+  suspendedAt         DateTime?
+  suspendedReason     String?
   shortlink           ShortLinkPreference  @default(ASK)
   autoPost            AutoPost[]
   Comments            Comments[]

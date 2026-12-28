@@ -1,6 +1,7 @@
 import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import { disconnectChannel } from '@gitroom/nestjs-libraries/postonce/connections/disconnect';
 import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import {
   forwardRef,
   HttpException,
@@ -54,7 +55,8 @@ export class IntegrationService {
     private _refreshIntegrationService: RefreshIntegrationService,
     private _temporalService: TemporalService,
     private _encryptionService: EncryptionService,
-    private _storedFiles: StoredFilesService
+    private _storedFiles: StoredFilesService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
 
   async changeActiveCron(orgId: string) {
@@ -128,6 +130,14 @@ export class IntegrationService {
     rootInternalId?: string,
     expectedRootInternalId?: string | null
   ) {
+    // PostOnce (D-193): the workspace caps, asked before anything is stored
+    await this._workspaceLimits.mayConnect(
+      org,
+      provider,
+      internalId,
+      this._integrationManager.getSocialIntegration(provider)?.name
+    );
+
     const current = picture
       ? await this._integrationRepository.getPicture(org, { internalId })
       : null;
@@ -831,6 +841,8 @@ export class IntegrationService {
           });
           continue;
         }
+        // PostOnce (D-193): each extra page is one more channel
+        if (!connected[i]) await this._workspaceLimits.mayAddChannel(org);
         copy = await this._integrationRepository.copyInBetweenIntegration(
           org,
           id

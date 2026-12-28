@@ -1,3 +1,4 @@
+import { HOME_AFTER_SIGN_IN } from '@gitroom/nestjs-libraries/postonce/account/home';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getCookieUrlFromDomain } from '@gitroom/helpers/subdomain/subdomain.management';
@@ -195,7 +196,8 @@ export async function proxy(request: NextRequest) {
     if (nextUrl.pathname === '/') {
       return NextResponse.redirect(
         new URL(
-          !!process.env.IS_GENERAL ? '/launches' : `/analytics`,
+          // PostOnce (D-195)
+          !!process.env.IS_GENERAL ? HOME_AFTER_SIGN_IN : `/analytics`,
           nextUrl.href
         )
       );

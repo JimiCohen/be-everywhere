@@ -1,3 +1,7 @@
+import {
+  PUBLIC_API_OFF,
+  publicApiOn,
+} from '@gitroom/nestjs-libraries/postonce/account/workspace-limits';
 import { HttpStatus, Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { Organization, Role } from '@prisma/client';
@@ -64,6 +68,12 @@ export class PublicAuthMiddleware implements NestMiddleware {
         res
           .status(HttpStatus.UNAUTHORIZED)
           .json({ msg: 'No subscription found' });
+        return;
+      }
+
+      // PostOnce (D-196): the API is off for a capped workspace
+      if (!publicApiOn(org.id, process.env)) {
+        res.status(HttpStatus.FORBIDDEN).json({ msg: PUBLIC_API_OFF });
         return;
       }
 

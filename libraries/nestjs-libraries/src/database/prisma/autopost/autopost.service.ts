@@ -1,3 +1,4 @@
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import { Injectable } from '@nestjs/common';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { AutopostDto } from '@gitroom/nestjs-libraries/dtos/autopost/autopost.dto';
@@ -63,7 +64,8 @@ export class AutopostService {
     private _temporalService: TemporalService,
     private _integrationService: IntegrationService,
     private _postsService: PostsService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
 
   async stopAll(org: string) {
@@ -78,6 +80,8 @@ export class AutopostService {
   }
 
   async createAutopost(orgId: string, body: AutopostDto, id?: string) {
+    // PostOnce (D-196)
+    this._workspaceLimits.mayUseAutopost(orgId);
     const data = await this._autopostsRepository.createAutopost(
       orgId,
       body,
@@ -90,6 +94,10 @@ export class AutopostService {
   }
 
   async changeActive(orgId: string, id: string, active: boolean) {
+    // PostOnce (D-196): switching one off is always allowed
+    if (active) {
+      this._workspaceLimits.mayUseAutopost(orgId);
+    }
     const data = await this._autopostsRepository.changeActive(
       orgId,
       id,
@@ -355,6 +363,11 @@ export class AutopostService {
   async startAutopost(id: string) {
     const getPost = await this._autopostsRepository.getAutopost(id);
     if (!getPost || !getPost.active) {
+      return;
+    }
+
+    // PostOnce (D-196): nothing is read, drafted or paid for
+    if (!this._workspaceLimits.autopostOn(getPost.organizationId)) {
       return;
     }
 

@@ -59,6 +59,8 @@ export class OrganizationRepository {
       where: {
         apiKey: api,
         deletedAt: null,
+        // PostOnce (D-194)
+        suspendedAt: null,
       },
       include: {
         subscription: {
@@ -253,6 +255,26 @@ export class OrganizationRepository {
     });
   }
 
+  // PostOnce (D-194): an address that owns a suspended workspace, under any
+  // way of signing in
+  async ownsSuspendedWorkspace(email: string) {
+    // an insensitive equals is ILIKE, where "_" matches any character: only
+    // the address itself counts
+    const owners = await this._userOrg.model.userOrganization.findMany({
+      where: {
+        role: 'SUPERADMIN',
+        user: { email: { equals: email, mode: 'insensitive' } },
+        organization: { suspendedAt: { not: null } },
+      },
+      select: { user: { select: { email: true } } },
+      take: 50,
+    });
+
+    return owners.some(
+      ({ user }) => user.email.toLowerCase() === email.toLowerCase()
+    );
+  }
+
   async getOrgsByUserId(userId: string) {
     return this._organization.model.organization.findMany({
       where: {
@@ -436,6 +458,20 @@ export class OrganizationRepository {
       });
 
     if (checkIfMemberExists) {
+      return false;
+    }
+
+    // PostOnce (D-194): nobody joins a suspended workspace, and the owner of
+    // one joins no other
+    const suspended = await this._userOrg.model.userOrganization.findFirst({
+      where: {
+        OR: [{ organizationId: orgId }, { userId, role: 'SUPERADMIN' }],
+        organization: { suspendedAt: { not: null } },
+      },
+      select: { id: true },
+    });
+
+    if (suspended) {
       return false;
     }
 

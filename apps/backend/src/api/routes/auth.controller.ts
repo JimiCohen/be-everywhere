@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
+import { SignInThrottlerGuard } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.throttle';
+import { SIGN_IN_LIMITS } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
 import { Response, Request } from 'express';
 
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
@@ -56,6 +58,8 @@ export class AuthController {
     };
   }
 
+  @UseGuards(SignInThrottlerGuard)
+  @Throttle({ default: SIGN_IN_LIMITS.register })
   @Post('/register')
   async register(
     @Req() req: Request,
@@ -139,6 +143,8 @@ export class AuthController {
     }
   }
 
+  @UseGuards(SignInThrottlerGuard)
+  @Throttle({ default: SIGN_IN_LIMITS.login })
   @Post('/login')
   async login(
     @Req() req: Request,
@@ -203,6 +209,8 @@ export class AuthController {
     }
   }
 
+  @UseGuards(SignInThrottlerGuard)
+  @Throttle({ default: SIGN_IN_LIMITS.forgot })
   @Post('/forgot')
   async forgot(@Body() body: ForgotPasswordDto) {
     try {
@@ -217,6 +225,8 @@ export class AuthController {
     }
   }
 
+  @UseGuards(SignInThrottlerGuard)
+  @Throttle({ default: SIGN_IN_LIMITS.forgotReturn })
   @Post('/forgot-return')
   async forgotReturn(@Body() body: ForgotReturnPasswordDto) {
     const reset = await this._authService.forgotReturn(body);
@@ -295,6 +305,8 @@ export class AuthController {
     return response.status(200).json({ can: true });
   }
 
+  @UseGuards(SignInThrottlerGuard)
+  @Throttle({ default: SIGN_IN_LIMITS.resendActivation })
   @Post('/resend-activation')
   async resendActivation(@Body() body: ResendActivationDto) {
     try {

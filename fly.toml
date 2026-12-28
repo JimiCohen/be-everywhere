@@ -31,6 +31,8 @@ kill_timeout = "120s"
   # The web command below makes nginx refuse sign-up unless POSTONCE_OPEN_REGISTRATION=true.
   # This tells the pages that lock exists, so none offers a sign-up that would end in a 403 (D-156).
   POSTONCE_REGISTRATION_LOCK = "nginx"
+  # The header Fly's proxy writes with the visitor's address. Sign-in limits count by it and never by X-Forwarded-For (D-191).
+  POSTONCE_CLIENT_ADDRESS_HEADER = "fly-client-ip"
   # Local storage on the web volume until R2 keys exist (SETUP.md item 4).
   STORAGE_PROVIDER = "local"
   UPLOAD_DIRECTORY = "/uploads"

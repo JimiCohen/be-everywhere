@@ -69,7 +69,8 @@ export class AccountEraseService {
     return this._repository.getAccounts(email);
   }
 
-  private async stopJobs(organizationId: string) {
+  /** Also used when a workspace is suspended (D-194). */
+  async stopJobs(organizationId: string) {
     await this._integrationService.changeActiveCron(organizationId);
     try {
       const client = this._temporalService.client.getRawClient();

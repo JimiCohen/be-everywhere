@@ -17,7 +17,7 @@ export class ConnectionsRepository {
   /** One connection by ID, or every live social connection. */
   async listConnections(integrationId?: string): Promise<ConnectionFacts[]> {
     const rows = await this._integration.model.integration.findMany({
-      where: { ...(integrationId ? { id: integrationId } : {}), deletedAt: null, disabled: false, type: 'social', inBetweenSteps: false },
+      where: { ...(integrationId ? { id: integrationId } : {}), deletedAt: null, disabled: false, type: 'social', inBetweenSteps: false, organization: { suspendedAt: null } },
       select: {
         id: true,
         organizationId: true,

@@ -52,9 +52,13 @@ function toRecord(row: TargetRow): TargetRecord {
 
 const json = (v: unknown) => (v === undefined || v === null ? Prisma.JsonNull : (v as Prisma.InputJsonValue));
 
+// D-194: nothing of a suspended workspace is found, claimed or sent
+const NOT_SUSPENDED = { organization: { suspendedAt: null } } as const;
+
 const dueWhere = (now: Date): Prisma.PublishTargetWhereInput => ({
   state: { in: [...CLAIMABLE_STATES] },
   OR: [{ retryAt: null, dueAt: { lte: now } }, { retryAt: { lte: now } }],
+  ...NOT_SUSPENDED,
 });
 
 @Injectable()
@@ -173,7 +177,9 @@ export class PublishingRepository implements PublishingStore {
   markCallStarted(targetId: string, claimId: string, attemptId: string, now: Date) {
     return this._transaction.model.$transaction(async (tx) => {
       const won = await tx.publishTarget.updateMany({
-        where: { id: targetId, state: 'publishing', claimedBy: claimId, callStartedAt: null, leaseExpiresAt: { gt: now } },
+        // asked again here, the last step before the platform: a post claimed a moment before the suspension stops too.
+        // If this cannot be read the write fails and nothing is sent
+        where: { id: targetId, state: 'publishing', claimedBy: claimId, callStartedAt: null, leaseExpiresAt: { gt: now }, ...NOT_SUSPENDED },
         data: { callStartedAt: now },
       });
       if (won.count !== 1) return false;

@@ -58,6 +58,8 @@ export class GoogleProvider extends AuthProviderAbstract {
     return {
       id: data.id!,
       email: data.email!,
+      // PostOnce (D-192): whether the provider itself says the address is verified
+      emailVerified: data.verified_email === true,
     };
   }
 }

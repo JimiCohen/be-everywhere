@@ -10,10 +10,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Provider } from '@prisma/client';
+import { NEW_PASSWORD_MIN_LENGTH } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
 
 export class CreateOrgUserDto {
   @IsString()
-  @MinLength(3)
+  @MinLength(NEW_PASSWORD_MIN_LENGTH)
   @MaxLength(64)
   @IsDefined()
   // an email sign-up always has its own password and address, whatever
@@ -48,6 +49,12 @@ export class CreateOrgUserDto {
   @MinLength(3)
   @MaxLength(128)
   company: string;
+
+  // PostOnce (D-196): the code of a personal invitation link
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  invite?: string;
 
   datafast_visitor_id: string;
 

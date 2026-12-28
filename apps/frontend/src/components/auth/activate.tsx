@@ -90,8 +90,8 @@ export function Activate() {
           <div className="flex flex-col gap-4">
             <div className="text-green-400">
               {t(
-                'activation_email_sent',
-                'Activation email has been sent! Please check your inbox.'
+                'activation_email_sent_if_waiting',
+                'If this address has an account waiting to be activated, a new email is on its way.'
               )}
             </div>
             {cooldown > 0 ? (

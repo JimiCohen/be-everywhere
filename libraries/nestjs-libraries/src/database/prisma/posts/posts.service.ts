@@ -1,3 +1,4 @@
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import {
   BadRequestException,
   ConflictException,
@@ -84,7 +85,8 @@ export class PostsService {
     private _openaiService: OpenaiService,
     private _temporalService: TemporalService,
     private _refreshIntegrationService: RefreshIntegrationService,
-    private _automationService: AutomationService
+    private _automationService: AutomationService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
 
   searchForMissingThreeHoursPosts() {
@@ -1286,6 +1288,8 @@ export class PostsService {
     creationMethod: CreationMethod,
     keepGroup = false
   ): Promise<any[]> {
+    // PostOnce (D-195)
+    this._workspaceLimits.mayUseOldComposer(orgId);
     await this.refusePostsOfSchedule(
       orgId,
       body.posts.flatMap((post) =>

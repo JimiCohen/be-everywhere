@@ -141,6 +141,26 @@ export class UsersRepository {
     );
   }
 
+  // PostOnce (D-196): any account with this address, under any way of
+  // signing in
+  async addressHasAccount(email: string) {
+    const users = await this._user.model.user.findMany({
+      where: {
+        email: {
+          equals: email,
+          mode: 'insensitive',
+        },
+        deletedAt: null,
+      },
+      select: { email: true },
+      take: 50,
+    });
+
+    return users.some(
+      (user) => user.email.toLowerCase() === email.toLowerCase()
+    );
+  }
+
   getUserWithActiveSubscriptionByEmail(email: string, excludeUserId: string) {
     return this._user.model.user.findFirst({
       where: {

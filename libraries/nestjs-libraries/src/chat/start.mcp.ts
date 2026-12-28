@@ -1,3 +1,4 @@
+import { publicApiOn } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits';
 import { INestApplication } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
@@ -63,13 +64,21 @@ export const startMcp = async (app: INestApplication) => {
   const loadToolsService = app.get(LoadToolsService, { strict: false });
   const mcpRelayService = app.get(McpRelayService, { strict: false });
 
-  const resolveAuth = async (token: string) => {
+  const resolveAnyAuth = async (token: string) => {
     if (token.startsWith('pos_')) {
       const authorization = await oauthService.getOrgByOAuthToken(token);
       if (!authorization) return null;
       return authorization.organization;
     }
     return organizationService.getOrgByApiKey(token);
+  };
+
+  // PostOnce (D-196): MCP is off where the public API is off
+  const resolveAuth = async (token: string) => {
+    const organization = await resolveAnyAuth(token);
+    return organization && publicApiOn(organization.id, process.env)
+      ? organization
+      : null;
   };
 
   // psh_ tokens: a self-hosted Postiz this server relays to (McpRelayService)

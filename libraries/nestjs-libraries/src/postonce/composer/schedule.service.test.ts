@@ -36,7 +36,7 @@ function service(createResult: unknown) {
   const adapters = { get: (p: string) => (p === 'bluesky' ? {} : undefined), displayName: (p: string) => p };
     const voice = { get: async () => voiceOf(calls) };
   const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
-  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, {} as never), calls };
+  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, {} as never, { postsProblem: async () => null } as never), calls };
 }
 
 describe('ScheduleService', () => {
@@ -102,7 +102,7 @@ describe('D-183 a platform with its own posting screen', () => {
     };
     const voice = { get: async () => ownerVoiceProfile };
     const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
-    return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, media as never), asked, created };
+    return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, media as never, { postsProblem: async () => null } as never), asked, created };
   };
   const tiktok = (settings: Record<string, unknown>, approvedHash?: string) => ({
     ...body(),

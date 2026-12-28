@@ -4,6 +4,15 @@
 # and silently drops an empty column; this applies the same diff, and stops
 # before anything that removes or rewrites data.
 set -eu
+
+# PostOnce (D-196): without the owner's workspace ID every workspace, the
+# owner's own included, gets the guest caps (uploads off, X off, 5 channels).
+# Checked first, so nothing is changed by a release that would do that.
+if [ -z "${POSTONCE_OWNER_WORKSPACE_ID:-}" ]; then
+  echo "Release: REFUSED. POSTONCE_OWNER_WORKSPACE_ID is not set. Set it to the owner's workspace ID as a Fly secret, then release again."
+  exit 1
+fi
+
 SCHEMA=./libraries/nestjs-libraries/src/database/prisma/schema.prisma
 SQL=$(pnpm dlx prisma@6.5.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel "$SCHEMA" --script)
 

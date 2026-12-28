@@ -1,5 +1,7 @@
 'use client';
 
+import { heldInvitationCode } from '@gitroom/frontend/components/postonce/auth/invitation-code';
+import { TOO_MANY_ATTEMPTS } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
 import { FormProvider, SubmitHandler, useForm } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -109,6 +111,8 @@ export function RegisterAfter({
       method: 'POST',
       body: JSON.stringify({
         ...data,
+        // PostOnce (D-196)
+        invite: heldInvitationCode(),
         datafast_visitor_id,
         attribution: getAttribution(),
         ...(pixelsEnabled ? { trackSignup: true } : {}),
@@ -130,7 +134,11 @@ export function RegisterAfter({
           }
         } else {
           form.setError('email', {
-            message: await response.text(),
+            // PostOnce (D-191): the limit answers with JSON, not with a sentence
+            message:
+              response.status === 429
+                ? TOO_MANY_ATTEMPTS
+                : await response.text(),
           });
         }
       })

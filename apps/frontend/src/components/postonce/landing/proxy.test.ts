@@ -40,7 +40,8 @@ describe('D-150 the front door, through the real proxy', () => {
   });
 
   it('D-150 a signed-in visitor at / still goes straight to the app', async () => {
-    expect(await sentTo('/', 'auth=token')).toBe('/launches');
+    // D-195: to Schedule, where posts are written
+    expect(await sentTo('/', 'auth=token')).toBe('/postonce/schedule');
   });
 
   it('D-150 an address nothing answers reaches the router, which answers 404', async () => {

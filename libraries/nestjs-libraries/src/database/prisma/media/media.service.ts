@@ -3,6 +3,7 @@ import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import { Organization } from '@prisma/client';
 import { SaveMediaInformationDto } from '@gitroom/nestjs-libraries/dtos/media/save.media.information.dto';
 import { VideoManager } from '@gitroom/nestjs-libraries/videos/video.manager';
@@ -91,7 +92,8 @@ export class MediaService {
     private _openAi: OpenaiService,
     private _subscriptionService: SubscriptionService,
     private _videoManager: VideoManager,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
 
   async deleteMedia(org: string, id: string) {
@@ -107,6 +109,8 @@ export class MediaService {
     org: Organization,
     generatePromptFirst?: boolean
   ) {
+    // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
+    this._workspaceLimits.mayUpload(org.id);
     try {
       const generating = await this._subscriptionService.useCredit(
         org,
@@ -134,6 +138,8 @@ export class MediaService {
   // and a few upload parts are ever in memory, so a 1 GB video does not cost
   // 1 GB of heap
   async uploadFromUrl(org: string, url: string, adjust?: boolean) {
+    // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
+    this._workspaceLimits.mayUpload(org);
     let response: globalThis.Response;
     try {
       response = await fetch(url, {
@@ -175,6 +181,8 @@ export class MediaService {
     filePath: string,
     originalName?: string
   ) {
+    // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
+    this._workspaceLimits.mayUpload(org);
     return this._mediaRepository.saveFile(
       org,
       fileName,
@@ -186,6 +194,8 @@ export class MediaService {
   // PostOnce (D-176): a video cover is not shown in the library, and once it is
   // replaced nothing names it. Its own row finds it when the account is deleted
   saveHiddenFile(org: string, fileName: string, filePath: string) {
+    // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
+    this._workspaceLimits.mayUpload(org);
     return this._mediaRepository.saveFile(
       org,
       fileName,

@@ -27,6 +27,7 @@ import { HtmlComponent } from '@gitroom/frontend/components/layout/html.componen
 import Script from 'next/script';
 import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.dir.client';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
+import { INVITE_STRIP_SCRIPT } from '@gitroom/frontend/components/postonce/auth/invitation-code.script';
 import { configuredLoginProviders } from '@gitroom/nestjs-libraries/postonce/auth/login.providers';
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
@@ -39,6 +40,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <html lang={language}>
       <head>
+        {/* PostOnce (D-196): Next runs this before it starts the app, so before
+            any analytics script, which all load after the app has started */}
+        <Script
+          id="postonce-invitation-code"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: INVITE_STRIP_SCRIPT }}
+        />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         {!!process.env.DATAFAST_WEBSITE_ID && (

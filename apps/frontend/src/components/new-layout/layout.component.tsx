@@ -58,7 +58,13 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
     setMenuOpen(false);
   }, [pathname]);
   const load = useCallback(async (path: string) => {
-    return await (await fetch(path)).json();
+    const response = await fetch(path);
+    const data = await response.json();
+    // PostOnce (D-194): a refusal with a sentence is shown, not rendered as
+    // an account
+    return response.status === 403 && data?.message
+      ? { refused: data.message as string }
+      : data;
   }, []);
   const { data: user, mutate } = useSWR('/user/self', load, {
     // set before anything renders a date in the user's timezone
@@ -77,6 +83,19 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   }, [user]);
 
   if (!user) return null;
+
+  if (user.refused) {
+    return (
+      <div className="flex flex-1 min-h-screen items-center justify-center p-[24px] text-center text-textColor">
+        <div className="flex flex-col gap-[12px] max-w-[480px]">
+          <div>{user.refused}</div>
+          <a className="underline" href="/auth/logout">
+            Sign out
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ContextWrapper user={user}>

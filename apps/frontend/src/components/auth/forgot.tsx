@@ -1,5 +1,6 @@
 'use client';
 
+import { TOO_MANY_ATTEMPTS } from '@gitroom/nestjs-libraries/postonce/auth/sign-in.limits';
 import { useForm, SubmitHandler, FormProvider } from 'react-hook-form';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import Link from 'next/link';
@@ -25,13 +26,19 @@ export function Forgot() {
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    await fetchData('/auth/forgot', {
+    const answer = await fetchData('/auth/forgot', {
       method: 'POST',
       body: JSON.stringify({
         ...data,
         provider: 'LOCAL',
       }),
     });
+    // PostOnce (D-191): at the limit nothing was sent, so the page must not say it was
+    if (answer.status === 429) {
+      form.setError('email', { message: TOO_MANY_ATTEMPTS });
+      setLoading(false);
+      return;
+    }
     setState(true);
     setLoading(false);
   };

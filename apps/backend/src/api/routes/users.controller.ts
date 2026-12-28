@@ -1,3 +1,4 @@
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import {
   Body,
   Controller,
@@ -46,7 +47,8 @@ export class UsersController {
     private _authService: AuthService,
     private _orgService: OrganizationService,
     private _userService: UsersService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
 
   @Get('/chatbase-token')
@@ -99,6 +101,8 @@ export class UsersController {
     // @ts-ignore
     return {
       ...user,
+      // PostOnce (D-195): the platforms this workspace may connect, null = any
+      guestPlatforms: this._workspaceLimits.platforms(organization.id),
       orgId: organization.id,
       orgName: organization.name,
       totalChannels: !process.env.STRIPE_PUBLISHABLE_KEY

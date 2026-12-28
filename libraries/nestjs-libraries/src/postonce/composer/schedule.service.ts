@@ -8,6 +8,7 @@ import { ComposeRepository } from './compose.repository';
 import { pickMedia, type MediaRow } from './media.pick';
 import { planSchedule, type PlanContext, type ScheduleChannel, type ScheduleInput, type SchedulePlan } from './schedule.plan';
 import { ScheduleRepository } from './schedule.repository';
+import { WorkspaceLimitsService } from '../account/workspace-limits.service';
 
 export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: string; targets: { id: string; integrationId: string }[] } | null };
 
@@ -20,6 +21,7 @@ export class ScheduleService {
     private _voice: VoiceProfileService,
     private _handles: HandleMapService,
     private _media: ComposeRepository,
+    private _limits: WorkspaceLimitsService,
   ) {}
 
   async check(organizationId: string, input: ScheduleInput, requireApproval = false): Promise<SchedulePlan> {
@@ -65,6 +67,9 @@ export class ScheduleService {
   async schedule(organizationId: string, userId: string, input: ScheduleInput): Promise<ScheduleResult> {
     const plan = await this.check(organizationId, input, true);
     if (!plan.ok || !plan.schedule) return { plan, created: null };
+    // the workspace's cap for the day (D-193): one post per channel this goes to
+    const overCap = await this._limits.postsProblem(organizationId, plan.variants.length);
+    if (overCap) return { plan: { ...plan, ok: false, problems: [overCap] }, created: null };
     const created = await this._repository.create(organizationId, userId, plan.schedule, plan.variants, input.masterCaption);
     if (!created) {
       return { plan: { ...plan, ok: false, problems: ['This post is already scheduled on one of these channels at that time.'] }, created: null };

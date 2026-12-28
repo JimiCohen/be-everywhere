@@ -11,9 +11,11 @@ import {
   Req,
   Res,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization } from '@prisma/client';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
@@ -41,6 +43,7 @@ export class MediaController {
     return this._mediaService.deleteMedia(org.id, id);
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/generate-video')
   generateVideo(
     @GetOrgFromRequest() org: Organization,
@@ -50,6 +53,7 @@ export class MediaController {
     return this._mediaService.generateVideo(org, body);
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/generate-image')
   async generateImage(
     @GetOrgFromRequest() org: Organization,
@@ -92,6 +96,7 @@ export class MediaController {
     }
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/generate-image-with-prompt')
   async generateImageFromText(
     @GetOrgFromRequest() org: Organization,
@@ -119,6 +124,7 @@ export class MediaController {
     return media;
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/upload-server')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadServer(
@@ -136,6 +142,7 @@ export class MediaController {
     );
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/save-media')
   async saveMedia(
     @GetOrgFromRequest() org: Organization,
@@ -175,6 +182,7 @@ export class MediaController {
     return this._mediaService.saveMediaInformation(org.id, body);
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/upload-simple')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadSimple(
@@ -211,6 +219,7 @@ export class MediaController {
     return media;
   }
 
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/:endpoint')
   async uploadFile(
     @GetOrgFromRequest() org: Organization,

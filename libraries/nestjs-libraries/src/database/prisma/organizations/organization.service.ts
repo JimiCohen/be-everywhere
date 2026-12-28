@@ -38,6 +38,10 @@ export class OrganizationService {
     return this._organizationRepository.createMaxUser(id, name, saasName, email);
   }
 
+  ownsSuspendedWorkspace(email: string) {
+    return this._organizationRepository.ownsSuspendedWorkspace(email);
+  }
+
   addUserToOrg(
     userId: string,
     id: string,
