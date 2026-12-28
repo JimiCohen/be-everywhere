@@ -3,6 +3,10 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 import { PostOnceWordmark } from '@gitroom/frontend/components/postonce/branding/postonce.logo';
+import {
+  GUIDES_PATH,
+  guidesOn,
+} from '@gitroom/frontend/components/postonce/guides/guides';
 
 // Shared frame for the public privacy and terms pages (D-062).
 export const LEGAL_UPDATED = '25 December 2026';
@@ -32,7 +36,7 @@ export const legalMetadata = (
 });
 
 // a 44 px target each (AR-7.4)
-const footerLink = 'min-h-[44px] inline-flex items-center underline';
+export const footerLink = 'min-h-[44px] inline-flex items-center underline';
 
 // The offer of the source code, wherever people use the app (D-178)
 export const SourceLink: FC = () => (
@@ -60,6 +64,11 @@ export const LegalLinks: FC<{ draft?: boolean; children?: ReactNode }> = ({
       </>
     )}
     <SourceLink />
+    {guidesOn() && (
+      <Link className={footerLink} href={GUIDES_PATH}>
+        Guides
+      </Link>
+    )}
     {children}
   </div>
 );
@@ -102,6 +111,35 @@ export const LegalSection: FC<{
   </section>
 );
 
+// The frame of every public page that is not the landing page: the wordmark
+// on top, the links below
+export const PublicFrame: FC<{ draft?: boolean; children: ReactNode }> = ({
+  draft = false,
+  children,
+}) => (
+  <div lang="en" dir="ltr" className="bg-newBgColor min-h-screen text-newTextColor">
+    <div className="max-w-[760px] mx-auto px-[24px] py-[48px] flex flex-col gap-[32px]">
+      <div>
+        <Link
+          href="/"
+          aria-label={BRAND.name}
+          className="min-h-[44px] inline-flex items-center"
+        >
+          <PostOnceWordmark />
+        </Link>
+      </div>
+      {children}
+      <div className="border-t border-newBorder pt-[16px]">
+        <LegalLinks draft={draft}>
+          <a className={footerLink} href={`mailto:${BRAND.contactEmail}`}>
+            {BRAND.contactEmail}
+          </a>
+        </LegalLinks>
+      </div>
+    </div>
+  </div>
+);
+
 // `standing` is for a page that POSTONCE_LEGAL_PAGES does not switch
 export const LegalPage: FC<{
   title: string;
@@ -110,42 +148,20 @@ export const LegalPage: FC<{
 }> = ({ title, standing = false, children }) => {
   const draft = !standing && legalPagesState() === 'draft';
   return (
-    <div
-      lang="en"
-      dir="ltr"
-      className="bg-newBgColor min-h-screen text-newTextColor"
-    >
-      <div className="max-w-[760px] mx-auto px-[24px] py-[48px] flex flex-col gap-[32px]">
-        <div>
-          <Link
-            href="/"
-            aria-label={BRAND.name}
-            className="min-h-[44px] inline-flex items-center"
-          >
-            <PostOnceWordmark />
-          </Link>
+    <PublicFrame draft={draft}>
+      {draft && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-[10px] p-[16px] text-amber-400 text-[14px] leading-[1.6]">
+          <strong>Draft.</strong> This text is waiting for review by{' '}
+          {BRAND.operator} and is not in force yet.
         </div>
-        {draft && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-[10px] p-[16px] text-amber-400 text-[14px] leading-[1.6]">
-            <strong>Draft.</strong> This text is waiting for review by{' '}
-            {BRAND.operator} and is not in force yet.
-          </div>
-        )}
-        <div className="flex flex-col gap-[4px]">
-          <h1 className="text-[32px] font-[700]">{title}</h1>
-          <div className="text-[14px] text-textItemBlur">
-            Last updated {LEGAL_UPDATED}
-          </div>
-        </div>
-        {children}
-        <div className="border-t border-newBorder pt-[16px]">
-          <LegalLinks draft={draft}>
-            <a className={footerLink} href={`mailto:${BRAND.contactEmail}`}>
-              {BRAND.contactEmail}
-            </a>
-          </LegalLinks>
+      )}
+      <div className="flex flex-col gap-[4px]">
+        <h1 className="text-[32px] font-[700]">{title}</h1>
+        <div className="text-[14px] text-textItemBlur">
+          Last updated {LEGAL_UPDATED}
         </div>
       </div>
-    </div>
+      {children}
+    </PublicFrame>
   );
 };

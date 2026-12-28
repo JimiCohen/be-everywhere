@@ -19,6 +19,7 @@ const racingDb = () => {
   const keys = new Set<string>();
   const targets: { scheduleKey: string | null }[] = [];
   const stored: { validation: never }[] = [];
+  const posts: { group: string; image: string; settings: string }[] = [];
   let n = 0;
   const id = () => ({ id: `row${++n}` });
   const tx = {
@@ -38,12 +39,22 @@ const racingDb = () => {
         return id();
       },
     },
-    post: { create: async ({ data }: { data: { group: string } }) => (groups.push(data.group), id()) },
+    post: { create: async ({ data }: { data: (typeof posts)[number] }) => (groups.push(data.group), posts.push(data), id()) },
     targetTransition: { create: async () => id() },
   };
   const holder = { model: { $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) } } as never;
-  return { repo: new ScheduleRepository(holder, holder, holder), targets, stored, groups };
+  return { repo: new ScheduleRepository(holder, holder, holder), targets, stored, groups, posts };
 };
+
+describe('D-182 the post row carries what was approved', () => {
+  it('AR-5.3 the file and the platform choices are written as the plan hashed them', async () => {
+    const { repo, posts } = racingDb();
+    const image = JSON.stringify([{ path: 'https://files.example/v.mp4' }]);
+    const settings = JSON.stringify({ privacy_level: 'SELF_ONLY' });
+    await repo.create('org', 'user', schedule, [{ ...variant('i1'), image, settings } as PlannedVariant]);
+    expect(posts[0]).toMatchObject({ image, settings });
+  });
+});
 
 describe('AR-2.11 what Schedule stores is what the pre-publish check reads (D-160)', () => {
   const check = (validation: never) =>

@@ -9,15 +9,18 @@ import {
   formatUsd,
   variantStatusLabel,
   withCaption,
+  withSettings,
   type Draft,
   type PlannedVariant,
   type ScheduleChannelItem,
 } from './schedule';
+import { PostingPanel } from './posting-panel.component';
+import { missingChoice } from './posting-screens';
 
 /** How the post reads on the platform: the text up to the fold, then the rest behind "more", and the platform's media version. */
-const NativePreview: FC<{ channel: ScheduleChannelItem; draft: Draft }> = ({ channel, draft }) => {
+const NativePreview: FC<{ channel: ScheduleChannelItem; draft: Draft; planned: PlannedVariant | undefined }> = ({ channel, draft, planned }) => {
   const { visible, hidden } = foldPreview(draft.caption, channel.fold);
-  const media = draft.generated?.media ?? [];
+  const media = planned?.media ?? draft.generated?.media ?? [];
   const known = channel.fold.chars !== null || channel.fold.lines !== null;
   return (
     <div className="flex flex-col gap-[8px] border border-newTableBorder rounded-[8px] p-[12px] bg-newBgColor">
@@ -35,7 +38,7 @@ const NativePreview: FC<{ channel: ScheduleChannelItem; draft: Draft }> = ({ cha
         ) : null}
       </div>
       {media.map((m) =>
-        !m.url ? null : m.kind === 'video' ? (
+        m.kind === 'video' ? (
           <video key={m.mediaId} className="max-h-[260px] rounded-[6px]" src={m.url} controls muted />
         ) : (
           <img key={m.mediaId} className="max-h-[260px] object-contain rounded-[6px]" src={m.url} alt="" />
@@ -64,7 +67,9 @@ export const ChannelCard: FC<{
   const approved = approvedNow(draft, planned);
   // AR-5.3 issues are about the approval, shown by the Approve button itself
   const shown = planned?.issues.filter((i) => i.severity !== 'confirm' && i.ruleId !== 'AR-5.3') ?? [];
-  const canApprove = !!planned && !shown.some((i) => i.severity === 'block') && !planned.unconfirmed.length && !!draft.caption.trim();
+  const missing = missingChoice(channel.platform, draft.settings);
+  const canApprove =
+    !!planned && !missing && !shown.some((i) => i.severity === 'block') && !planned.unconfirmed.length && (!!draft.caption.trim() || !!planned.media.length);
 
   return (
     <div className="flex flex-col gap-[10px] bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[16px]">
@@ -89,7 +94,7 @@ export const ChannelCard: FC<{
           value={draft.caption}
           onChange={(e) => onChange(withCaption(draft, e.target.value))}
         />
-        <NativePreview channel={channel} draft={draft} />
+        <NativePreview channel={channel} draft={draft} planned={planned} />
       </div>
 
       {g?.explanation.length ? (
@@ -137,19 +142,30 @@ export const ChannelCard: FC<{
         <Button secondary className="!h-[34px] text-[13px]" disabled={!ai || draft.locked || adapting} loading={adapting} onClick={onRegenerate}>
           Write it again
         </Button>
+      </div>
+
+      {channel.posting ? <PostingPanel channel={channel} choices={draft.settings ?? {}} onChange={(settings) => onChange(withSettings(draft, settings))} /> : null}
+
+      <div className="flex flex-wrap items-center gap-[10px]">
         {approved ? (
           <span className="text-[13px] text-green-400">Approved</span>
         ) : (
-          <Button
-            secondary
-            className="!h-[34px] text-[13px]"
-            disabled={!canApprove}
-            onClick={() => planned && onChange({ ...draft, approvedHash: planned.contentHash })}
-          >
-            Approve this version
-          </Button>
+          <span title={missing ?? undefined}>
+            <Button
+              secondary
+              className="!h-[34px] text-[13px]"
+              disabled={!canApprove}
+              onClick={() => planned && onChange({ ...draft, approvedHash: planned.contentHash })}
+            >
+              Approve this version
+            </Button>
+          </span>
         )}
-        {!planned && draft.caption.trim() ? <span className="text-[12px] opacity-60">Press Check to see the checks, then approve.</span> : null}
+        {missing ? (
+          <span className="text-[12px] opacity-60">{missing}</span>
+        ) : !planned && (draft.caption.trim() || channel.posting) ? (
+          <span className="text-[12px] opacity-60">Press Check to see the checks, then approve.</span>
+        ) : null}
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { approvalHash, approvedContentOf } from '../publishing/approval';
 import { getProfile } from '../profiles';
-import { planSchedule, POST_IMAGE, POST_SETTINGS, type ScheduleChannel, type ScheduleInput } from './schedule.plan';
+import type { MediaRow } from './media.pick';
+import { planSchedule, POST_IMAGE, POST_SETTINGS, type PlanContext, type ScheduleChannel, type ScheduleInput } from './schedule.plan';
 
 const now = new Date('2026-12-16T10:00:00Z');
 const live = new Set(['bluesky', 'x', 'linkedin', 'mastodon', 'telegram']);
@@ -21,6 +22,25 @@ const channels = [channel('bs', 'bluesky'), channel('x', 'x'), channel('li', 'li
 const input = (variants: ScheduleInput['variants'], localTime = '2026-12-17T09:30'): ScheduleInput => ({ localTime, timeZone: 'Europe/London', variants });
 const hashOf = (caption: string) => approvalHash(approvedContentOf({ content: caption, image: POST_IMAGE, settings: POST_SETTINGS }));
 const v = (integrationId: string, caption: string, confirmations: string[] = []) => ({ integrationId, caption, confirmations, approvedHash: hashOf(caption) });
+
+const FILE = 'https://files.example/uploads/2026/12/16/tiktok-version.mp4';
+/** a library video with its finished TikTok version */
+const clip = (over: Partial<MediaRow> = {}, rendition: Record<string, unknown> = {}): MediaRow => ({
+  id: 'm1',
+  type: 'video',
+  alt: null,
+  renditions: [
+    {
+      platform: 'tiktok',
+      format: 'video',
+      status: 'completed',
+      probe: { info: { kind: 'video', mime: 'video/mp4', bytes: 5_000_000, width: 1080, height: 1920, durationSec: 21, fps: 30, videoCodec: 'h264', audioCodec: 'aac' } },
+      publicUrl: FILE,
+      ...rendition,
+    } as MediaRow['renditions'][number],
+  ],
+  ...over,
+});
 
 describe('planSchedule', () => {
   it('AR-5.3: the approval hash is the hash of the post row PostOnce will store and later re-check', () => {
@@ -134,9 +154,9 @@ describe('planSchedule', () => {
   });
 
   it('AR-0.3: a post with media is refused in plain words, never posted as text with the media dropped', () => {
-    const plan = planSchedule({ ...input([v('bs', 'Hi.')]), mediaIds: ['m1'] }, channels, ctx);
+    const plan = planSchedule({ ...input([v('bs', 'Hi.')]), mediaIds: ['m1'] }, channels, { ...ctx, media: [clip()] });
     expect(plan.ok).toBe(false);
-    expect(plan.problems.join(' ')).toMatch(/cannot post pictures or video yet/);
+    expect(plan.problems).toEqual(['Be Everywhere cannot post pictures or video to bluesky account yet. Take it out of this post, or remove the media.']);
   });
 
   it('ALL-3: a handle the map does not know on that platform is blocked at Schedule too, not only when adapting', () => {
@@ -152,5 +172,82 @@ describe('planSchedule', () => {
     const plan = planSchedule(input([]), channels, ctx);
     expect(plan.ok).toBe(false);
     expect(plan.problems.join(' ')).toMatch(/at least one channel/);
+  });
+});
+
+describe('D-182 a post with a finished video', () => {
+  const all = [...channels, channel('tt', 'tiktok')];
+  const SETTINGS = { privacy_level: 'SELF_ONLY', comment: false };
+  const tt: PlanContext = {
+    ...ctx,
+    canPublish: (p) => live.has(p) || p === 'tiktok',
+    mediaFormats: (p) => (p === 'tiktok' ? ['video'] : undefined),
+    media: [clip()],
+    posting: new Map([['tt', { settings: SETTINGS, issues: [] }]]),
+  };
+  const post = (caption = 'Planting day in Kenya', approvedHash?: string): ScheduleInput => ({ ...input([{ integrationId: 'tt', caption, confirmations: [], approvedHash }]), mediaIds: ['m1'] });
+
+  it('D-182 the finished TikTok version travels with the post, by its own file and not by the library ID', () => {
+    const plan = planSchedule(post(), all, tt);
+    expect(plan.problems).toEqual([]);
+    expect(plan.ok).toBe(true);
+    // with an ID, the library's own file would be sent in place of the one made and checked for the platform
+    expect(plan.variants[0]).toMatchObject({ format: 'video', image: JSON.stringify([{ path: FILE }]), settings: JSON.stringify(SETTINGS) });
+    // and the screen shows that very file before the owner approves
+    expect(plan.variants[0].media).toEqual([{ mediaId: 'm1', kind: 'video', url: FILE }]);
+  });
+
+  it('AR-5.3 the approval covers the file and the choices, not only the text', () => {
+    const [first] = planSchedule(post(), all, tt).variants;
+    const row = { content: 'Planting day in Kenya', image: first.image, settings: first.settings };
+    expect(first.contentHash).toBe(approvalHash(approvedContentOf(row)));
+    const approved = post(undefined, first.contentHash);
+    expect(planSchedule(approved, all, { ...tt, requireApproval: true }).ok).toBe(true);
+    const changes: Partial<PlanContext>[] = [
+      { media: [clip({}, { publicUrl: 'https://files.example/uploads/2026/12/16/another.mp4' })] },
+      { media: [clip({ alt: 'People planting trees' })] },
+      { posting: new Map([['tt', { settings: { ...SETTINGS, comment: true }, issues: [] }]]) },
+    ];
+    for (const over of changes) {
+      const plan = planSchedule(approved, all, { ...tt, ...over, requireApproval: true });
+      expect(plan.variants[0].issues.find((i) => i.ruleId === 'AR-5.3')?.message).toMatch(/approve it again/);
+    }
+  });
+
+  it('TT-7 what the posting screen finds wrong stops the post', () => {
+    const issue = { ruleId: 'TT-7', severity: 'block' as const, message: 'Choose who can view this video.' };
+    const plan = planSchedule(post(), all, { ...tt, posting: new Map([['tt', { settings: {}, issues: [issue] }]]) });
+    expect(plan.ok).toBe(false);
+    expect(plan.variants[0].issues).toContainEqual(issue);
+  });
+
+  it('D-182 a platform that takes no text alone asks for its video, in plain words', () => {
+    const plan = planSchedule({ ...post(), mediaIds: [] }, all, { ...tt, media: [] });
+    expect(plan.ok).toBe(false);
+    expect(plan.problems).toEqual(['tiktok account: TikTok does not take text alone. Add a video to your post.']);
+  });
+
+  it('AR-0.3 a picture, a version that is not made yet, or a file of someone else is refused, never left out silently', () => {
+    const refused = (media: MediaRow[]) => planSchedule(post(), all, { ...tt, media }).problems.join(' ');
+    expect(refused([clip({ type: 'image' })])).toMatch(/cannot post pictures to TikTok/);
+    expect(refused([clip({}, { status: 'running' })])).toMatch(/Make the TikTok version of your media first/);
+    expect(refused([clip({ renditions: [] })])).toMatch(/Make the TikTok version of your media first/);
+    expect(refused([])).toMatch(/One of the media files is not in your library/);
+  });
+
+  it('TT-1 two videos in one post are refused', () => {
+    const plan = planSchedule({ ...post(), mediaIds: ['m1', 'm2'] }, all, { ...tt, media: [clip(), clip({ id: 'm2' })] });
+    expect(plan.variants[0].issues.map((i) => i.message).join(' ')).toMatch(/at most 1 media item/);
+  });
+
+  it('AR-0.3 with a video, a text-only channel in the same post is named, so nothing goes out half', () => {
+    const both = { ...post(), variants: [...post().variants, v('bs', 'Morning ride.')] };
+    const plan = planSchedule(both, all, tt);
+    expect(plan.ok).toBe(false);
+    expect(plan.problems).toEqual(['Be Everywhere cannot post pictures or video to bluesky account yet. Take it out of this post, or remove the media.']);
+  });
+
+  it('TT-1 a caption is not required with a video', () => {
+    expect(planSchedule(post(''), all, tt).ok).toBe(true);
   });
 });

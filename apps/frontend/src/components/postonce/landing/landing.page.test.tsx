@@ -130,7 +130,7 @@ describe('D-151 the landing page names only platforms that truly work', () => {
   });
 
   it('D-151 never names a platform PostOnce cannot publish to', () => {
-    expect(words(render())).not.toMatch(/instagram|tiktok|facebook|youtube|pinterest|threads/i);
+    expect(words(render())).not.toMatch(/instagram|facebook|youtube|pinterest|threads/i);
   });
 });
 
@@ -166,7 +166,7 @@ describe('D-150 no claim the product cannot keep today', () => {
     const text = words(render());
     expect(text).toMatch(/how posting once works/i);
     expect(text).toMatch(/posting once works for text today/i);
-    expect(text).toMatch(/pictures and video are not published this way yet/i);
+    expect(text).toMatch(/pictures are not published this way yet/i);
   });
 
   it('D-156 a failed post: says what the app shows, promises no alert that cannot be sent today', () => {
@@ -323,7 +323,7 @@ describe('D-161 the landing page answers what a visitor asks', () => {
     expect(
       `${LANDING_UPDATED} ${createHash('sha256').update(everyState).digest('hex').slice(0, 16)}`,
       'The words of the landing page changed: set LANDING_UPDATED to today (UTC) and put the new fingerprint here.'
-    ).toBe('2026-12-25 f4d9549965cc6698');
+    ).toBe('2026-12-27 fec527c4655c4036');
   });
 });
 

@@ -39,14 +39,9 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   name = 'Tiktok';
   isBetweenSteps = false;
   convertToJPEG = true;
-  scopes = [
-    'video.list',
-    'user.info.basic',
-    'video.publish',
-    'video.upload',
-    'user.info.profile',
-    'user.info.stats',
-  ];
+  // PostOnce (D-185): what a post needs, and what the app was approved for.
+  // Without the others there are no analytics.
+  scopes = ['user.info.basic', 'video.publish', 'video.upload'];
   override maxConcurrentJob = 10000;
   dto = TikTokDto;
   editor = 'normal' as const;
@@ -296,6 +291,44 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     return undefined;
   }
 
+  // PostOnce (D-185): developers.tiktok.com/docs/en/oauth-revoke-a-user-access-token
+  // It takes an access token only, and one lives two hours: a stored one that
+  // ran out is renewed for this call.
+  async revokeAccess(integration: Integration) {
+    const { token, refreshToken, tokenExpiration } = integration;
+    const valid = !!tokenExpiration && dayjs(tokenExpiration).isAfter(dayjs());
+    const renewed = valid
+      ? undefined
+      : await this.oauthCall('token', {
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken || '',
+        });
+    await this.oauthCall('revoke', { token: renewed?.access_token || token });
+  }
+
+  private async oauthCall(
+    path: 'token' | 'revoke',
+    params: Record<string, string>
+  ): Promise<{ access_token?: string; error?: string }> {
+    const response = await fetch(
+      `https://open.tiktokapis.com/v2/oauth/${path}/`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({
+          client_key: process.env.TIKTOK_CLIENT_ID!,
+          client_secret: process.env.TIKTOK_CLIENT_SECRET!,
+          ...params,
+        }),
+      }
+    );
+    const answer = JSON.parse((await response.text()) || '{}');
+    if (!response.ok || answer.error) {
+      throw new Error(`TikTok answered ${response.status} to the ${path} call`);
+    }
+    return answer;
+  }
+
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
     const value = {
       client_key: process.env.TIKTOK_CLIENT_ID!,
@@ -316,11 +349,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
     const {
       data: {
-        user: { avatar_url, display_name, open_id, username },
+        user: { avatar_url, display_name, open_id },
       },
     } = await (
       await fetch(
-        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id,username',
+        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id',
         {
           method: 'GET',
           headers: {
@@ -337,7 +370,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       id: open_id.replace(/-/g, ''),
       name: display_name,
       picture: avatar_url || '',
-      username: username,
+      username: '',
     };
   }
 
@@ -395,11 +428,11 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
 
     const {
       data: {
-        user: { avatar_url, display_name, open_id, username },
+        user: { avatar_url, display_name, open_id },
       },
     } = await (
       await fetch(
-        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id,username',
+        'https://open.tiktokapis.com/v2/user/info/?fields=open_id,avatar_url,display_name,union_id',
         {
           method: 'GET',
           headers: {
@@ -416,8 +449,30 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       refreshToken: refresh_token,
       expiresIn: Math.min(Number(expires_in) || 7200, 7200),
       picture: avatar_url,
-      username: username,
+      username: await this.creatorUsername(access_token),
     };
+  }
+
+  // PostOnce (D-185): the handle, with the permission to post. A connection
+  // does not fail for the lack of it.
+  private async creatorUsername(accessToken: string): Promise<string> {
+    try {
+      const { data } = await (
+        await fetch(
+          'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }
+        )
+      ).json();
+      return data?.creator_username || '';
+    } catch (err) {
+      return '';
+    }
   }
 
   async maxVideoLength(accessToken: string) {
@@ -849,7 +904,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       totalRetries <= 2
     ) {
       await timer(5000);
-      return this.uploadTikTokChunk(
+      const again = this.uploadTikTokChunk(
         uploadUrl,
         path,
         start,
@@ -858,6 +913,14 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         contentType,
         totalRetries + 1
       );
+      // PostOnce (D-184): TikTok may have the last bytes from the try before,
+      // and then refuses them the second time. Whatever goes wrong now is no
+      // rejection: as with a dropped connection, its status call decides.
+      return end === videoSize - 1
+        ? again.catch(() => {
+            throw new Error('TikTok did not confirm the last chunk');
+          })
+        : again;
     }
 
     const handleError = this.handleErrors(text);
@@ -921,9 +984,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       ? undefined
       : await this.mediaSize(videoPath, 'tiktok-error-upload');
 
-    const {
-      data: { publish_id, upload_url },
-    } = await (
+    const init = await (
       await this.fetch(
         `https://open.tiktokapis.com/v2/post/publish${this.postingMethod(
           this.contentPostingMethod(firstPost),
@@ -942,6 +1003,18 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         }
       )
     ).json();
+    const { publish_id, upload_url } = init?.data || {};
+
+    // PostOnce (D-184): TikTok sends some refusals with HTTP 200
+    if (!publish_id) {
+      const answer = JSON.stringify(init);
+      throw new BadBody(
+        'titok-error-upload',
+        answer,
+        Buffer.from(answer),
+        this.handleErrors(answer)?.value || 'TikTok did not accept the post'
+      );
+    }
 
     // Videos: stream the bytes to the upload_url returned by the init call.
     if (!isPhoto && upload_url && videoSize) {

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'fs';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { APP_SECTIONS, INDEXED_PAGES, OPEN_PAGES, signedOutVisit } from './public-site';
+import { APP_SECTIONS, GUIDE_PAGES, INDEXED_PAGES, OPEN_PAGES, signedOutVisit } from './public-site';
 
 const appDir = resolve(__dirname, '../../../app');
 
@@ -32,13 +32,13 @@ describe('D-150 one table of the site sections', () => {
       'api', // route handlers; proxy.ts never sees them
       '[...rest]', // the catch-all that answers 404
       ...APP_SECTIONS,
-      ...[...INDEXED_PAGES, ...OPEN_PAGES].map((page) => page.slice(1)),
+      ...[...INDEXED_PAGES, ...OPEN_PAGES, ...GUIDE_PAGES].map((page) => page.slice(1)),
     ]);
     expect([...firstSegmentsOnDisk()].sort()).toEqual([...expected].sort());
   });
 
   it('D-150 no section is also a page for search engines', () => {
-    for (const page of INDEXED_PAGES) {
+    for (const page of [...INDEXED_PAGES, ...GUIDE_PAGES]) {
       expect(APP_SECTIONS).not.toContain(page.slice(1));
     }
   });

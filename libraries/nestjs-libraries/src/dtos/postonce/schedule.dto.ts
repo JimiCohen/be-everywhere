@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 export class ScheduleVariantDto {
   @IsString()
@@ -18,7 +18,12 @@ export class ScheduleVariantDto {
   @Matches(/^[A-Z]{1,8}(-[A-Z0-9]{1,12}){1,3}$/, { each: true })
   confirmations: string[];
 
-  /** the content hash the owner approved (AR-5.3); Schedule refuses a caption that does not match it */
+  /** the choices from the platform's posting screen; its publisher keeps only what it knows and checks it (D-183) */
+  @IsOptional()
+  @IsObject()
+  settings?: Record<string, unknown>;
+
+  /** the content hash the owner approved (AR-5.3); Schedule refuses content that does not match it */
   @IsOptional()
   @Matches(/^[a-f0-9]{64}$/)
   approvedHash?: string;

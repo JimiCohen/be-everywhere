@@ -11,6 +11,10 @@ export interface ScheduleChannelItem {
   ready: boolean;
   /** where the platform hides the rest behind "more", from the profile; null when no source gives one */
   fold: Fold;
+  /** the kinds of media that can be posted there; none = text only */
+  mediaFormats: string[];
+  /** the platform asks for choices on a posting screen of its own (D-183) */
+  posting: boolean;
 }
 
 export interface Fold {
@@ -28,6 +32,8 @@ export interface PlannedVariant {
   integrationId: string;
   channelName: string;
   caption: string;
+  /** the files that will post, as the platform gets them */
+  media: PreviewMedia[];
   issues: PlanIssue[];
   changes: { ruleId: string; description: string }[];
   confirmed: string[];
@@ -35,6 +41,12 @@ export interface PlannedVariant {
   costUsd: number;
   contentHash: string;
   ok: boolean;
+}
+
+export interface PreviewMedia {
+  mediaId: string;
+  kind: 'image' | 'video';
+  url: string;
 }
 
 export interface SchedulePlan {
@@ -75,13 +87,15 @@ export interface ComposedVariant {
   explanation: string[];
   fidelity: { ok: boolean; unchecked: boolean; findings: { kind: string; text: string }[] } | null;
   attempts: number;
-  media: { mediaId: string; kind: 'image' | 'video'; url: string | null }[];
+  media: PreviewMedia[];
 }
 
 export interface Draft {
   selected: boolean;
   caption: string;
   confirmations: string[];
+  /** the choices on the platform's posting screen; absent until one is made (D-183) */
+  settings?: Record<string, unknown>;
   /** kept as it is when the others are written again */
   locked: boolean;
   /** the content hash the owner approved (AR-5.3) */
@@ -96,7 +110,18 @@ export const emptyDraft = (): Draft => ({ selected: false, caption: '', confirma
 export const withCaption = (draft: Draft, caption: string): Draft =>
   caption === draft.caption ? draft : { ...draft, caption, approvedHash: null };
 
-/** Approved, and the approval is for the text the last check saw. */
+/** A choice on the posting screen is part of what was approved, so changing one asks for a new approval (AR-5.3). */
+export const withSettings = (draft: Draft, settings: Record<string, unknown>): Draft => ({ ...draft, settings, approvedHash: null });
+
+/** Named before Schedule refuses it: the picked channels that take text only while the post has media (AR-0.3). */
+export function textOnlyNote(channels: ScheduleChannelItem[]): string | null {
+  const names = channels.filter((c) => !c.mediaFormats.length).map((c) => c.name);
+  if (!names.length) return null;
+  const list = [names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ');
+  return `${BRAND.name} cannot post pictures or video to ${list} yet. Take ${names.length > 1 ? 'those channels' : 'that channel'} out of this post, or remove the media.`;
+}
+
+/** Approved, and the approval is for the content the last check saw. */
 export const approvedNow = (draft: Draft, planned: { contentHash: string } | undefined) =>
   !!planned && !!draft.approvedHash && draft.approvedHash === planned.contentHash;
 
@@ -279,6 +304,7 @@ export function buildRequest(
         integrationId,
         caption: d.caption,
         confirmations: d.confirmations,
+        ...(d.settings ? { settings: d.settings } : {}),
         ...(d.approvedHash ? { approvedHash: d.approvedHash } : {}),
         locked: d.locked,
       })),

@@ -83,8 +83,16 @@ export class OpenRouterClient implements LlmClient {
   }
 }
 
-/** Whether the caption engine can run. The app and the landing page ask here, so they never disagree. */
+/** Whether the caption engine can try to run: the app asks here. A key says nothing about the account behind it. */
 export const captionAiConfigured = (env: Record<string, string | undefined>): boolean => !!env.OPENROUTER_API_KEY;
+
+/**
+ * Whether a public page may say that drafting works (D-190). The key is not enough: the
+ * account may hold no credit or refuse. POSTONCE_AI_DRAFTING=true is set by hand, only
+ * after a real draft has succeeded on the live site.
+ */
+export const captionAiProven = (env: Record<string, string | undefined>): boolean =>
+  captionAiConfigured(env) && env.POSTONCE_AI_DRAFTING === 'true';
 
 /**
  * Builds the client from the environment it is handed (the running app passes process.env).

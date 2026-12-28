@@ -36,7 +36,7 @@ function service(createResult: unknown) {
   const adapters = { get: (p: string) => (p === 'bluesky' ? {} : undefined), displayName: (p: string) => p };
     const voice = { get: async () => voiceOf(calls) };
   const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
-  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never), calls };
+  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, {} as never), calls };
 }
 
 describe('ScheduleService', () => {
@@ -79,6 +79,67 @@ describe('ScheduleService', () => {
   });
 });
 
+describe('D-183 a platform with its own posting screen', () => {
+  const FILE = 'https://files.example/uploads/2026/12/16/tiktok-version.mp4';
+  const info = { kind: 'video', mime: 'video/mp4', bytes: 5_000_000, width: 1080, height: 1920, durationSec: 21, fps: 30, videoCodec: 'h264', audioCodec: 'aac' };
+  const setup = () => {
+    const asked: unknown[][] = [];
+    const created: { variants: Record<string, unknown>[] }[] = [];
+    const repo = {
+      channels: async (org: string) => (org === 'org_a' ? [{ ...channel, id: 'tt', platform: 'tiktok', name: 'TikTok account' }] : []),
+      create: async (_org: string, _user: string, _schedule: unknown, variants: Record<string, unknown>[]) => (created.push({ variants }), { composedPostId: 'c', targets: [] }),
+    };
+    const posting = {
+      options: async (ref: unknown) => (asked.push(['options', ref]), { available: true, options: { nickname: 'Owner Nick' } }),
+      check: async (...args: unknown[]) => (asked.push(['check', ...args]), { settings: { privacy_level: 'SELF_ONLY' }, issues: [] }),
+    };
+    const adapters = { get: () => ({ mediaFormats: ['video'], posting }), displayName: () => 'TikTok' };
+    const media = {
+      media: async (org: string, ids: string[]) => {
+        asked.push(['media', org, ids]);
+        return org === 'org_a' ? [{ id: 'm1', type: 'video', alt: null, renditions: [{ platform: 'tiktok', format: 'video', status: 'completed', probe: { info }, publicUrl: FILE }] }] : [];
+      },
+    };
+    const voice = { get: async () => ownerVoiceProfile };
+    const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
+    return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, media as never), asked, created };
+  };
+  const tiktok = (settings: Record<string, unknown>, approvedHash?: string) => ({
+    ...body(),
+    mediaIds: ['m1'],
+    variants: [{ integrationId: 'tt', caption: 'Planting day', confirmations: [], settings, approvedHash }],
+  });
+
+  it('TT-7 the choices are checked with the platform on Check and again on Schedule, against the video that will post', async () => {
+    const { s, asked, created } = setup();
+    const choices = { privacy_level: 'SELF_ONLY', anything: 'else' };
+    const plan = await s.check('org_a', tiktok(choices));
+    const ref = { organizationId: 'org_a', integrationId: 'tt' };
+    expect(asked).toEqual([
+      ['media', 'org_a', ['m1']],
+      ['check', ref, choices, [info]],
+    ]);
+    const r = await s.schedule('org_a', 'user_1', tiktok(choices, plan.variants[0].contentHash));
+    expect(r.created).not.toBeNull();
+    expect(asked.filter(([what]) => what === 'check')).toHaveLength(2);
+    // what is stored is what the platform's check gave back, not what the browser sent
+    expect(created[0].variants[0]).toMatchObject({ image: JSON.stringify([{ path: FILE }]), settings: JSON.stringify({ privacy_level: 'SELF_ONLY' }) });
+  });
+
+  it('AR-0.1 the posting screen opens only for a channel of the caller', async () => {
+    const { s, asked } = setup();
+    expect(await s.posting('org_a', 'tt')).toEqual({ available: true, options: { nickname: 'Owner Nick' } });
+    await expect(s.posting('org_b', 'tt')).rejects.toThrow(/not one of your channels/);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('D-182 the screen learns from the publisher what a channel takes', async () => {
+    const { s } = setup();
+    expect((await s.channels('org_a'))[0]).toMatchObject({ mediaFormats: ['video'], posting: true });
+    expect((await service(null).s.channels('org_a'))[0]).toMatchObject({ mediaFormats: [], posting: false });
+  });
+});
+
 describe('D-163 the list says whether a waiting post is being tried again, and why', () => {
   const row = (over: Record<string, unknown>) => ({
     id: 'tgt_1',
@@ -99,7 +160,7 @@ describe('D-163 the list says whether a waiting post is being tried again, and w
   });
   const listOf = async (rows: unknown[]) => {
     const adapters = { get: () => ({}), displayName: (p: string) => p };
-    return new ScheduleService({ list: async () => rows } as never, adapters as never, {} as never, {} as never).list('org_a');
+    return new ScheduleService({ list: async () => rows } as never, adapters as never, {} as never, {} as never, {} as never).list('org_a');
   };
   const retryAt = new Date('2027-01-15T09:05:00Z');
 

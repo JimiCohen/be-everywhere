@@ -43,6 +43,12 @@ export class PostOnceScheduleController {
     return this._schedule.channels(org.id);
   }
 
+  /** What a platform with its own posting screen lets this channel choose now, read live (D-183). */
+  @Get('/channels/:id/posting')
+  posting(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._schedule.posting(org.id, id);
+  }
+
   @Get('/')
   list(@GetOrgFromRequest() org: Organization) {
     return this._schedule.list(org.id);

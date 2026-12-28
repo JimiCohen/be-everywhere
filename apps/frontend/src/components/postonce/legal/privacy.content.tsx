@@ -57,6 +57,11 @@ export const PrivacyContent: FC = () => (
           hour.
         </li>
         <li>
+          <strong>Posting to TikTok:</strong> before a post, we ask TikTok what
+          your account can choose, such as who can view a video and how long it
+          may be. We do not store that answer, only the choices you make.
+        </li>
+        <li>
           <strong>People you look up:</strong> when you search for an account to
           tag, we keep its name, handle and picture so the next search is
           faster.
@@ -205,10 +210,10 @@ export const PrivacyContent: FC = () => (
         <li>
           <strong>Remove one channel</strong> with Delete in the channel&apos;s
           menu. We erase its picture and handle and its access token or app
-          password straight away. On X and Mastodon we also ask the platform to
-          end our access. On the others, and whenever that request fails, the
-          app tells you to remove {BRAND.name} in that platform&apos;s own
-          settings. Posts waiting for that channel are not published. Its name,
+          password straight away. On X, Mastodon and TikTok we also ask the
+          platform to end our access. On the others, and whenever that request
+          fails, the app tells you to remove {BRAND.name} in that platform&apos;s
+          own settings. Posts waiting for that channel are not published. Its name,
           its ID, the ID of the account you connected it with and a record of
           its posts stay stored until you delete your account or ask us to erase
           them.

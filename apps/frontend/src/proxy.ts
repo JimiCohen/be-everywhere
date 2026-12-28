@@ -55,6 +55,9 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname === '/terms' ||
     // the offer of the source code (D-178)
     nextUrl.pathname === '/source' ||
+    // the guides, for readers with no account (D-188)
+    nextUrl.pathname === '/blog' ||
+    nextUrl.pathname.startsWith('/blog/') ||
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')

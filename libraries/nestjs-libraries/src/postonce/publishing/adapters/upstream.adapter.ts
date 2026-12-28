@@ -1,6 +1,8 @@
-import type { LookupResult, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
+import type { ChannelRef, LookupResult, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
-import { classifyHttpFailure, classifyThrown, contentChanged } from '../errors';
+import { classifyHttpFailure, classifyThrown, contentChanged, type PublishFailure } from '../errors';
+import type { FormatId } from '../../profiles/profile.schema';
+import type { Issue, MediaInfo } from '../../validators/types';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -33,16 +35,30 @@ export interface PublishSource {
 
 export interface UpstreamGateway {
   source(req: PublishRequest): Promise<PublishSource>;
-  account(req: PublishRequest): Promise<AccountRef>;
-  /** one call to the upstream provider's `post`, with `message` as the text; returns the platform's post ID and URL */
-  post(req: PublishRequest, source: PublishSource, message: string): Promise<{ postId: string; releaseURL: string }>;
+  account(channel: ChannelRef): Promise<AccountRef>;
+  /** the account with a new token, after the platform rejected the stored one; null when it cannot be renewed */
+  renew(channel: ChannelRef): Promise<AccountRef | null>;
+  /**
+   * One call to the upstream provider's `post`, with `message` as the text; returns the platform's post ID and URL.
+   * `pending` calls its `postPending` instead: it hands the post over and returns the platform's receipt.
+   */
+  post(req: PublishRequest, source: PublishSource, message: string, pending?: boolean): Promise<{ postId: string; releaseURL: string; pendingData?: unknown }>;
 }
 
-/** What a lookup or verification needs. `text` is the approved plain text. */
+/** What a lookup or verification needs. `text` is the approved plain text, `settings` the stored provider settings. */
 export interface CheckContext {
   account: AccountRef;
   text: string;
   since: Date;
+  settings?: Record<string, unknown>;
+  /** the ID the platform gave for the call in question, when it gave one */
+  externalId?: string;
+}
+
+/** Thrown by a check when the platform rejects the token: it is renewed once and the check runs again. */
+export class TokenRejected extends Error {
+  /** as upstream's RefreshToken failure, so `classifyThrown` asks for a reconnect */
+  readonly type = 'refresh_token';
 }
 
 export interface PlatformChecks {
@@ -52,6 +68,20 @@ export interface PlatformChecks {
   leaseMs?: number;
   /** the text in the form the upstream provider expects, when it differs from plain text */
   message?(text: string): string;
+  /** the profile formats with media it can send; none = text only */
+  mediaFormats?: readonly FormatId[];
+  /** the platform takes the post and finishes it later: its receipt, from the provider's `pendingData` */
+  receipt?(pendingData: unknown): string | undefined;
+  /** why a post with these settings must not be sent, checked right before the call */
+  refuse?(settings: Record<string, unknown>): Pick<PublishFailure, 'reason' | 'userHint'> | null;
+  /** the platform's own reading of an error its provider threw; null leaves it to `classifyThrown` */
+  failure?(err: unknown): PublishFailure | null;
+  /** the choices the platform wants from the person before every post (D-183) */
+  posting?: {
+    ruleId: string;
+    options(account: AccountRef): Promise<PostingOptions>;
+    check(options: Record<string, unknown>, choices: Record<string, unknown>, media: MediaInfo[]): { settings: Record<string, unknown>; issues: Issue[] };
+  };
   lookup(ctx: CheckContext): Promise<LookupResult>;
   verify(ctx: CheckContext, externalId: string): Promise<VerifyResult>;
 }
@@ -60,6 +90,8 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   readonly platform: string;
   readonly displayName: string;
   readonly leaseMs?: number;
+  readonly mediaFormats?: readonly FormatId[];
+  readonly posting?: PostingScreen;
 
   constructor(
     private readonly checks: PlatformChecks,
@@ -68,6 +100,43 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     this.platform = checks.platform;
     this.displayName = checks.displayName;
     this.leaseMs = checks.leaseMs;
+    this.mediaFormats = checks.mediaFormats;
+    const { posting } = checks;
+    if (posting) {
+      const options = (channel: ChannelRef) => this.postingOptions(channel, posting.options);
+      this.posting = {
+        options,
+        check: async (channel, choices, media) => {
+          const now = await options(channel);
+          if ('reason' in now) return { settings: {}, issues: [{ ruleId: posting.ruleId, severity: 'block', message: now.reason }] };
+          return posting.check(now.options, choices, media);
+        },
+      };
+    }
+  }
+
+  /** Runs `use` with the stored token. One the platform rejects is renewed once, as for a post. */
+  private async withAccount<T>(channel: ChannelRef, use: (account: AccountRef) => Promise<T>): Promise<T> {
+    const account = await this.gateway.account(channel);
+    try {
+      return await use(account);
+    } catch (e) {
+      const renewed = e instanceof TokenRejected ? await this.gateway.renew(channel) : null;
+      if (!renewed) throw e;
+      return use(renewed);
+    }
+  }
+
+  private async postingOptions(channel: ChannelRef, read: (account: AccountRef) => Promise<PostingOptions>): Promise<PostingOptions> {
+    try {
+      return await this.withAccount(channel, read);
+    } catch (e) {
+      const f = classifyThrown(e, this.displayName);
+      const reason = f.reconnect
+        ? `${f.reason} Reconnect your ${this.displayName} account, then come back to this post.`
+        : `${BRAND.name} could not read from ${this.displayName} what this account may post. Try again in a minute.`;
+      return { available: false, reason };
+    }
   }
 
   async contentHash(req: PublishRequest): Promise<string> {
@@ -98,13 +167,18 @@ export class UpstreamPublishAdapter implements PublishAdapter {
       return { kind: 'failed', failure: { class: 'permanent', mayHavePosted: false, reconnect: false, reason, userHint, raw: { code } } };
     }
 
+    const refused = this.checks.refuse?.(settingsOf(source));
+    if (refused) return { kind: 'failed', failure: { class: 'permanent', mayHavePosted: false, reconnect: false, ...refused, raw: { code: 'refused_settings' } } };
+
     const message = this.checks.message ? this.checks.message(source.content) : source.content;
-    let res: { postId: string; releaseURL: string };
+    let res: Awaited<ReturnType<UpstreamGateway['post']>>;
     try {
-      res = await this.gateway.post(req, source, message);
+      res = await this.gateway.post(req, source, message, !!this.checks.receipt);
     } catch (e) {
-      return { kind: 'failed', failure: classifyThrown(e, name) };
+      return { kind: 'failed', failure: this.checks.failure?.(e) ?? classifyThrown(e, name) };
     }
+    const receipt = this.checks.receipt?.(res?.pendingData);
+    if (receipt) return { kind: 'processing', externalId: receipt, raw: { code: 'accepted', body: { receipt } } };
     if (!res?.postId) {
       // the provider returned without an ID: it may still have posted, so the engine asks the platform first
       return { kind: 'failed', failure: classifyHttpFailure({ code: 'no_post_id', body: res ?? null }, name) };
@@ -117,17 +191,27 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     };
   }
 
-  private async context(req: PublishRequest): Promise<CheckContext> {
-    const [account, source] = await Promise.all([this.gateway.account(req), this.gateway.source(req)]);
-    return { account, text: source.content, since: source.since };
+  private async check<T>(req: PublishRequest, run: (ctx: CheckContext) => Promise<T>): Promise<T> {
+    const source = await this.gateway.source(req);
+    return this.withAccount(req, (account) =>
+      run({ account, text: source.content, since: source.since, settings: settingsOf(source), ...(req.externalId ? { externalId: req.externalId } : {}) }),
+    );
   }
 
   async lookup(req: PublishRequest): Promise<LookupResult> {
-    return this.checks.lookup(await this.context(req));
+    return this.check(req, (ctx) => this.checks.lookup(ctx));
   }
 
   async verify(req: PublishRequest & { externalId: string }): Promise<VerifyResult> {
-    return this.checks.verify(await this.context(req), req.externalId);
+    return this.check(req, (ctx) => this.checks.verify(ctx, req.externalId));
+  }
+}
+
+function settingsOf(source: PublishSource): Record<string, unknown> {
+  try {
+    return JSON.parse(source.settings || '{}') ?? {};
+  } catch {
+    return {};
   }
 }
 
@@ -136,7 +220,7 @@ export class UpstreamPublishAdapter implements PublishAdapter {
 /** The subset of `fetch` the checks use, so tests can answer with recorded fixtures. */
 export type Http = (
   url: string,
-  init?: { method?: string; headers?: Record<string, string> },
+  init?: { method?: string; headers?: Record<string, string>; body?: string },
 ) => Promise<{ status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>;
 
 export async function getJson(http: Http, url: string, headers?: Record<string, string>): Promise<{ status: number; body: unknown; retryAfterSec?: number }> {

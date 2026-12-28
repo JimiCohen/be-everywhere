@@ -238,6 +238,19 @@ describe('D-177 what the review of 25 December 2026 found missing on the pages',
   });
 });
 
+describe('D-185 the page says where removing a channel ends our access', () => {
+  it('D-185 it names every platform that is asked, and no other', () => {
+    const dir = 'libraries/nestjs-libraries/src/integrations/social';
+    // each of them has the call in its provider
+    for (const name of ['x', 'mastodon', 'tiktok']) expect(file(`${dir}/${name}.provider.ts`), name).toMatch(/async revokeAccess\(/);
+    expect(privacy()).toContain('On X, Mastodon and TikTok we also ask the platform to end our access.');
+  });
+
+  it('D-185 what TikTok says about the account before a post is read, not stored', () => {
+    expect(privacy()).toMatch(/TikTok .*who can view a video.* We do not store that answer, only the choices you make/);
+  });
+});
+
 describe('D-178 the source code is offered whether or not the legal pages are on', () => {
   const source = () => renderToStaticMarkup(<SourceContent />);
 

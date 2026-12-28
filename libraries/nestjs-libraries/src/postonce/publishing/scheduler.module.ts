@@ -8,6 +8,7 @@ import { PreflightRepository } from './preflight.repository';
 import { PublishingRepository } from './publishing.repository';
 import { PostOnceAdapters, PostOnceSchedulerService } from './scheduler.service';
 import { UpstreamGatewayService } from './adapters/upstream.gateway';
+import { ComposeRepository } from '../composer/compose.repository';
 import { ScheduleRepository } from '../composer/schedule.repository';
 import { ScheduleService } from '../composer/schedule.service';
 import { VoiceProfileRepository } from '../voice/voice-profile.repository';
@@ -31,6 +32,7 @@ import { HandleMapService } from '../handles/handle-map.service';
     UpstreamGatewayService,
     PostOnceAdapters,
     PostOnceSchedulerService,
+    ComposeRepository,
     ScheduleRepository,
     ScheduleService,
     VoiceProfileRepository,

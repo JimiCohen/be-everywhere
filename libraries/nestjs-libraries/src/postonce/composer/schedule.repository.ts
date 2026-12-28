@@ -5,10 +5,10 @@ import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/d
 import { CLAIMABLE_STATES, type TargetState } from '../publishing/states';
 import { MAY_BE_LIVE } from '../publishing/store';
 import type { Schedule } from '../publishing/wall-clock';
-import { POST_IMAGE, POST_SETTINGS, type PlannedVariant, type ScheduleChannel } from './schedule.plan';
+import type { PlannedVariant, ScheduleChannel } from './schedule.plan';
 
 /**
- * The double-post key of a scheduled target (AR-2.3): channel, due instant and approved text.
+ * The double-post key of a scheduled target (AR-2.3): channel, due instant and approved content.
  * Unique in Postgres, so two Schedule requests that both pass the read below cannot both write.
  */
 export const scheduleKey = (integrationId: string, dueAt: Date, contentHash: string) =>
@@ -116,8 +116,8 @@ export class ScheduleRepository {
             publishDate: schedule.dueAt,
             state: 'DRAFT',
             content: v.caption,
-            image: POST_IMAGE,
-            settings: POST_SETTINGS,
+            image: v.image,
+            settings: v.settings,
             creationMethod: 'WEB',
           },
           select: { id: true },

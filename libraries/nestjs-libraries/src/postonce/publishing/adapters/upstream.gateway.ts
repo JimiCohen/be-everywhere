@@ -6,14 +6,16 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integrations/refresh.integration.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import type { PublishRequest } from '../adapter';
+import type { ChannelRef, PublishRequest } from '../adapter';
 import { PublishingRepository } from '../publishing.repository';
-import type { Http, PublishSource, UpstreamGateway } from './upstream.adapter';
+import type { AccountRef, Http, PublishSource, UpstreamGateway } from './upstream.adapter';
+
+const accountOf = (i: Integration): AccountRef => ({ internalId: i.internalId, profile: i.profile ?? null, token: i.token });
 
 /**
  * Nest wiring (D-056): connects the tested adapter to upstream services. It
  * loads the post and the decrypted integration by ID (AR-8.7), maps media the
- * way upstream's post activity does, and calls the provider's `post` once. A
+ * way upstream's post activity does, and calls the provider once. A
  * rejected token is refreshed once and the call repeated, as upstream does:
  * the platform refused it, so nothing was posted.
  */
@@ -41,20 +43,30 @@ export class UpstreamGatewayService implements UpstreamGateway {
     };
   }
 
-  private async integration(req: PublishRequest): Promise<Integration> {
-    const integration = await this._integrations.getIntegrationById(req.organizationId, req.integrationId);
+  private async integration(channel: ChannelRef): Promise<Integration> {
+    const integration = await this._integrations.getIntegrationById(channel.organizationId, channel.integrationId);
     if (!integration || integration.deletedAt) {
       throw Object.assign(new Error('This channel was removed. Connect it again, then retry.'), { type: 'bad_body' });
     }
     return integration;
   }
 
-  async account(req: PublishRequest) {
-    const i = await this.integration(req);
-    return { internalId: i.internalId, profile: i.profile ?? null, token: i.token };
+  async account(channel: ChannelRef) {
+    return accountOf(await this.integration(channel));
   }
 
-  async post(req: PublishRequest, source: PublishSource, message: string) {
+  private async refreshed(integration: Integration, cause: string): Promise<Integration | null> {
+    const refreshed = await this._refresh.refresh(integration, cause).catch(() => false as const);
+    if (!refreshed || !refreshed.accessToken) return null;
+    return { ...integration, token: refreshed.accessToken, refreshToken: refreshed.refreshToken || integration.refreshToken };
+  }
+
+  async renew(channel: ChannelRef) {
+    const i = await this.refreshed(await this.integration(channel), '');
+    return i && accountOf(i);
+  }
+
+  async post(req: PublishRequest, source: PublishSource, message: string, pending = false) {
     const integration = await this.integration(req);
     if (integration.disabled) {
       throw Object.assign(new Error('This channel is turned off. Turn it on, then retry.'), { type: 'bad_body' });
@@ -62,19 +74,20 @@ export class UpstreamGatewayService implements UpstreamGateway {
     const provider = this._manager.getSocialIntegration(integration.providerIdentifier);
     const media = await this._posts.updateMedia(source.postId, JSON.parse(source.image || '[]'), provider.convertToJPEG || false);
     const details = [{ id: source.postId, message, settings: JSON.parse(source.settings || '{}'), media }];
-    const call = (i: Integration) => provider.post(i.internalId, i.token, details, i);
+    if (pending && !provider.postPending) throw new Error('this provider cannot hand a post over');
+    const call = (i: Integration) => (pending ? provider.postPending!(i.internalId, i.token, details, i) : provider.post(i.internalId, i.token, details, i));
 
     let res;
     try {
       res = await call(integration);
     } catch (e) {
       if (!(e instanceof RefreshToken)) throw e;
-      const refreshed = await this._refresh.refresh(integration, e.message || '').catch(() => false as const);
-      if (!refreshed || !refreshed.accessToken) throw e;
-      res = await call({ ...integration, token: refreshed.accessToken, refreshToken: refreshed.refreshToken || integration.refreshToken });
+      const refreshed = await this.refreshed(integration, e.message || '');
+      if (!refreshed) throw e;
+      res = await call(refreshed);
     }
     const first = res?.[0];
-    return { postId: first?.postId ? String(first.postId) : '', releaseURL: first?.releaseURL ?? '' };
+    return { postId: first?.postId ? String(first.postId) : '', releaseURL: first?.releaseURL ?? '', pendingData: first?.pendingData };
   }
 }
 

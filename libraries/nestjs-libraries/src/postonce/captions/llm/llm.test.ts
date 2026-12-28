@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import recorded from '../recordings/openrouter-chat-completion.json';
 import { assertNoSecrets, LlmError, LlmSecretError, parseJsonReply } from './llm';
-import { DEFAULT_MODEL, llmFromEnv, OpenRouterClient } from './openrouter.client';
+import { captionAiConfigured, captionAiProven, DEFAULT_MODEL, llmFromEnv, OpenRouterClient } from './openrouter.client';
 import { RecordedLlm } from './recorded.llm';
 
 const okFetch = (body: unknown = recorded, status = 200) =>
@@ -161,5 +161,18 @@ describe('model replies are parsed as JSON, never used as raw text', () => {
   });
   it('returns undefined for a reply with no JSON object', () => {
     expect(parseJsonReply('Sorry, I cannot help')).toBeUndefined();
+  });
+});
+
+describe('D-190 the public promise that drafting works', () => {
+  it('D-190 the key alone lets the app try a draft, but is no promise to the public', () => {
+    expect(captionAiConfigured({ OPENROUTER_API_KEY: 'k' })).toBe(true);
+    expect(captionAiProven({ OPENROUTER_API_KEY: 'k' })).toBe(false);
+  });
+  it('D-190 the promise needs the key and POSTONCE_AI_DRAFTING=true, nothing else', () => {
+    expect(captionAiProven({})).toBe(false);
+    expect(captionAiProven({ POSTONCE_AI_DRAFTING: 'true' })).toBe(false);
+    expect(captionAiProven({ OPENROUTER_API_KEY: 'k', POSTONCE_AI_DRAFTING: '1' })).toBe(false);
+    expect(captionAiProven({ OPENROUTER_API_KEY: 'k', POSTONCE_AI_DRAFTING: 'true' })).toBe(true);
   });
 });

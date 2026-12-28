@@ -1,3 +1,5 @@
+import type { FormatId } from '../profiles/profile.schema';
+import type { Issue, MediaInfo } from '../validators/types';
 import type { PublishFailure, RawResponse } from './errors';
 
 /**
@@ -21,6 +23,24 @@ export interface PublishRequest {
    * anything whose hash differs (`failed` with code `content_changed`).
    */
   approvedContentHash: string | null;
+  /**
+   * The ID the platform gave for the last call, for a lookup that can ask for
+   * exactly that post. Left out whenever it could belong to an earlier call.
+   */
+  externalId?: string;
+}
+
+/** A connected account, by ID (AR-8.7). */
+export type ChannelRef = Pick<PublishRequest, 'organizationId' | 'integrationId'>;
+
+export type PostingOptions = { available: true; options: Record<string, unknown> } | { available: false; reason: string };
+
+/** For a platform that asks the person to make choices before every post, on a screen it prescribes (D-183). */
+export interface PostingScreen {
+  /** what this account may choose now, read live from the platform; never holds a token */
+  options(channel: ChannelRef): Promise<PostingOptions>;
+  /** the settings to store for these choices, and what stands in the way of posting with them */
+  check(channel: ChannelRef, choices: Record<string, unknown>, media: MediaInfo[]): Promise<{ settings: Record<string, unknown>; issues: Issue[] }>;
 }
 
 export type PublishResult =
@@ -51,6 +71,9 @@ export interface PublishAdapter {
   readonly displayName: string;
   /** how long one claim may hold the target; defaults to DEFAULT_LEASE_MS */
   readonly leaseMs?: number;
+  /** the profile formats with media it can send (D-182); none = text only */
+  readonly mediaFormats?: readonly FormatId[];
+  readonly posting?: PostingScreen;
   publish(req: PublishRequest): Promise<PublishResult>;
   /** does the post exist on the platform? by idempotency key, release ID or recent posts */
   lookup(req: PublishRequest): Promise<LookupResult>;

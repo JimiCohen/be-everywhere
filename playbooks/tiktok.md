@@ -23,11 +23,15 @@ Cadence: 2 to 5 a week (Buffer); Doc B matrix says 3 to 5. TikTok's own guide sa
 
 ## Posting screen (audit requirement)
 
-Built to TikTok's content sharing guidelines from day one: live `creator_info` query, creator nickname shown, privacy level with no default, comment, duet and stitch toggles off by default, commercial content disclosure with both checkboxes, music usage consent text. An unaudited app posts as `SELF_ONLY`; the Review card says so in plain words.
+| ID | Grade | Rule | Source |
+|---|---|---|---|
+| TT-7 | HARD | Before a post, the person sees whose account it goes to and chooses who can view it from the list TikTok gives for that account, with nothing chosen beforehand. Comment, Duet, Stitch and the commercial content disclosure start off. With the disclosure on, "Your brand", "Branded content" or both must be ticked, and branded content cannot be "Only me". The video fits the account's own maximum length. The consent line stands above the approval. Checked with TikTok on Check and again on Schedule. | TikTok content sharing guidelines, read 2026-12-25 |
+
+An app TikTok has not audited posts as `SELF_ONLY`, only to an account that is private at that moment; the screen says so in plain words. `POSTONCE_TIKTOK_AUDITED=true` on the server opens the other audiences, and is set only after TikTok has passed the audit (D-183).
 
 ## Manual assist
 
-Trending in-app sounds, TikTok Shop tags, Stories, custom covers on personal accounts, public posting before the audit passes.
+Photo posts (no publisher for them yet), trending in-app sounds, TikTok Shop tags, Stories, custom covers on personal accounts, public posting before the audit passes.
 
 ## Engine notes
 

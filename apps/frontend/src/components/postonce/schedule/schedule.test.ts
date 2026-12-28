@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, composeWords, defaultLocalTime, foldPreview, formatUsd, listRefreshMs, rowNote, stateLabel, totalUsd, variantStatusLabel, withCaption, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
+import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, composeWords, defaultLocalTime, foldPreview, formatUsd, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
 
 const d = (over: Partial<Draft> = {}): Draft => ({ selected: true, caption: '', confirmations: [], locked: false, approvedHash: null, generated: null, ...over });
 
@@ -70,6 +70,23 @@ describe('Schedule screen view model', () => {
     expect(approvedNow(approved, { contentHash: 'h1' })).toBe(true);
     expect(approvedNow(approved, { contentHash: 'h2' })).toBe(false);
     expect(approvedNow(approved, undefined)).toBe(false);
+  });
+
+  it('AR-5.3: a choice on the posting screen travels with its version, and changing one drops the approval', () => {
+    const approved = d({ caption: 'One', approvedHash: 'h1', settings: { privacy_level: 'SELF_ONLY' } });
+    const changed = withSettings(approved, { privacy_level: 'SELF_ONLY', comment: true });
+    expect(changed).toMatchObject({ caption: 'One', approvedHash: null, settings: { privacy_level: 'SELF_ONLY', comment: true } });
+    const body = buildRequest({ a: changed }, '2026-12-17T09:30', 'Europe/London', { masterCaption: '', mediaIds: ['m1'] });
+    expect(body.variants[0].settings).toEqual({ privacy_level: 'SELF_ONLY', comment: true });
+  });
+
+  it('AR-0.3: with a picture or video, the channels that take text only are named before Schedule', () => {
+    const c = (name: string, mediaFormats: string[]) => ({ name, mediaFormats }) as never;
+    expect(textOnlyNote([c('Clips', ['video']), c('Shop', []), c('News', [])])).toBe(
+      'Be Everywhere cannot post pictures or video to Shop and News yet. Take those channels out of this post, or remove the media.'
+    );
+    expect(textOnlyNote([c('Shop', [])])).toBe('Be Everywhere cannot post pictures or video to Shop yet. Take that channel out of this post, or remove the media.');
+    expect(textOnlyNote([c('Clips', ['video'])])).toBeNull();
   });
 
   it('ALL-1: adapting writes only unlocked channels and passes locked text as already written', () => {

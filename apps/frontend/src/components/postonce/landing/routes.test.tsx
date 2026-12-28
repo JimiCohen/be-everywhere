@@ -16,10 +16,11 @@ import Landing from '@gitroom/frontend/app/(app)/(preview)/page';
 import NotFound from '@gitroom/frontend/app/(app)/not-found';
 import UnknownAddress from '@gitroom/frontend/app/(app)/[...rest]/page';
 import { legalMetadata } from '@gitroom/frontend/components/postonce/legal/legal.page';
+import { landingPlatforms } from '@gitroom/nestjs-libraries/postonce/publishing/live-platforms';
 
 /** The landing route as the server renders it, with these settings on the server. */
 const landing = async (env: Record<string, string>) => {
-  for (const name of ['DISABLE_REGISTRATION', 'POSTONCE_REGISTRATION_LOCK', 'POSTONCE_OPEN_REGISTRATION', 'POSTONCE_LEGAL_PAGES', 'OPENROUTER_API_KEY']) {
+  for (const name of ['DISABLE_REGISTRATION', 'POSTONCE_REGISTRATION_LOCK', 'POSTONCE_OPEN_REGISTRATION', 'POSTONCE_LEGAL_PAGES', 'OPENROUTER_API_KEY', 'POSTONCE_AI_DRAFTING']) {
     vi.stubEnv(name, env[name] ?? '');
   }
   return renderToStaticMarkup(await Landing());
@@ -54,15 +55,26 @@ describe('D-150 the landing route reads the server settings', () => {
     expect(approved).toContain('href="/terms"');
   });
 
-  it('D-150 says drafting is switched on only when the AI key is on the server', async () => {
+  it('D-190 says drafting works only with the AI key and the switch set after a real draft on live', async () => {
     expect(await landing({})).toMatch(/not switched on yet/i);
-    expect(await landing({ OPENROUTER_API_KEY: 'a-key-for-this-test' })).toMatch(/drafts a version/i);
+    // the key alone proves nothing: the account behind it may hold no credit
+    const keyAlone = await landing({ OPENROUTER_API_KEY: 'a-key-for-this-test' });
+    expect(keyAlone).toMatch(/not switched on yet/i);
+    expect(keyAlone).not.toMatch(/drafts a version/i);
+    expect(await landing({ POSTONCE_AI_DRAFTING: 'true' })).toMatch(/not switched on yet/i);
+    expect(await landing({ OPENROUTER_API_KEY: 'a-key-for-this-test', POSTONCE_AI_DRAFTING: 'yes' })).toMatch(/not switched on yet/i);
+    expect(await landing({ OPENROUTER_API_KEY: 'a-key-for-this-test', POSTONCE_AI_DRAFTING: 'true' })).toMatch(/drafts a version/i);
   });
 
-  it('D-151 names no platform as working today: none is proven on the live site', async () => {
+  it('D-151 names as working today exactly the platforms proven on the live site', async () => {
     const html = await landing({});
-    expect(html).toMatch(/none is switched on yet/i);
-    expect(html).not.toMatch(/working today/i);
+    const { working, building } = landingPlatforms();
+    expect(working).toEqual(['Mastodon']);
+    expect(html).not.toMatch(/none is switched on yet/i);
+    const [workingPart, buildingPart] = html.split(/being switched on/i);
+    expect(workingPart).toContain('Mastodon');
+    for (const name of building) expect(buildingPart, name).toContain(name);
+    expect(buildingPart).not.toContain('Mastodon');
   });
 });
 

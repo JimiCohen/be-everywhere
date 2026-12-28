@@ -1,6 +1,5 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { getProfile } from '../profiles';
-import type { FormatId } from '../profiles/profile.schema';
 import { BriefSource, getBrief } from '../captions/brief';
 import { CaptionBriefRepository } from '../captions/brief-cache.repository';
 import { generatePost, GeneratedVariant, GenerateVariantInput } from '../captions/generate';
@@ -9,9 +8,10 @@ import { LlmSecretError, type LlmClient } from '../captions/llm/llm';
 import { loadPlaybook } from '../captions/playbook';
 import { HandleMapService } from '../handles/handle-map.service';
 import { PostOnceAdapters } from '../publishing/scheduler.service';
-import type { Intent, Issue, MediaInfo } from '../validators/types';
+import type { Intent, Issue } from '../validators/types';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { ComposeRepository } from './compose.repository';
+import { pickMedia, type MediaPreview } from './media.pick';
 import { ScheduleRepository } from './schedule.repository';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -40,13 +40,10 @@ export interface ComposedVariant {
   attempts: number;
   model: string;
   /** the platform renditions shown in the preview */
-  media: { mediaId: string; kind: MediaInfo['kind']; url: string | null }[];
+  media: MediaPreview[];
 }
 
 const NO_AI = `Adapted captions need the AI key, which is not set up yet. You can still write each channel's text yourself.`;
-
-type MediaRow = Awaited<ReturnType<ComposeRepository['media']>>[number];
-type MediaPick = { format: FormatId; info: MediaInfo[]; preview: ComposedVariant['media'] } | { format: string; problem: string };
 
 /**
  * Phase 2b compose flow: the owner writes one master caption (plus media) and every selected channel
@@ -132,7 +129,7 @@ export class ComposeService {
         out.push(this.notWritten(base, 'text', `${BRAND.name} has no playbook for ${profile.displayName} yet, so it cannot adapt the caption. Write this version yourself.`));
         continue;
       }
-      const picked = this.mediaFor(ordered, channel.platform, profile.displayName, profile.formats);
+      const picked = pickMedia(ordered, channel.platform, profile);
       if ('problem' in picked) {
         out.push(this.notWritten(base, picked.format, picked.problem));
         continue;
@@ -191,25 +188,6 @@ export class ComposeService {
     });
     const order = input.channels.map((c) => c.integrationId);
     return { variants: out.sort((a, b) => order.indexOf(a.integrationId) - order.indexOf(b.integrationId)) };
-  }
-
-  /** The format and per-platform media for a channel, from finished renditions only (AR-4.7: files are read by ID by the media engine). */
-  private mediaFor(media: MediaRow[], platform: string, name: string, formats: Record<string, unknown>): MediaPick {
-    if (!media.length) return { format: 'text' as FormatId, info: [] as MediaInfo[], preview: [] as ComposedVariant['media'] };
-    const kinds = new Set(media.map((m) => (m.type === 'video' ? 'video' : 'image')));
-    if (kinds.size > 1) return { format: 'text', problem: 'Use pictures or one video, not both, in one post.' };
-    const format = (kinds.has('video') ? 'video' : 'image') as FormatId;
-    if (!formats[format]) return { format, problem: `${name} takes text only here. Remove the media or leave ${name} out of this post.` };
-    const info: MediaInfo[] = [];
-    const preview: ComposedVariant['media'] = [];
-    for (const m of media) {
-      const r = m.renditions.find((x) => x.platform === platform && x.format === format && x.status === 'completed');
-      const probe = r?.probe as { info?: MediaInfo } | null | undefined;
-      if (!r || !probe?.info) return { format, problem: `Make the ${name} version of your media first, then try again.` };
-      info.push({ ...probe.info, ...(m.alt ? { altText: m.alt } : {}) });
-      preview.push({ mediaId: m.id, kind: probe.info.kind, url: r.publicUrl });
-    }
-    return { format, info, preview };
   }
 
   private notWritten(base: Pick<ComposedVariant, 'integrationId' | 'platform' | 'channelName'>, format: string, message: string): ComposedVariant {

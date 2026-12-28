@@ -26,6 +26,7 @@ describe('D-158 the platforms that document a revoke call get it on disconnect',
     await provider('linkedin.page.provider', 'LinkedinPageProvider');
     await provider('bluesky.provider', 'BlueskyProvider');
     await provider('telegram.provider', 'TelegramProvider');
+    await provider('tiktok.provider', 'TiktokProvider');
   }, 120000);
 
   const fetchMock = vi.fn();
@@ -41,6 +42,8 @@ describe('D-158 the platforms that document a revoke call get it on disconnect',
     process.env.X_CLIENT_SECRET = 'x-secret';
     process.env.X_API_KEY = 'x-key';
     process.env.X_API_SECRET = 'x-key-secret';
+    process.env.TIKTOK_CLIENT_ID = 't-id';
+    process.env.TIKTOK_CLIENT_SECRET = 't-secret';
   });
 
   afterEach(() => {
@@ -121,6 +124,83 @@ describe('D-158 the platforms that document a revoke call get it on disconnect',
     await expect(
       (await provider('x.provider', 'XProvider')).revokeAccess(channel('oauth2:x-token'))
     ).rejects.toThrow('401');
+  });
+
+  // https://developers.tiktok.com/docs/en/oauth-revoke-a-user-access-token
+  const tiktok = (tokenExpiration: Date) =>
+    ({ ...channel('t-token', 't-refresh'), tokenExpiration } as Integration);
+  const inAnHour = () => new Date(Date.now() + 3600_000);
+  const anHourAgo = () => new Date(Date.now() - 3600_000);
+  const says = (status: number, body: string) =>
+    ({ ok: status < 400, status, text: async () => body } as Response);
+
+  it('D-185: TikTok gets the access token and the app keys at /v2/oauth/revoke/', async () => {
+    fetchMock.mockResolvedValue(says(200, '{}'));
+    await (await provider('tiktok.provider', 'TiktokProvider')).revokeAccess(tiktok(inAnHour()));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://open.tiktokapis.com/v2/oauth/revoke/');
+    expect(init.method).toBe('POST');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+      client_key: 't-id',
+      client_secret: 't-secret',
+      token: 't-token',
+    });
+  });
+
+  it('D-185: a TikTok token lives two hours, so one that ran out is renewed first and the new one is revoked', async () => {
+    fetchMock
+      .mockResolvedValueOnce(says(200, JSON.stringify({ access_token: 't-new', refresh_token: 't-refresh-2' })))
+      .mockResolvedValueOnce(says(200, ''));
+    await (await provider('tiktok.provider', 'TiktokProvider')).revokeAccess(tiktok(anHourAgo()));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://open.tiktokapis.com/v2/oauth/token/',
+      'https://open.tiktokapis.com/v2/oauth/revoke/',
+    ]);
+    const [renew, revoke] = fetchMock.mock.calls.map(([, init]) => Object.fromEntries(init.body as URLSearchParams));
+    expect(renew).toMatchObject({ grant_type: 'refresh_token', refresh_token: 't-refresh' });
+    expect(revoke.token).toBe('t-new');
+    for (const [, init] of fetchMock.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('D-185: TikTok refusing is an error, also when it answers 200, and no token is in the message', async () => {
+    const refused = JSON.stringify({ error: 'invalid_request', error_description: 'The request parameters are malformed.', log_id: '1' });
+    const p = await provider('tiktok.provider', 'TiktokProvider');
+    for (const status of [200, 400]) {
+      for (const when of [inAnHour(), anHourAgo()]) {
+        fetchMock.mockReset().mockResolvedValue(says(status, refused));
+        const error = await p.revokeAccess(tiktok(when)).then(() => null, (e: Error) => e);
+        expect(error?.message).toMatch(/TikTok/);
+        expect(error?.message).not.toMatch(/t-token|t-refresh|t-secret/);
+        // a renewal that is refused leaves nothing to revoke
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it('D-185: TikTok is asked only for what a post needs, and nothing that needs another permission is read', async () => {
+    const p = (await provider('tiktok.provider', 'TiktokProvider')) as unknown as {
+      scopes: string[];
+      authenticate: (p: { code: string; codeVerifier: string }) => Promise<Record<string, unknown>>;
+      refreshToken: (t: string) => Promise<Record<string, unknown>>;
+    };
+    expect([...p.scopes].sort()).toEqual(['user.info.basic', 'video.publish', 'video.upload']);
+    const json = (body: object) => ({ ok: true, status: 200, json: async () => body } as Response);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes('/oauth/token/')
+        ? json({ access_token: 't-new', refresh_token: 't-2', expires_in: 7200, scope: 'user.info.basic,video.publish,video.upload' })
+        : url.includes('/creator_info/')
+        ? json({ data: { creator_username: 'owner.handle' } })
+        : json({ data: { user: { open_id: 'open-1', display_name: 'Owner', avatar_url: 'https://p.example/a.jpg' } } })
+    );
+    // the handle comes with the permission to post; a renewal does not store one
+    expect(await p.authenticate({ code: 'c', codeVerifier: 'v' })).toMatchObject({ id: 'open1', name: 'Owner', username: 'owner.handle' });
+    expect(await p.refreshToken('t-refresh')).toMatchObject({ id: 'open1', name: 'Owner', username: '' });
+    const read = fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/user/info/'));
+    expect(read).toHaveLength(2);
+    // username needs user.info.profile
+    for (const url of read) expect(url).not.toContain('username');
   });
 
   it('D-158: no revoke call where the platform documents none or it would not end access', async () => {

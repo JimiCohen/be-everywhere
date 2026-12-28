@@ -15,6 +15,12 @@ export const INDEXED_PAGES = ['/privacy', '/terms'] as const;
 export const OPEN_PAGES = ['/source'] as const;
 
 /**
+ * The guides (D-188): public and listed in the sitemap once POSTONCE_GUIDES
+ * turns them on, not found until then.
+ */
+export const GUIDE_PAGES = ['/blog'] as const;
+
+/**
  * Every other first path segment the app answers. A signed-out visitor who
  * asks for one is sent to sign-in, unless proxy.ts already let the address
  * through (shared previews, connect links, the sign-in pages themselves).

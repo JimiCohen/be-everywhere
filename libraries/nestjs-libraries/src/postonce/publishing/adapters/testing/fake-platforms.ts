@@ -112,6 +112,10 @@ export class FakeGateway implements UpstreamGateway {
     return this.acct;
   }
 
+  async renew() {
+    return null;
+  }
+
   async post(req: PublishRequest, _source: PublishSource, message: string) {
     this.postCalls.push({ req, message });
     if (this.next) {

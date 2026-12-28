@@ -1,15 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { getProfile } from '../profiles';
 import { PostOnceAdapters } from '../publishing/scheduler.service';
 import { CLAIMABLE_STATES } from '../publishing/states';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { HandleMapService } from '../handles/handle-map.service';
-import { planSchedule, type ScheduleInput, type SchedulePlan } from './schedule.plan';
+import { ComposeRepository } from './compose.repository';
+import { pickMedia, type MediaRow } from './media.pick';
+import { planSchedule, type PlanContext, type ScheduleChannel, type ScheduleInput, type SchedulePlan } from './schedule.plan';
 import { ScheduleRepository } from './schedule.repository';
 
 export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: string; targets: { id: string; integrationId: string }[] } | null };
 
-/** Schedule flow (Phase 5, Phase 2b): check, then schedule text posts the owner approved, on the platforms with a live publisher (AR-5.3, X-7). */
+/** Schedule flow (Phase 5, 6 and 2b): check, then schedule the posts the owner approved, on the platforms with a live publisher (AR-5.3, X-7). */
 @Injectable()
 export class ScheduleService {
   constructor(
@@ -17,17 +19,46 @@ export class ScheduleService {
     private _adapters: PostOnceAdapters,
     private _voice: VoiceProfileService,
     private _handles: HandleMapService,
+    private _media: ComposeRepository,
   ) {}
 
   async check(organizationId: string, input: ScheduleInput, requireApproval = false): Promise<SchedulePlan> {
     const channels = await this._repository.channels(organizationId, input.variants.map((v) => v.integrationId));
+    const rows = input.mediaIds?.length ? await this._media.media(organizationId, input.mediaIds) : [];
+    const media = (input.mediaIds ?? []).flatMap((id) => rows.filter((m) => m.id === id));
     return planSchedule(input, channels, {
       now: new Date(),
       canPublish: (platform) => !!this._adapters.get(platform),
+      mediaFormats: (platform) => this._adapters.get(platform)?.mediaFormats,
+      media,
+      posting: await this.choices(organizationId, input, channels, media),
       voice: (await this._voice.get(organizationId)).rules,
       knownHandles: ((map) => (platform: string) => map(platform).knownHandles)(await this._handles.forOrganization(organizationId)),
       requireApproval,
     });
+  }
+
+  /** For each channel whose platform has a posting screen: the choices, checked with the platform as they stand now (D-183). */
+  private async choices(organizationId: string, input: ScheduleInput, channels: ScheduleChannel[], media: MediaRow[]) {
+    const out: NonNullable<PlanContext['posting']> = new Map();
+    for (const { id, platform } of channels) {
+      const posting = this._adapters.get(platform)?.posting;
+      const profile = getProfile(platform);
+      if (!posting || !profile) continue;
+      const picked = pickMedia(media, platform, profile);
+      const choices = input.variants.find((v) => v.integrationId === id)?.settings ?? {};
+      out.set(id, await posting.check({ organizationId, integrationId: id }, choices, 'info' in picked ? picked.info : []));
+    }
+    return out;
+  }
+
+  /** What the platform lets this account choose for a post now, for its posting screen (D-183). */
+  async posting(organizationId: string, integrationId: string) {
+    const [channel] = await this._repository.channels(organizationId, [integrationId]);
+    if (!channel) throw new HttpException('This is not one of your channels.', 404);
+    const posting = this._adapters.get(channel.platform)?.posting;
+    if (!posting) throw new HttpException('This channel has nothing to choose before a post.', 404);
+    return posting.options({ organizationId, integrationId });
   }
 
   /** Runs every check again on the server; nothing is written unless all of them pass. */
@@ -36,7 +67,7 @@ export class ScheduleService {
     if (!plan.ok || !plan.schedule) return { plan, created: null };
     const created = await this._repository.create(organizationId, userId, plan.schedule, plan.variants, input.masterCaption);
     if (!created) {
-      return { plan: { ...plan, ok: false, problems: ['This text is already scheduled on one of these channels at that time.'] }, created: null };
+      return { plan: { ...plan, ok: false, problems: ['This post is already scheduled on one of these channels at that time.'] }, created: null };
     }
     return { plan, created };
   }
@@ -51,6 +82,9 @@ export class ScheduleService {
       platform: c.platform,
       platformName: this._adapters.displayName(c.platform),
       canPublish: !!this._adapters.get(c.platform),
+      // the formats with media its publisher takes, and whether the platform has a posting screen of its own
+      mediaFormats: this._adapters.get(c.platform)?.mediaFormats ?? [],
+      posting: !!this._adapters.get(c.platform)?.posting,
       ready: !c.disabled && !c.refreshNeeded && !c.inBetweenSteps,
       // the fold for the preview, only where the profile has a sourced value
       fold: { chars: getProfile(c.platform)?.caption.foldChars?.value ?? null, lines: getProfile(c.platform)?.caption.foldLines?.value ?? null },

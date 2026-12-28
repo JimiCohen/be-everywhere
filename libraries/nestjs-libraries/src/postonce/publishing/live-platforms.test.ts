@@ -45,6 +45,6 @@ describe('D-151 the platforms the landing page may name', () => {
   it('D-151 never names a platform without a publisher, proven or not', () => {
     const forged = landingPlatforms([{ platform: 'instagram' as never, verifiedOn: '2026-12-24', evidence: 'not a platform PostOnce publishes to' }]);
     expect(forged.working).toEqual([]);
-    expect([...forged.working, ...forged.building].join(' ')).not.toMatch(/instagram|tiktok|facebook|youtube|pinterest|threads/i);
+    expect([...forged.working, ...forged.building].join(' ')).not.toMatch(/instagram|facebook|youtube|pinterest|threads/i);
   });
 });

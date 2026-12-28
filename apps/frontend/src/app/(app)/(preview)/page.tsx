@@ -1,10 +1,11 @@
 import { Metadata } from 'next';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
-import { captionAiConfigured } from '@gitroom/nestjs-libraries/postonce/captions/llm/openrouter.client';
+import { captionAiProven } from '@gitroom/nestjs-libraries/postonce/captions/llm/openrouter.client';
 import { landingPlatforms } from '@gitroom/nestjs-libraries/postonce/publishing/live-platforms';
 import { registrationOpen } from '@gitroom/frontend/components/postonce/auth/can-register';
 import { legalPagesState } from '@gitroom/frontend/components/postonce/legal/legal.page';
+import { guidesOn } from '@gitroom/frontend/components/postonce/guides/guides';
 import {
   LANDING_DESCRIPTION,
   LANDING_TITLE,
@@ -47,8 +48,9 @@ export default async function Landing() {
     <LandingPage
       canRegister={canRegister}
       platforms={landingPlatforms()}
-      drafts={captionAiConfigured(process.env)}
+      drafts={captionAiProven(process.env)}
       legalLinks={legalPagesState() === 'on'}
+      guides={guidesOn()}
     />
   );
 }

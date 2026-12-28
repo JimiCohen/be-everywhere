@@ -49,6 +49,10 @@ const STOPPED_HINT = 'Retry now to post it anyway, or move it to the next open s
 
 const UNCLEAR_HINT = (name: string) => `Check your ${name} profile first. If the post is there, mark it as posted; if not, retry.`;
 
+/** After a retry that was not sent, because the platform still cannot say. A later retry can work when the platform answers again. */
+const STILL_UNCLEAR_HINT = (name: string) =>
+  `Check your ${name} profile first. If the post is there, mark it as posted. If not, retry later, or skip this post and write it again in Schedule: ${BRAND.name} does not send it a second time while ${name} cannot say.`;
+
 export class PublishingEngine {
   private readonly store: PublishingStore;
   private readonly adapters: AdapterLookup;
@@ -215,12 +219,15 @@ export class PublishingEngine {
     // (published but never verified, then retried from the Failure centre).
     const mayBeLive = !!target.externalId || (!!previous?.outcome && MAY_BE_LIVE.includes(previous.outcome));
     if (mayBeLive) {
-      const found = await this.lookup(adapter, req);
+      // The stored ID is from the last call only when that call answered. After one that did not, it can
+      // belong to an earlier, failed post: "not there" about that one says nothing about this one.
+      const answered = !!previous?.outcome && previous.outcome !== 'unknown';
+      const found = await this.lookup(adapter, { ...req, ...(answered && target.externalId ? { externalId: target.externalId } : {}) });
       if (found.kind === 'found') {
         return this.applyResult(target, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform before retrying');
       }
       if (!found.certain) {
-        return this.unclear(target, claimId, attemptId, found.raw, 'publishing');
+        return this.unclear(target, claimId, attemptId, found.raw, 'publishing', false, STILL_UNCLEAR_HINT(name));
       }
     }
 
@@ -264,12 +271,12 @@ export class PublishingEngine {
     return { sendBy: new Date(Math.max(due, asked) + LATE_LIMIT_MS), since: asked > due ? 'your retry' : 'its time' };
   }
 
-  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false) {
+  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false, hint = UNCLEAR_HINT(this.adapters.displayName(t.platform))) {
     const name = this.adapters.displayName(t.platform);
     const reason = mayStillLand
       ? `The attempt to post to ${name} was interrupted. ${name} has no post from it yet, but it may still appear.`
       : `${BRAND.name} cannot tell whether ${name} published this post.`;
-    const userHint = mayStillLand ? `Check your ${name} profile in a few minutes. If the post is there, mark it as posted; if not, retry.` : UNCLEAR_HINT(name);
+    const userHint = mayStillLand ? `Check your ${name} profile in a few minutes. If the post is there, mark it as posted; if not, retry.` : hint;
     await this.move({
       targetId: t.id,
       from,

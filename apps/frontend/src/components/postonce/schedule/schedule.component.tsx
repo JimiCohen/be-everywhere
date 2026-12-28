@@ -22,6 +22,7 @@ import {
   formatUsd,
   rowNote,
   stateLabel,
+  textOnlyNote,
   totalUsd,
   withCaption,
   type ComposedVariant,
@@ -32,6 +33,7 @@ import {
 } from './schedule';
 import { ChannelCard } from './channel-card.component';
 import { useScheduledPosts } from './calendar-state.component';
+import { missingChoice } from './posting-screens';
 import { MasterPost, useComposeStatus, type MasterMedia } from './master-post.component';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -126,7 +128,14 @@ export const ScheduleComponent: FC = () => {
   const update = useCallback(
     (id: string, next: Draft) => {
       const prev = drafts[id];
-      if (!prev || prev.caption !== next.caption || prev.selected !== next.selected || prev.confirmations.join() !== next.confirmations.join()) setPlan(null);
+      if (
+        !prev ||
+        prev.caption !== next.caption ||
+        prev.selected !== next.selected ||
+        prev.settings !== next.settings ||
+        prev.confirmations.join() !== next.confirmations.join()
+      )
+        setPlan(null);
       setDrafts((d) => ({ ...d, [id]: next }));
     },
     [drafts]
@@ -197,6 +206,8 @@ export const ScheduleComponent: FC = () => {
   const picked = channels.data?.filter((c) => drafts[c.id]?.selected) ?? [];
   const allApproved = !!plan && picked.length > 0 && picked.every((c) => approvedNow(drafts[c.id], plan.variants.find((v) => v.integrationId === c.id)));
   const ai = !!status.data?.ai;
+  const textOnly = media.length ? textOnlyNote(picked) : null;
+  const missing = picked.map((c) => missingChoice(c.platform, drafts[c.id].settings)).find(Boolean);
 
   return (
     <div className="flex flex-col gap-[16px] text-textColor max-w-[1100px]">
@@ -306,19 +317,17 @@ export const ScheduleComponent: FC = () => {
           {p}
         </div>
       ))}
-      {media.length ? (
-        <div className="text-[13px] text-yellow-400">
-          {BRAND.name} cannot post pictures or video yet. You can preview the versions, but to schedule, remove the media and post the text.
-        </div>
-      ) : null}
+      {textOnly && !plan ? <div className="text-[13px] text-yellow-400">{textOnly}</div> : null}
 
       <div className="flex flex-wrap items-center gap-[12px]">
         <Button secondary disabled={!picked.length || !!busy} loading={busy === 'check'} onClick={() => send('check')}>
           Check
         </Button>
-        <Button disabled={!plan?.ok || !allApproved || !!media.length || !!busy} loading={busy === 'schedule'} onClick={() => send('schedule')}>
-          Schedule
-        </Button>
+        <span title={missing ?? undefined}>
+          <Button disabled={!plan?.ok || !allApproved || !!busy} loading={busy === 'schedule'} onClick={() => send('schedule')}>
+            Schedule
+          </Button>
+        </span>
         <div className="text-[13px] opacity-80">
           {plan && !allApproved && picked.length ? 'Approve every version to schedule. ' : ''}
           {plan ? `This post: ${formatUsd(totalUsd(plan))}. ` : ''}

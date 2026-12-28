@@ -390,6 +390,27 @@ describe('AR-2.13 a retry never resends a post that may already be live', () => 
     expect(store.targets.get('t1')!.state).not.toBe('scheduled');
   });
 
+  it('AR-2.13 a lookup gets the platform ID of the last call when that call answered', async () => {
+    adapter.liveOnVerify = false;
+    store.add(newTarget({ id: 't1' }));
+    await h.tick();
+    clock.advance(VERIFY_WINDOW_MS + 60_000);
+    await h.tick();
+    await h.engine.retry('org_1', 't1', 'user:u1');
+    await h.tick();
+    expect(adapter.lookupCalls.map((c) => c.externalId)).toEqual(['ext_t1_1']);
+  });
+
+  it('AR-2.13 after a call that did not answer, a lookup never asks with the ID of an earlier post', async () => {
+    adapter.script('t1', { kind: 'fail', failure: serverError, createsPost: false });
+    store.add(newTarget({ id: 't1', externalId: 'ext_of_an_earlier_try' }));
+    await h.tick();
+    clock.advance(60_000);
+    await h.tick();
+    expect(adapter.lookupCalls.length).toBeGreaterThan(1);
+    expect(adapter.lookupCalls.every((c) => c.externalId === undefined)).toBe(true);
+  });
+
   it(`AR-2.13 after ${MAX_TRANSIENT_ATTEMPTS} unclear errors the failure keeps "unknown", so a manual retry asks first`, async () => {
     adapter.script('t1', ...Array.from({ length: MAX_TRANSIENT_ATTEMPTS }, () => ({ kind: 'fail' as const, failure: serverError, createsPost: false })));
     store.add(newTarget({ id: 't1' }));

@@ -65,6 +65,8 @@ describe('D-150 the front door, through the real proxy', () => {
     expect(await sentTo('/privacy')).toBeNull();
     expect(await sentTo('/terms')).toBeNull();
     expect(await sentTo('/source')).toBeNull();
+    expect(await sentTo('/blog')).toBeNull();
+    expect(await sentTo('/blog/what-is-bluesky', 'auth=token')).toBeNull();
     expect(await sentTo('/p/some-preview')).toBeNull();
     expect(await sentTo('/auth/login')).toBeNull();
     expect(await sentTo('/auth/register')).toBe('/auth/login');
