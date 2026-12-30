@@ -1,8 +1,8 @@
-import type { ChannelRef, LookupResult, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
+import type { ChannelRef, CollaboratorStatus, LookupResult, PostCollaborators, PostingChoices, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
 import { classifyHttpFailure, classifyThrown, contentChanged, type PublishFailure } from '../errors';
 import type { FormatId } from '../../profiles/profile.schema';
-import type { Issue, MediaInfo } from '../../validators/types';
+import type { MediaInfo } from '../../validators/types';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -43,7 +43,31 @@ export interface UpstreamGateway {
    * `pending` calls its `postPending` instead: it hands the post over and returns the platform's receipt.
    */
   post(req: PublishRequest, source: PublishSource, message: string, pending?: boolean): Promise<{ postId: string; releaseURL: string; pendingData?: unknown }>;
+  /**
+   * For a provider that prepares a post, waits, and then publishes it with one last call. `publishes` says whether the
+   * provider's next step is that call; `sending` is asked right before it. Whatever goes wrong earlier is thrown as
+   * `NothingSent`.
+   */
+  postInSteps(
+    req: PublishRequest,
+    source: PublishSource,
+    message: string,
+    steps: { publishes(pendingData: unknown): boolean; sending(): Promise<boolean> },
+  ): Promise<{ postId: string; releaseURL: string }>;
 }
+
+/** It failed before the call that publishes, so there is no post and a new try cannot make a second one. */
+export class NothingSent extends Error {
+  constructor(readonly reason: unknown) {
+    super(reason instanceof Error ? reason.message : String(reason));
+  }
+}
+
+/** Our own caution, not a platform limit: how long an unclear publishing call gets to show its post before the next try. */
+const SETTLE_SEC = 5 * 60;
+
+/** The platform did not finish preparing the media in the time a publish call has. */
+export class StillPreparing extends Error {}
 
 /** What a lookup or verification needs. `text` is the approved plain text, `settings` the stored provider settings. */
 export interface CheckContext {
@@ -72,6 +96,13 @@ export interface PlatformChecks {
   mediaFormats?: readonly FormatId[];
   /** the platform takes the post and finishes it later: its receipt, from the provider's `pendingData` */
   receipt?(pendingData: unknown): string | undefined;
+  /**
+   * The provider prepares the post, waits for the platform and publishes it with one last call (`postInSteps`): does
+   * its next step with this data publish, or only prepare more?
+   */
+  publishes?(pendingData: unknown): boolean;
+  /** the kinds of account the connection lets in, when it lets in only some */
+  accountTypes?: readonly string[];
   /** why a post with these settings must not be sent, checked right before the call */
   refuse?(settings: Record<string, unknown>): Pick<PublishFailure, 'reason' | 'userHint'> | null;
   /** the platform's own reading of an error its provider threw; null leaves it to `classifyThrown` */
@@ -80,7 +111,12 @@ export interface PlatformChecks {
   posting?: {
     ruleId: string;
     options(account: AccountRef): Promise<PostingOptions>;
-    check(options: Record<string, unknown>, choices: Record<string, unknown>, media: MediaInfo[]): { settings: Record<string, unknown>; issues: Issue[] };
+    check(options: Record<string, unknown>, choices: Record<string, unknown>, media: MediaInfo[]): PostingChoices;
+  };
+  /** other accounts that share the post (IG-9) */
+  collaborators?: {
+    names(settings: Record<string, unknown>): string[];
+    statuses(ctx: CheckContext, externalId: string): Promise<CollaboratorStatus[]>;
   };
   lookup(ctx: CheckContext): Promise<LookupResult>;
   verify(ctx: CheckContext, externalId: string): Promise<VerifyResult>;
@@ -92,6 +128,9 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   readonly leaseMs?: number;
   readonly mediaFormats?: readonly FormatId[];
   readonly posting?: PostingScreen;
+  readonly collaborators?: PostCollaborators;
+  readonly accountTypes?: readonly string[];
+  readonly preparesFirst: boolean;
 
   constructor(
     private readonly checks: PlatformChecks,
@@ -101,7 +140,15 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     this.displayName = checks.displayName;
     this.leaseMs = checks.leaseMs;
     this.mediaFormats = checks.mediaFormats;
-    const { posting } = checks;
+    this.accountTypes = checks.accountTypes;
+    this.preparesFirst = !!checks.publishes;
+    const { posting, collaborators } = checks;
+    if (collaborators) {
+      this.collaborators = {
+        names: (settings) => collaborators.names(settingsOf({ settings })),
+        statuses: (req) => this.check(req, (ctx) => collaborators.statuses(ctx, req.externalId)),
+      };
+    }
     if (posting) {
       const options = (channel: ChannelRef) => this.postingOptions(channel, posting.options);
       this.posting = {
@@ -145,7 +192,7 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     return approvalHash(approvedContentOf(source));
   }
 
-  async publish(req: PublishRequest): Promise<PublishResult> {
+  async publish(req: PublishRequest, sending: () => Promise<boolean> = async () => true): Promise<PublishResult> {
     const name = this.displayName;
     const source = await this.gateway.source(req);
     if (source.deleted) {
@@ -173,9 +220,13 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     const message = this.checks.message ? this.checks.message(source.content) : source.content;
     let res: Awaited<ReturnType<UpstreamGateway['post']>>;
     try {
-      res = await this.gateway.post(req, source, message, !!this.checks.receipt);
+      const { publishes } = this.checks;
+      res = publishes
+        ? await this.gateway.postInSteps(req, source, message, { publishes, sending })
+        : await this.gateway.post(req, source, message, !!this.checks.receipt);
     } catch (e) {
-      return { kind: 'failed', failure: this.checks.failure?.(e) ?? classifyThrown(e, name) };
+      if (!this.checks.publishes) return { kind: 'failed', failure: this.failureOf(e) };
+      return { kind: 'failed', failure: await this.stepFailed(req, e) };
     }
     const receipt = this.checks.receipt?.(res?.pendingData);
     if (receipt) return { kind: 'processing', externalId: receipt, raw: { code: 'accepted', body: { receipt } } };
@@ -189,6 +240,38 @@ export class UpstreamPublishAdapter implements PublishAdapter {
       ...(res.releaseURL ? { permalink: res.releaseURL } : {}),
       raw: { code: 'created', body: { postId: res.postId, releaseURL: res.releaseURL } },
     };
+  }
+
+  private failureOf(e: unknown): PublishFailure {
+    return this.checks.failure?.(e) ?? classifyThrown(e, this.displayName);
+  }
+
+  /** A failure of `postInSteps`, where it is known whether the publishing call was made. */
+  private async stepFailed(req: PublishRequest, e: unknown): Promise<PublishFailure> {
+    const name = this.displayName;
+    const known = this.checks.failure?.(e instanceof NothingSent ? e.reason : e);
+    // The platform answers some errors and publishes anyway, and the provider may have made the call more than once: only a
+    // refused token is taken at its word. A next try waits, so that a post which is out there can be seen before it.
+    const answer = known ?? classifyThrown(e, name);
+    const f = e instanceof NothingSent ? this.nothingSent(e.reason) : known?.reconnect ? known : { ...answer, mayHavePosted: true, retryAfterSec: Math.max(answer.retryAfterSec ?? 0, SETTLE_SEC) };
+    // a refresh_token failure was already renewed once, or could not be, by the gateway
+    const { type } = ((e instanceof NothingSent ? e.reason : e) ?? {}) as { type?: string };
+    if (!f.reconnect || type === 'refresh_token') return f;
+    // the provider did not see that the token was refused: renew it as for any refused token, or mark the channel for a reconnect
+    if (!(await this.gateway.renew(req))) return f;
+    return { ...f, class: 'transient', reconnect: false, userHint: `${BRAND.name} renewed the connection and tries again shortly.` };
+  }
+
+  /** An error from before the publishing call: nothing is out there, so what cannot be explained is simply tried again. */
+  private nothingSent(e: unknown): PublishFailure {
+    const name = this.displayName;
+    const userHint = `Nothing was posted. ${BRAND.name} tries again shortly.`;
+    if (e instanceof StillPreparing) {
+      return { class: 'transient', mayHavePosted: false, reconnect: false, reason: `${name} was still working on the media of this post after several minutes.`, userHint, raw: { code: 'still_preparing' } };
+    }
+    const f = this.failureOf(e);
+    if (!f.mayHavePosted) return f;
+    return { ...f, class: 'transient', mayHavePosted: false, reason: `${name} had a problem before the post was made.`, userHint };
   }
 
   private async check<T>(req: PublishRequest, run: (ctx: CheckContext) => Promise<T>): Promise<T> {
@@ -207,7 +290,7 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   }
 }
 
-function settingsOf(source: PublishSource): Record<string, unknown> {
+function settingsOf(source: Pick<PublishSource, 'settings'>): Record<string, unknown> {
   try {
     return JSON.parse(source.settings || '{}') ?? {};
   } catch {

@@ -212,6 +212,18 @@ describe('AR-2.9 transient errors back off, permanent errors stop', () => {
     expect(store.alerts[0].payload.userHint).toMatch(/Check your Bluesky profile/);
   });
 
+  it('AR-2.13 an answer nobody can explain, with the post certainly absent, is not sent again without a person', async () => {
+    adapter.script('t1', { kind: 'fail', failure: classifyHttpFailure({ code: 'no_post_id' }, 'Bluesky'), createsPost: false });
+    store.add(newTarget({ id: 't1' }));
+    await h.tick();
+    clock.advance(20 * 60_000);
+    await h.tick();
+    expect(adapter.publishCalls).toHaveLength(1);
+    expect(store.targets.get('t1')!.state).toBe('needs_attention');
+    expect(store.attempts[0].outcome).toBe('unknown');
+    expect(store.alerts[0].payload.userHint).toMatch(/if not, retry/);
+  });
+
   it('AR-3.4 an auth error alerts with a reconnect action', async () => {
     adapter.script('t1', { kind: 'fail', failure: classifyHttpFailure({ httpStatus: 401 }, 'Bluesky') });
     store.add(newTarget({ id: 't1' }));

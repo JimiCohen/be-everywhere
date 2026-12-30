@@ -1,4 +1,5 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { seenByNote } from '../connections/channel-notes';
 import { getProfile } from '../profiles';
 import { PostOnceAdapters } from '../publishing/scheduler.service';
 import { CLAIMABLE_STATES } from '../publishing/states';
@@ -15,6 +16,8 @@ export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: st
 /** Schedule flow (Phase 5, 6 and 2b): check, then schedule the posts the owner approved, on the platforms with a live publisher (AR-5.3, X-7). */
 @Injectable()
 export class ScheduleService {
+  private readonly logger = new Logger(ScheduleService.name);
+
   constructor(
     private _repository: ScheduleRepository,
     private _adapters: PostOnceAdapters,
@@ -32,6 +35,7 @@ export class ScheduleService {
       now: new Date(),
       canPublish: (platform) => !!this._adapters.get(platform),
       mediaFormats: (platform) => this._adapters.get(platform)?.mediaFormats,
+      accountTypes: (platform) => this._adapters.get(platform)?.accountTypes,
       media,
       posting: await this.choices(organizationId, input, channels, media),
       voice: (await this._voice.get(organizationId)).rules,
@@ -47,7 +51,7 @@ export class ScheduleService {
       const posting = this._adapters.get(platform)?.posting;
       const profile = getProfile(platform);
       if (!posting || !profile) continue;
-      const picked = pickMedia(media, platform, profile);
+      const picked = pickMedia(media, platform, profile, this._adapters.get(platform)?.mediaFormats);
       const choices = input.variants.find((v) => v.integrationId === id)?.settings ?? {};
       out.set(id, await posting.check({ organizationId, integrationId: id }, choices, 'info' in picked ? picked.info : []));
     }
@@ -91,9 +95,24 @@ export class ScheduleService {
       mediaFormats: this._adapters.get(c.platform)?.mediaFormats ?? [],
       posting: !!this._adapters.get(c.platform)?.posting,
       ready: !c.disabled && !c.refreshNeeded && !c.inBetweenSteps,
+      seenBy: seenByNote(c.platform),
       // the fold for the preview, only where the profile has a sourced value
       fold: { chars: getProfile(c.platform)?.caption.foldChars?.value ?? null, lines: getProfile(c.platform)?.caption.foldLines?.value ?? null },
     }));
+  }
+
+  /** What became of the invitations of a post that is out, asked at the platform now (D-200). */
+  async collaborators(organizationId: string, targetId: string) {
+    const target = await this._repository.externalPost(organizationId, targetId);
+    const collaborators = target && this._adapters.get(target.integration.providerIdentifier)?.collaborators;
+    if (!target?.externalId || !collaborators) throw new HttpException('This post has no invitations to look at.', 404);
+    const { id: at, postId, integrationId, idempotencyKey, approvedContentHash, externalId } = target;
+    try {
+      return await collaborators.statuses({ targetId: at, organizationId, integrationId, postId, idempotencyKey, approvedContentHash, externalId });
+    } catch (e) {
+      this.logger.warn(`Reading the invitations failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw new HttpException(`${this._adapters.displayName(target.integration.providerIdentifier)} did not say what became of the invitations. Try again in a minute.`, 502);
+    }
   }
 
   async list(organizationId: string) {
@@ -111,6 +130,8 @@ export class ScheduleService {
         platformName: this._adapters.displayName(r.integration.providerIdentifier),
         account: { name: r.integration.name, picture: r.integration.picture },
         caption: typeof fields.caption === 'string' ? fields.caption : '',
+        // the people invited to share the post
+        collaborators: this._adapters.get(r.integration.providerIdentifier)?.collaborators?.names(r.post.settings) ?? [],
         dueAt: r.dueAt?.toISOString() ?? null,
         localTime: r.localTime,
         timeZone: r.timeZone,

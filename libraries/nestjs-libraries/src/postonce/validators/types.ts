@@ -65,7 +65,9 @@ export interface VariantInput {
     linkFeeApproved?: boolean;
     primaryKeyword?: string;
     accountType?: string;
-    [flag: string]: string | boolean | undefined;
+    /** the connection leaves open which of these it is */
+    accountTypes?: readonly string[];
+    [flag: string]: string | boolean | readonly string[] | undefined;
   };
 }
 

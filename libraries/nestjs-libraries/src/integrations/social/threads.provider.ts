@@ -29,13 +29,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
   requiredEnv = () => ['THREADS_APP_ID', 'THREADS_APP_SECRET'];
   name = 'Threads';
   isBetweenSteps = false;
-  scopes = [
-    'threads_basic',
-    'threads_content_publish',
-    'threads_manage_replies',
-    'threads_manage_insights',
-    // 'threads_profile_discovery',
-  ];
+  // PostOnce D-201: only what publishing and reading back use
+  scopes = ['threads_basic', 'threads_content_publish'];
   override maxConcurrentJob = 20; // Threads limits are per profile
   refreshCron = true;
   // User insights accept since/until back to April 13, 2024
@@ -813,6 +808,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
   @Plug({
     identifier: 'threads-autoPlugPost',
+    // PostOnce (D-201): needs threads_manage_insights and threads_manage_replies, which the sign-in does not ask for
+    disabled: true,
     title: 'Auto plug post',
     description:
       'When a post reached a certain number of likes, add another post to it so you followers get a notification about your promotion',

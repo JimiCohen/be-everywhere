@@ -20,7 +20,7 @@ export const LANDING_DESCRIPTION = `${BRAND.name}: one post, a version for each 
 // them stops that test, which asks for this day to be moved. A setting that
 // changes the page on the server (sign-up opened, the AI switched on) does
 // not move it.
-export const LANDING_UPDATED = '2026-12-27';
+export const LANDING_UPDATED = '2026-12-30';
 
 // What search engines and assistants are told beside the words (D-161): who
 // runs the site and what the product is. Only what holds today, whatever the
@@ -176,8 +176,8 @@ export const LandingPage: FC<{
           </Step>
         </ol>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Posting once works for text today. Pictures are not published this
-          way yet. Video to TikTok is built and not switched on yet.
+          Posting once works for text today. Pictures and video to Instagram and
+          video to TikTok are built and not switched on yet.
         </p>
       </section>
 
@@ -231,8 +231,9 @@ export const LandingPage: FC<{
               <li>New accounts. People who already have one can sign in.</li>
             )}
             <li>
-              Pictures and video. Posting once publishes text. Video to TikTok
-              is built and not switched on yet.
+              Pictures and video. Posting once publishes text. Pictures and
+              video to Instagram and video to TikTok are built and not switched
+              on yet.
             </li>
             {!drafts && (
               <li>Drafting the versions for you. You write each one yourself.</li>

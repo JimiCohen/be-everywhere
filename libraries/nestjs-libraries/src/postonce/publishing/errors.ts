@@ -40,8 +40,8 @@ const MAX_ANSWER_CHARS = 200;
 /** What to do with a post the platform rejected. There is no screen that opens a scheduled post for editing (D-163). */
 const REJECTED_HINT = 'Retry sends the same text again. To change the text, skip this post and write it again in Schedule.';
 
-const NEVER_SENT_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH']);
-const IN_FLIGHT_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ESOCKETTIMEDOUT', 'EPIPE', 'UND_ERR_SOCKET', 'ECONNABORTED']);
+const NEVER_SENT_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+const IN_FLIGHT_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ESOCKETTIMEDOUT', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'ECONNABORTED']);
 
 function failure(
   raw: RawResponse,

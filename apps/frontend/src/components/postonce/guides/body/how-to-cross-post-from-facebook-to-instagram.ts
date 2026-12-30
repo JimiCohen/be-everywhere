@@ -1,5 +1,5 @@
 // The words of one guide (D-188). Changed words need a new `updated` day in guides.ts.
-export default `<p>You can cross post from Facebook to Instagram for free, and the route depends on where you post from. On a personal profile, start a post in the Facebook phone app, tap Instagram below your name and turn sharing on. For a Facebook Page, use Meta Business Suite, which publishes to both from one screen. Posts with more than ten photos, several videos or photos of different sizes will not cross over from the phone app. Our scheduler, Be Everywhere, does not support Facebook or Instagram, so every step below is in Meta's own tools.</p>
+export default `<p>You can cross post from Facebook to Instagram for free, and the route depends on where you post from. On a personal profile, start a post in the Facebook phone app, tap Instagram below your name and turn sharing on. For a Facebook Page, use Meta Business Suite, which publishes to both from one screen. Posts with more than ten photos, several videos or photos of different sizes will not cross over from the phone app. Our scheduler, Be Everywhere, does not support Facebook, and its Instagram part is not switched on yet, so every step below is in Meta's own tools.</p>
 <h2>Which route fits your account</h2>
 <p>Match the route to the account you are posting from.</p>
 <table><thead><tr><th>You post from</th><th>Use</th><th>Where it works</th></tr></thead><tbody>
@@ -60,7 +60,7 @@ export default `<p>You can cross post from Facebook to Instagram for free, and t
 <h2>Should the two posts be identical?</h2>
 <p>The same idea is fine, but the same words often fit one app badly. Hashtags, tagged names and links behave differently on each. We go through the rules in <a href="https://beeverywhere.org/blog/is-cross-posting-bad">is cross posting bad</a>. To set the time as well, see <a href="https://beeverywhere.org/blog/can-you-schedule-instagram-posts">can you schedule Instagram posts</a>.</p>
 <h2>Where Be Everywhere fits</h2>
-<p>It does not fit this job. Be Everywhere does not support Facebook or Instagram, and we have not announced either one. For these two apps, Meta's free tools are the right choice.</p>
+<p>It does not fit this job. Be Everywhere does not support Facebook, and posting pictures and video to Instagram is built but not switched on yet. For these two apps, Meta's free tools are the right choice.</p>
 <p>What we are building is for text posts on Bluesky, X, LinkedIn (personal profiles), Mastodon and Telegram. Mastodon works today. The other four are built and still being switched on. If your posts need to go beyond Meta's apps, <a href="https://beeverywhere.org/blog/how-to-post-to-all-social-media-at-once">how to post to all social media at once</a> compares the ways to do it today.</p>
 <h2>Related questions</h2>
 <h3>Why is my Facebook post not showing on Instagram?</h3>

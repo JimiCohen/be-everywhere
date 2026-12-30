@@ -122,6 +122,8 @@ const Format = z
     safeZone: sourced(SafeZone).optional(),
     /** account types allowed, e.g. ["business"] for Instagram Stories */
     accountTypes: strList.optional(),
+    /** the platform crops every item to the shape of the first one */
+    sameAspect: bool.optional(),
     captionSupported: bool.optional(),
   })
   .strict();
@@ -151,6 +153,8 @@ export const PlatformProfile = z
     fields: z.record(TextField).default({}),
     hashtags: z.object({ max: num.optional(), maxLength: num.optional() }).strict().default({}),
     mentions: z.object({ max: num.optional() }).strict().default({}),
+    /** other accounts that can be invited to share one post */
+    collaborators: z.object({ max: num }).strict().optional(),
     links: z
       .object({ max: num.optional(), clickableInCaption: bool.optional() })
       .strict()
@@ -185,6 +189,8 @@ export const PlatformProfile = z
         review: sourced(z.string()),
         /** what happens to posts before review passes, e.g. "private only" */
         beforeApproval: sourced(z.string()).optional(),
+        /** the same for the person who posts, in a few plain words, only while it holds: taken out once the platform approves our app (D-202) */
+        seenBy: sourced(z.string().max(48)).optional(),
       })
       .strict(),
   })

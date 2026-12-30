@@ -9,6 +9,8 @@ export interface ScheduleChannelItem {
   platformName: string;
   canPublish: boolean;
   ready: boolean;
+  /** who sees posts made there, while that is not everyone (AR-3.6) */
+  seenBy: string | null;
   /** where the platform hides the rest behind "more", from the profile; null when no source gives one */
   fold: Fold;
   /** the kinds of media that can be posted there; none = text only */
@@ -67,12 +69,20 @@ export interface ScheduledItem {
   localTime: string | null;
   timeZone: string | null;
   permalink: string | null;
+  /** the people invited to share the post, without @ */
+  collaborators: string[];
   costUsd: number;
   reason: string | null;
   /** waiting for another try: by itself after an error, or now because the owner pressed retry */
   retry: 'automatic' | 'now' | null;
   /** an earlier try reached the platform or may have, whatever happens now */
   mayBeLive: boolean;
+}
+
+/** As the server passes on the platform's answer about one invitation. */
+export interface CollaboratorStatus {
+  name: string;
+  status: 'accepted' | 'waiting' | 'not_listed';
 }
 
 export type VariantStatus = 'ready' | 'needs_confirmation' | 'needs_attention';
@@ -214,6 +224,16 @@ export const cancelConfirm = (item: ScheduledItem) => ({
   yes: 'Yes, cancel it',
   no: 'No, keep it',
 });
+
+/** The platform can say what became of the invitations once the post is seen live. */
+export const invitationsToAsk = (item: ScheduledItem) => item.state === 'verified' && item.collaborators.length > 0;
+
+/** One invitation in plain words. */
+export function collaboratorWords({ name, status }: CollaboratorStatus, platformName: string): string {
+  if (status === 'accepted') return `@${name} accepted. The post is on their profile too.`;
+  if (status === 'waiting') return `@${name} is invited and has not accepted yet.`;
+  return `${platformName} shows no invitation for @${name}. They may have declined it, or they do not allow it.`;
+}
 
 const MOVING_STATES = ['publishing', 'processing', 'published'];
 const SOON_MS = 2 * 60_000;

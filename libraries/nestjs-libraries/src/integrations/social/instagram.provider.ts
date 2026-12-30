@@ -53,17 +53,20 @@ export class InstagramProvider
   pageRequiredToPost = true;
   noRefreshBeforeCall = true;
   toolTip = 'Instagram must be business and connected to a Facebook page';
+  // PostOnce D-201: only what publishing, reading back and collaborators use
   scopes = [
     'instagram_basic',
     'pages_show_list',
     'pages_read_engagement',
     'business_management',
     'instagram_content_publish',
-    'instagram_manage_comments',
-    'instagram_manage_insights',
   ];
-  // automations: page webhooks and private replies to comments
-  optionalScopes = ['pages_manage_metadata', 'instagram_manage_messages'];
+  // automations: page webhooks, public and private replies to comments
+  optionalScopes = [
+    'pages_manage_metadata',
+    'instagram_manage_messages',
+    'instagram_manage_comments',
+  ];
   override maxConcurrentJob = 400;
   editor = 'normal' as const;
   dto = InstagramDto;
@@ -464,7 +467,7 @@ export class InstagramProvider
     if (body.indexOf('param collaborators is not allowed') > -1) {
       return {
         type: 'bad-body' as const,
-        value: 'Collaborators are not allowed for carousel',
+        value: 'Instagram did not accept collaborators on this post',
       };
     }
 

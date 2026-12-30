@@ -129,12 +129,13 @@ export class ComposeService {
         out.push(this.notWritten(base, 'text', `${BRAND.name} has no playbook for ${profile.displayName} yet, so it cannot adapt the caption. Write this version yourself.`));
         continue;
       }
-      const picked = pickMedia(ordered, channel.platform, profile);
+      const picked = pickMedia(ordered, channel.platform, profile, this._adapters.get(channel.platform)?.mediaFormats);
       if ('problem' in picked) {
         out.push(this.notWritten(base, picked.format, picked.problem));
         continue;
       }
       const handles = handlesFor(channel.platform);
+      const accountTypes = this._adapters.get(channel.platform)?.accountTypes;
       runnable.push({
         integrationId: channel.id,
         media: picked.preview,
@@ -147,7 +148,7 @@ export class ComposeService {
           playbook,
           intent: input.intent ?? 'value_first',
           media: picked.info,
-          options: {},
+          options: accountTypes ? { accountTypes } : {},
           ownerFields: {},
           handles: handles.handles,
           knownHandles: handles.knownHandles,

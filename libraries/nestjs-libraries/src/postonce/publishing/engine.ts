@@ -250,16 +250,20 @@ export class PublishingEngine {
       return { status: 'failed' };
     }
 
-    if (!(await this.store.markCallStarted(targetId, claimId, attemptId, this.clock()))) {
-      return { status: 'claim_lost' };
-    }
+    let lost = false;
+    const sending = async () => {
+      lost = !(await this.store.markCallStarted(targetId, claimId, attemptId, this.clock()));
+      return !lost;
+    };
+    if (!adapter.preparesFirst && !(await sending())) return { status: 'claim_lost' };
 
     let result: PublishResult;
     try {
-      result = await adapter.publish(req);
+      result = await adapter.publish(req, sending);
     } catch (e) {
       result = { kind: 'failed', failure: classifyThrown(e, name) };
     }
+    if (lost) return { status: 'claim_lost' };
     return this.applyResult(target, claimId, attemptId, result, adapter);
   }
 
@@ -271,10 +275,10 @@ export class PublishingEngine {
     return { sendBy: new Date(Math.max(due, asked) + LATE_LIMIT_MS), since: asked > due ? 'your retry' : 'its time' };
   }
 
-  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false, hint = UNCLEAR_HINT(this.adapters.displayName(t.platform))) {
+  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false, hint = UNCLEAR_HINT(this.adapters.displayName(t.platform)), refusal?: string) {
     const name = this.adapters.displayName(t.platform);
     const reason = mayStillLand
-      ? `The attempt to post to ${name} was interrupted. ${name} has no post from it yet, but it may still appear.`
+      ? `${refusal ?? `The attempt to post to ${name} was interrupted.`} ${name} has no post from it yet, but it may still appear.`
       : `${BRAND.name} cannot tell whether ${name} published this post.`;
     const userHint = mayStillLand ? `Check your ${name} profile in a few minutes. If the post is there, mark it as posted; if not, retry.` : hint;
     await this.move({
@@ -325,8 +329,10 @@ export class PublishingEngine {
         return this.applyResult(t, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform after an unclear error');
       }
       if (!found.certain) return this.unclear(t, claimId, attemptId, f.raw, 'publishing');
+      // Refused, but this platform's refusals do not prove that nothing went out: it may still appear, and sending again is for a person to decide.
+      if (f.class === 'permanent') return this.unclear(t, claimId, attemptId, f.raw, 'publishing', true, undefined, f.reason);
       // certainly absent: a normal transient retry, marked unknown so the next claim asks again first
-      return this.retryOrFail(t, claimId, attemptId, { ...f, class: 'transient' }, 'unknown', now);
+      return this.retryOrFail(t, claimId, attemptId, f, 'unknown', now);
     }
     return this.retryOrFail(t, claimId, attemptId, f, f.class, now);
   }

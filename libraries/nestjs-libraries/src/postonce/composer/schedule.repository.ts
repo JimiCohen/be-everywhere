@@ -165,6 +165,22 @@ export class ScheduleRepository {
     return [...open, ...others].sort((a, b) => (b.dueAt?.getTime() ?? Infinity) - (a.dueAt?.getTime() ?? Infinity));
   }
 
+  /** One post of the organization, with what a question about it at the platform needs. */
+  externalPost(organizationId: string, id: string) {
+    return this._target.model.publishTarget.findFirst({
+      where: { id, organizationId, variant: { deletedAt: null } },
+      select: {
+        id: true,
+        postId: true,
+        integrationId: true,
+        idempotencyKey: true,
+        approvedContentHash: true,
+        externalId: true,
+        integration: { select: { providerIdentifier: true } },
+      },
+    });
+  }
+
   private rows(organizationId: string, state: Prisma.EnumPublishTargetStateFilter, take?: number) {
     return this._target.model.publishTarget.findMany({
       where: { organizationId, state, variant: { deletedAt: null } },
@@ -183,6 +199,7 @@ export class ScheduleRepository {
         verifiedAt: true,
         integration: { select: { name: true, picture: true, providerIdentifier: true } },
         variant: { select: { fields: true, costEstimateUsd: true } },
+        post: { select: { settings: true } },
         attempts: { orderBy: { startedAt: 'desc' }, take: 1, select: { reason: true, userHint: true } },
         externalId: true,
         _count: { select: { attempts: { where: { outcome: { in: [...MAY_BE_LIVE] } } } } },

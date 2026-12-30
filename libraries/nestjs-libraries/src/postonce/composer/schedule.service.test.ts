@@ -195,3 +195,26 @@ describe('D-163 the list says whether a waiting post is being tried again, and w
     expect(items.map((i) => i.mayBeLive)).toEqual([false, true, true]);
   });
 });
+
+describe('IG-9 the invitations of a post', () => {
+  const target = { id: 't', postId: 'p', integrationId: 'ig', idempotencyKey: 'k', approvedContentHash: null, externalId: '1799', integration: { providerIdentifier: 'instagram' } };
+  const make = (statuses: () => Promise<unknown>, row: unknown = target) => {
+    const repo = { externalPost: async (org: string) => (org === 'org_a' ? row : null) };
+    const adapters = { get: () => ({ collaborators: { names: () => [], statuses } }), displayName: () => 'Instagram' };
+    return new ScheduleService(repo as never, adapters as never, {} as never, {} as never, {} as never, {} as never);
+  };
+
+  it('IG-9 AR-0.1 they are read for a post of the own workspace only', async () => {
+    const answer = [{ name: 'grove.friends', status: 'waiting' }];
+    expect(await make(async () => answer).collaborators('org_a', 't')).toEqual(answer);
+    await expect(make(async () => answer).collaborators('org_b', 't')).rejects.toMatchObject({ status: 404 });
+    await expect(make(async () => answer, { ...target, externalId: null }).collaborators('org_a', 't')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('IG-9 AR-8.5 when Instagram does not answer, the person is told so without the raw error', async () => {
+    const s = make(async () => {
+      throw new Error('secret detail');
+    });
+    await expect(s.collaborators('org_a', 't')).rejects.toMatchObject({ status: 502, message: 'Instagram did not say what became of the invitations. Try again in a minute.' });
+  });
+});

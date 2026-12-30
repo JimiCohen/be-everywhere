@@ -37,6 +37,12 @@ export class PostOnceScheduleController {
     return { ok: true };
   }
 
+  /** Who accepted the invitation to share a post that is out, asked at the platform now (D-200). */
+  @Get('/:id/collaborators')
+  collaborators(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._schedule.collaborators(org.id, id);
+  }
+
   /** Your channels, and whether PostOnce can publish to each yet. */
   @Get('/channels')
   channels(@GetOrgFromRequest() org: Organization) {

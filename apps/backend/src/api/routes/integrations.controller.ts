@@ -1,3 +1,4 @@
+import { channelNotes } from '@gitroom/nestjs-libraries/postonce/connections/channel-notes';
 import dayjs from 'dayjs';
 import {
   BadRequestException,
@@ -159,6 +160,7 @@ export class IntegrationsController {
               findIntegration
             ),
             refreshNeeded: p.refreshNeeded,
+            notes: channelNotes(p.providerIdentifier),
             isCustomFields: !!findIntegration.customFields,
             isChromeExtension: !!findIntegration.isChromeExtension,
             ...(findIntegration.customFields

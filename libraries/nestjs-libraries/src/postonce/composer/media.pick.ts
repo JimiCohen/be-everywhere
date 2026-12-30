@@ -7,15 +7,27 @@ export type MediaRow = Awaited<ReturnType<ComposeRepository['media']>>[number];
 export type MediaPreview = { mediaId: string; kind: MediaInfo['kind']; url: string };
 export type MediaPick = { format: FormatId; info: MediaInfo[]; preview: MediaPreview[] } | { format: string; problem: string };
 
+/** Used by the browser too, so this file imports nothing from the server. What a post with this media is on a platform: `has` says which formats it takes there. */
+export function formatFor(kind: MediaInfo['kind'], count: number, has: (format: FormatId) => boolean): FormatId {
+  if (kind === 'video') return !has('video') && has('reel') ? 'reel' : 'video';
+  return count > 1 && has('carousel') ? 'carousel' : 'image';
+}
+
 /** The format and the platform's own version of each file, for compose and for Schedule: from finished renditions only, by ID (AR-4.7). */
-export function pickMedia(media: MediaRow[], platform: string, { displayName: name, formats }: Pick<PlatformProfile, 'displayName' | 'formats'>): MediaPick {
+export function pickMedia(
+  media: MediaRow[],
+  platform: string,
+  { displayName: name, formats }: Pick<PlatformProfile, 'displayName' | 'formats'>,
+  /** the formats with media its publisher takes */
+  takes: readonly FormatId[] = [],
+): MediaPick {
   if (!media.length) {
-    if (!formats.text) return { format: 'text', problem: `${name} does not take text alone. Add a video to your post.` };
+    if (!formats.text) return { format: 'text', problem: `${name} does not take text alone. Add ${takes.includes('image') ? 'a picture or a video' : 'a video'} to your post.` };
     return { format: 'text', info: [], preview: [] };
   }
   const kinds = new Set(media.map((m) => (m.type === 'video' ? 'video' : 'image')));
   if (kinds.size > 1) return { format: 'text', problem: 'Use pictures or one video, not both, in one post.' };
-  const format: FormatId = kinds.has('video') ? 'video' : 'image';
+  const format = formatFor(kinds.has('video') ? 'video' : 'image', media.length, (f) => !!formats[f] && takes.includes(f));
   if (!formats[format]) {
     const problem = formats.text
       ? `${name} takes text only here. Remove the media or leave ${name} out of this post.`

@@ -59,6 +59,8 @@ const aspect = (m: MediaInfo) => m.width / m.height;
 /** Profile lists may use wildcards such as "video/*". */
 const mimeAccepted = (accepted: string[], mime: string) =>
   accepted.some((a) => a === mime || (a.endsWith('/*') && mime.startsWith(a.slice(0, -1))));
+/** how far an item's ratio may be from the first one's: whole pixels cannot hit a ratio exactly */
+const SAME_SHAPE = 0.01;
 const EPS = 0.001;
 
 // ---------- automatic changes ----------
@@ -135,9 +137,10 @@ function checkFormat(v: VariantInput, ctx: ValidationContext): Issue[] {
     out.push({ ruleId: id, severity: 'block', message: `Needs at least ${fmt.minItems.value} media items, has ${n}.` });
   if (fmt.maxItems && n > fmt.maxItems.value)
     out.push({ ruleId: id, severity: 'block', message: `Takes at most ${fmt.maxItems.value} media items, has ${n}.` });
-  if (fmt.accountTypes && !v.options.accountType)
+  const accountTypes = v.options.accountTypes ?? (v.options.accountType ? [v.options.accountType] : []);
+  if (fmt.accountTypes && !accountTypes.length)
     out.push({ ruleId: id, severity: 'confirm', message: `${v.format} needs a ${fmt.accountTypes.value.join(' or ')} account; the account type is not known yet.` });
-  else if (fmt.accountTypes && v.options.accountType && !fmt.accountTypes.value.includes(v.options.accountType))
+  else if (fmt.accountTypes && !accountTypes.every((t) => fmt.accountTypes!.value.includes(t)))
     out.push({ ruleId: id, severity: 'block', message: `${v.format} needs a ${fmt.accountTypes.value.join(' or ')} account.` });
   if (ctx.profile.mixImagesAndVideo?.value === false && v.media.some((m) => m.kind === 'image') && v.media.some((m) => m.kind === 'video'))
     out.push({ ruleId: `${ctx.rulePrefix}-F-mix`, severity: 'block', message: 'Photos and video cannot be mixed in one post here.' });
@@ -214,6 +217,8 @@ function checkMedia(v: VariantInput, ctx: ValidationContext): Issue[] {
       return;
     }
     const ar = aspect(m);
+    if (i && fmt.sameAspect?.value && Math.abs(ar / aspect(v.media[0]) - 1) > SAME_SHAPE)
+      block(i, `Item ${i + 1} has another shape than the first one, and ${ctx.profile.displayName} would cut it to that shape. Make its version again.`);
     if (m.kind === 'image' && fmt.images) {
       const r = fmt.images;
       if (!mimeAccepted(r.mimeTypes.value, m.mime)) block(i, `${m.mime} is not accepted; use ${r.mimeTypes.value.join(', ')}.`);

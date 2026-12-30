@@ -31,9 +31,11 @@ import {
   type ScheduledItem,
   type SchedulePlan,
 } from './schedule';
+import { Collaborators } from './collaborators.component';
 import { ChannelCard } from './channel-card.component';
 import { useScheduledPosts } from './calendar-state.component';
 import { missingChoice } from './posting-screens';
+import { ChannelChoice } from './channel-choice.component';
 import { MasterPost, useComposeStatus, type MasterMedia } from './master-post.component';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -88,6 +90,7 @@ const ScheduledRow: FC<{ item: ScheduledItem; onChanged: () => Promise<unknown> 
         </div>
       </div>
       <div className="text-[13px] opacity-70 line-clamp-2 whitespace-pre-wrap">{item.caption}</div>
+      <Collaborators item={item} />
       {note ? <div className="text-[13px]">{note.text}</div> : null}
       {note?.link ? (
         <Link className="text-[13px] underline self-start" href={note.link.href}>
@@ -237,24 +240,14 @@ export const ScheduleComponent: FC = () => {
         </div>
       ) : (
         <div className="flex flex-wrap gap-[8px]">
-          {channels.data.map((c) => {
-            const usable = c.canPublish && c.ready;
-            return (
-              <label
-                key={c.id}
-                className={clsx('flex items-center gap-[6px] text-[13px] border border-newTableBorder rounded-[8px] px-[10px] h-[38px]', usable ? 'cursor-pointer' : 'opacity-50')}
-                title={!c.canPublish ? `${BRAND.name} cannot publish here yet.` : !c.ready ? 'Reconnect this channel first.' : ''}
-              >
-                <input
-                  type="checkbox"
-                  disabled={!usable}
-                  checked={!!drafts[c.id]?.selected}
-                  onChange={(e) => update(c.id, { ...(drafts[c.id] ?? emptyDraft()), selected: e.target.checked })}
-                />
-                {c.platformName} · {c.name}
-              </label>
-            );
-          })}
+          {channels.data.map((c) => (
+            <ChannelChoice
+              key={c.id}
+              channel={c}
+              checked={!!drafts[c.id]?.selected}
+              onChange={(selected) => update(c.id, { ...(drafts[c.id] ?? emptyDraft()), selected })}
+            />
+          ))}
         </div>
       )}
 

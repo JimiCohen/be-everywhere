@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, composeWords, defaultLocalTime, foldPreview, formatUsd, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
+import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
 
 const d = (over: Partial<Draft> = {}): Draft => ({ selected: true, caption: '', confirmations: [], locked: false, approvedHash: null, generated: null, ...over });
 
@@ -149,6 +149,7 @@ describe('D-163 the list of posts says where each one stands, without a reload',
     localTime: '2027-01-15T10:01',
     timeZone: 'Europe/London',
     permalink: null,
+    collaborators: [],
     costUsd: 0,
     reason: null,
     retry: null,
@@ -203,6 +204,15 @@ describe('D-163 the list of posts says where each one stands, without a reload',
       expect(rowNote(row({ state, reason: 'an old reason from an earlier try' }))).toBeNull();
     }
     for (const state of ['failed', 'needs_attention']) expect(JSON.stringify(rowNote(row({ state })))).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('IG-9 the invitations are asked for only once the post is seen live, and each answer is in plain words', () => {
+    expect(invitationsToAsk(row({ state: 'verified', collaborators: ['grove.friends'] }))).toBe(true);
+    expect(invitationsToAsk(row({ state: 'verified' }))).toBe(false);
+    for (const state of ['scheduled', 'publishing', 'published', 'failed', 'skipped']) expect(invitationsToAsk(row({ state, collaborators: ['grove.friends'] }))).toBe(false);
+    expect(collaboratorWords({ name: 'a', status: 'accepted' }, 'Instagram')).toMatch(/@a accepted/);
+    expect(collaboratorWords({ name: 'a', status: 'waiting' }, 'Instagram')).toMatch(/has not accepted yet/);
+    expect(collaboratorWords({ name: 'a', status: 'not_listed' }, 'Instagram')).toMatch(/Instagram shows no invitation for @a/);
   });
 
   it('AR-2.10 the list reloads itself every few seconds while a post is about to go out, going out, or being checked', () => {

@@ -58,7 +58,7 @@ export default `<p>There is no single best time to post on social media. Three l
 <p>Check the clock too. LinkedIn works from your device's time zone when you schedule, so if most of your customers live elsewhere, convert the hour first.</p>
 <h2>How Be Everywhere treats timing</h2>
 <p>Be Everywhere is the scheduler we are building. It is built to work from the time you set: you write a post, pick the accounts it should go to and choose the hour. Mastodon is the only platform that works so far. We do not suggest an hour or claim that one beats another.</p>
-<p>Instagram, Facebook and YouTube are not on our list, and our video posting to TikTok is built and not switched on yet. For those four, the free tools above are the place to start.</p>
+<p>Facebook and YouTube are not supported, and our posting to Instagram and TikTok is built and not switched on yet. For those four, the free tools above are the place to start.</p>
 <h2>Related questions</h2>
 <h3>When is the best time to post on Instagram?</h3>
 <p>Buffer says Thursday at 9 a.m. Sprout Social says Tuesday and Wednesday from about midday into the evening. Hootsuite gives several windows, including Monday from 3 to 9 p.m. and Tuesday from 3 to 7 p.m., so those two overlap on Tuesday from 3 to 7 p.m. Your own insights are a better guide once you have 100 followers. To set the time in advance, see <a href="https://beeverywhere.org/blog/can-you-schedule-instagram-posts">can you schedule Instagram posts</a>.</p>

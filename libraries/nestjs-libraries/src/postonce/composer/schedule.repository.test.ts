@@ -173,3 +173,13 @@ describe('AR-2.3 a skipped or moved target frees its schedule key', () => {
     expect(await transitionData('publishing')).not.toHaveProperty('scheduleKey');
   });
 });
+
+describe('D-200 the post a question about its invitations is for', () => {
+  it('AR-0.1 it is looked up by its ID and the workspace together', async () => {
+    const asked: { where: object }[] = [];
+    const target = { model: { publishTarget: { findFirst: async (q: { where: object }) => (asked.push(q), null) } } };
+    const repo = Object.assign(Object.create(ScheduleRepository.prototype), { _target: target }) as ScheduleRepository;
+    expect(await repo.externalPost('org_a', 't1')).toBeNull();
+    expect(asked[0].where).toMatchObject({ id: 't1', organizationId: 'org_a' });
+  });
+});

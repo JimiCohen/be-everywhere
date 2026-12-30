@@ -7,6 +7,8 @@ import { useMediaDirectory } from '@gitroom/react/helpers/use.media.directory';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { Button } from '@gitroom/react/form/button';
 import { showMediaBox } from '@gitroom/frontend/components/media/media.component';
+import { timer } from '@gitroom/helpers/utils/timer';
+import { formatFor } from '@gitroom/nestjs-libraries/postonce/composer/media.pick';
 import { composeWords, type ScheduleChannelItem } from './schedule';
 
 export interface MasterMedia {
@@ -21,6 +23,7 @@ interface RenditionRow {
   progress: number;
   publicUrl: string | null;
   issues: { message: string }[] | null;
+  probe: { info?: { width: number; height: number } } | null;
 }
 
 export const useComposeStatus = () => {
@@ -45,50 +48,75 @@ const useRenditions = (mediaId: string, building: boolean) => {
   );
 };
 
+/** The time a version job has to start before its state is believed. */
+const START_MS = 6000;
+
 const isVideo = (path: string) => /\.(mp4|mov|m4v|webm)$/i.test(path);
 
 /** One picked file and its per-platform versions (Phase 3 renditions). */
-const MediaItem: FC<{ media: MasterMedia; channels: ScheduleChannelItem[]; onRemove: () => void }> = ({ media, channels, onRemove }) => {
+const MediaItem: FC<{ media: MasterMedia; first: MasterMedia; count: number; channels: ScheduleChannelItem[]; onRemove: () => void }> = ({
+  media,
+  first,
+  count,
+  channels,
+  onRemove,
+}) => {
   const fetch = useFetch();
   const toaster = useToaster();
   const directory = useMediaDirectory();
   const [building, setBuilding] = useState(false);
+  const [starting, setStarting] = useState(false);
   const renditions = useRenditions(media.id, building);
-  const format = isVideo(media.path) ? 'video' : 'image';
+  const firstRenditions = useRenditions(first.id, false);
+  const kind = isVideo(media.path) ? 'video' : 'image';
+  const targets = channels.map((c) => ({ channel: c, platform: c.platform, format: formatFor(kind, count, (f) => c.mediaFormats.includes(f)) }));
+  const versionOf = (list: RenditionRow[] | undefined, t: { platform: string; format: string }) => list?.find((r) => r.platform === t.platform && r.format === t.format);
+  // every picture of a carousel gets the shape of the first one, so the first one's version comes first
+  const shaped = targets.map(({ platform, format }) => {
+    if (format !== 'carousel' || media.id === first.id) return { platform, format };
+    const made = versionOf(firstRenditions.data, { platform, format });
+    const size = made?.status === 'completed' ? made.probe?.info : undefined;
+    return size ? { platform, format, aspect: size.width / size.height } : null;
+  });
+  const waitsForFirst = shaped.includes(null);
   const running = building || (renditions.data?.some((r) => r.status === 'pending' || r.status === 'running') ?? false);
 
   const build = useCallback(async () => {
     setBuilding(true);
+    setStarting(true);
     const res = await fetch(`/postonce/media/${media.id}/renditions`, {
       method: 'POST',
-      body: JSON.stringify({ targets: channels.map((c) => ({ platform: c.platform, format })) }),
+      body: JSON.stringify({ targets: shaped }),
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       toaster.show(body?.message || 'The versions could not be started. Try again in a minute.', 'warning');
       setBuilding(false);
+      setStarting(false);
       return;
     }
+    // a finished version that is made again still counts as finished until the job has picked it up
+    await timer(START_MS);
     await renditions.mutate();
-  }, [fetch, media.id, channels, format, toaster, renditions]);
+    setStarting(false);
+  }, [fetch, media.id, shaped, toaster, renditions]);
 
   // keep polling until every channel's version has finished one way or the other
-  const settled = channels.every((c) =>
-    renditions.data?.some((r) => r.platform === c.platform && r.format === format && ['completed', 'failed', 'paused', 'cancelled'].includes(r.status))
-  );
+  const settled = targets.every((t) => ['completed', 'failed', 'paused', 'cancelled'].includes(versionOf(renditions.data, t)?.status ?? ''));
   useEffect(() => {
-    if (building && settled) setBuilding(false);
-  }, [building, settled]);
+    if (building && !starting && settled) setBuilding(false);
+  }, [building, starting, settled]);
 
   return (
     <div className="flex flex-col gap-[6px] border border-newTableBorder rounded-[8px] p-[10px] w-[220px]">
-      {format === 'video' ? (
+      {kind === 'video' ? (
         <video className="w-full h-[120px] object-cover rounded-[6px]" src={directory.set(media.path)} muted />
       ) : (
         <img className="w-full h-[120px] object-cover rounded-[6px]" src={directory.set(media.path)} alt="" />
       )}
-      {channels.map((c) => {
-        const r = renditions.data?.find((x) => x.platform === c.platform && x.format === format);
+      {targets.map((t) => {
+        const c = t.channel;
+        const r = versionOf(renditions.data, t);
         const label = !r
           ? 'not made yet'
           : r.status === 'completed'
@@ -102,8 +130,9 @@ const MediaItem: FC<{ media: MasterMedia; channels: ScheduleChannelItem[]; onRem
           </div>
         );
       })}
+      {waitsForFirst ? <div className="text-[12px] opacity-80">Make the versions of the first picture first. The others get its shape.</div> : null}
       <div className="flex gap-[6px]">
-        <Button secondary className="!h-[32px] text-[12px]" disabled={!channels.length || running} loading={running} onClick={build}>
+        <Button secondary className="!h-[32px] text-[12px]" disabled={!channels.length || running || waitsForFirst} loading={running} onClick={build}>
           Make versions
         </Button>
         <Button secondary className="!h-[32px] text-[12px]" onClick={onRemove}>
@@ -138,7 +167,7 @@ export const MasterPost: FC<{
     />
     <div className="flex flex-wrap gap-[8px]">
       {media.map((m) => (
-        <MediaItem key={m.id} media={m} channels={channels} onRemove={() => onMedia(media.filter((x) => x.id !== m.id))} />
+        <MediaItem key={m.id} media={m} first={media[0]} count={media.length} channels={channels} onRemove={() => onMedia(media.filter((x) => x.id !== m.id))} />
       ))}
     </div>
     <div className="flex flex-wrap items-center gap-[12px]">

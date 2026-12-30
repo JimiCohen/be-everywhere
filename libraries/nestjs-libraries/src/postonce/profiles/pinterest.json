@@ -447,6 +447,12 @@
       "source": "https://developers.pinterest.com/docs/key-concepts/access-tiers.md",
       "verified": "2026-12-15",
       "status": "official"
+    },
+    "seenBy": {
+      "value": "Only you can see your Pins for now",
+      "source": "https://developers.pinterest.com/docs/key-concepts/access-tiers.md",
+      "verified": "2026-12-30",
+      "status": "official"
     }
   }
 }

@@ -193,7 +193,7 @@ export class RenditionRepository {
   listForMedia(organizationId: string, mediaId: string) {
     return this._rendition.model.rendition.findMany({
       where: { organizationId, mediaId },
-      orderBy: [{ platform: 'asc' }, { format: 'asc' }, { part: 'asc' }],
+      orderBy: [{ platform: 'asc' }, { format: 'asc' }, { part: 'asc' }, { profileVersion: 'desc' }],
     });
   }
 }

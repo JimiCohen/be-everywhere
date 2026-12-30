@@ -381,6 +381,12 @@
       "verified": "2026-12-25",
       "status": "official",
       "note": "Get-started page confirms: 'All content that unaudited apps post is restricted to private viewing.'"
+    },
+    "seenBy": {
+      "value": "Only you can see your posts for now",
+      "source": "https://developers.tiktok.com/doc/content-sharing-guidelines",
+      "verified": "2026-12-30",
+      "status": "official"
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "platform": "instagram",
   "displayName": "Instagram",
-  "profileVersion": 1,
+  "profileVersion": 2,
   "docs": [
     {
       "url": "https://developers.facebook.com/docs/instagram-platform/content-publishing",
@@ -27,6 +27,21 @@
       "url": "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login",
       "title": "Instagram API with Facebook Login",
       "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "title": "IG User Media (reference, page updated 28 Sep 2026)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/collaborators",
+      "title": "IG Media Collaborators (reference, page updated 18 Aug 2025)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/documentation/instagram-platform/overview",
+      "title": "Instagram Platform: Overview (page updated 29 Oct 2026)",
+      "read": "2026-12-30"
     }
   ],
   "caption": {
@@ -69,6 +84,15 @@
       "verified": "2026-12-15",
       "status": "official",
       "note": "'20 @ tags' per caption."
+    }
+  },
+  "collaborators": {
+    "max": {
+      "value": 3,
+      "source": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "verified": "2026-12-30",
+      "status": "official",
+      "note": "'For Feed image, Reels and Carousels only. A list of up to 3 instagram usernames as collaborators on an ig media. Not supported for Stories.' The IG Media Collaborators page says up to 5; the page for creating a post counts, and 3 is the safe reading. Facebook Login only (overview). On a carousel it goes on the carousel container, not on its items."
     }
   },
   "links": {
@@ -189,6 +213,13 @@
         "status": "official",
         "note": "'Carousels are limited to 20 images, videos, or a mix of the two.' All items are cropped to the first item's aspect ratio (default 1:1). Counts as one post against the publishing limit."
       },
+      "sameAspect": {
+        "value": true,
+        "source": "https://developers.facebook.com/docs/instagram-platform/content-publishing",
+        "verified": "2026-12-30",
+        "status": "official",
+        "note": "Every item of a carousel is cropped to the shape of the first one (1:1 by default), so each version is made in the first one's shape and nothing is cut."
+      },
       "images": {
         "mimeTypes": {
           "value": [
@@ -243,6 +274,13 @@
     },
     "reel": {
       "kind": "video",
+      "maxItems": {
+        "value": 1,
+        "source": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media",
+        "verified": "2026-12-30",
+        "status": "official",
+        "note": "A Reel container has one video_url."
+      },
       "video": {
         "containers": {
           "value": [

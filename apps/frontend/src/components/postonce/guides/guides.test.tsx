@@ -152,6 +152,20 @@ describe('D-188 the words of the guides', () => {
     }
   });
 
+  it('D-151 no guide says we do not support or have not announced a platform that is built', () => {
+    for (const { slug, words } of all) {
+      // what stands right behind "not support" or "not announced", and right before "is not supported"
+      const refused = [
+        ...[...words.matchAll(/not (?:support|announced) ([^.,;"]*)/gi)].map((m) => m[1]),
+        ...[...words.matchAll(/([^.,;"]{0,60}) (?:is|are) not supported/gi)].map((m) => m[1]),
+      ];
+      for (const platform of LIVE_PLATFORMS) {
+        const name = platform === 'x' ? /\bX\b/ : new RegExp(platform, 'i');
+        expect(refused.filter((part) => name.test(part)), slug).toEqual([]);
+      }
+    }
+  });
+
   it('D-188 no guide offers a price, a free plan, a trial or a sign-up for us, and each says accounts are not open', () => {
     for (const { slug, words } of all) {
       expect(words, slug).toMatch(/New accounts are not open yet/);

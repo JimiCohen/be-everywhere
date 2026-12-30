@@ -15,6 +15,7 @@ Cadence: 3 to 5 feed posts a week, 1 to 3 Stories a day.
 | IG-6 | DEFAULT | No raw URL in a feed caption. Use a bio reference or a DM keyword call to action. "Link in bio" is allowed here and only here. | Doc B |
 | IG-7 | DEFAULT | Alt text on every image. | Doc B (Instagram SEO) |
 | IG-8 | SOFT | No claim of a "first 90 minutes" window or a fixed send multiplier. Instagram has confirmed neither. | Mosseri Q&A, 23 Oct 2026 |
+| IG-9 | HARD | Collaborators: at most 3 usernames per post, on a feed picture, a Reel or a carousel, never on a Story. Each person gets an invitation; the post shows on their profile only after they accept. Offered by Meta only for accounts connected through Facebook Login. | IG User Media reference and overview, read 30 Dec 2026 |
 
 ## Formats
 

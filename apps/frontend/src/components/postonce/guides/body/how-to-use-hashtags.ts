@@ -48,7 +48,7 @@ export default `<p>To use a hashtag, type # straight in front of a word, with no
 </ol>
 <p>Here is an example with a bicycle repair shop that we invented. Its first try was #bike #bikes #love #instagood #monday #repair #shop. That is seven, two over Instagram's limit, and none of them says where the shop is. The better version is #LeedsCycling #BikeRepair. Two tags say who the post is for, and both fit X's advice as well.</p>
 <h2>Where Be Everywhere fits</h2>
-<p>Be Everywhere is the posting tool we are building, and it is not open yet. You write a version of your post for each platform. Each version is checked against that platform's rules, such as length, hashtags and mentions, and nothing is cut or changed without telling you. Mastodon works today. Bluesky, X, LinkedIn (personal profiles) and Telegram are built and still being switched on. Instagram, Facebook and Threads are not on our list, and video to TikTok is built and not switched on yet.</p>
+<p>Be Everywhere is the posting tool we are building, and it is not open yet. You write a version of your post for each platform. Each version is checked against that platform's rules, such as length, hashtags and mentions, and nothing is cut or changed without telling you. Mastodon works today. Bluesky, X, LinkedIn (personal profiles) and Telegram are built and still being switched on. Pictures and video to Instagram and video to TikTok are built and not switched on yet. Facebook and Threads are not supported.</p>
 <h2>Related questions</h2>
 <h3>How many hashtags should I use on Instagram?</h3>
 <p>Between one and five that fit the post. Five is the limit. Announcing it, Instagram said that fewer, more targeted hashtags can do better than many generic ones.</p>

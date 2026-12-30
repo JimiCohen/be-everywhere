@@ -40,6 +40,7 @@ import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
 import { isProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
+import { channelNotes } from '@gitroom/nestjs-libraries/postonce/connections/channel-notes';
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -142,6 +143,8 @@ export class IntegrationManager {
             isChromeExtension: !!p.isChromeExtension,
             // PostOnce D-063: false greys the platform out as "Not set up yet"
             configured: isProviderConfigured(p),
+            // PostOnce D-202: who sees the posts, and whether Schedule can post
+            notes: channelNotes(p.identifier),
             analyticsDays: p.analyticsDays?.() || [],
             ...(p.extensionCookies
               ? { extensionCookies: p.extensionCookies }

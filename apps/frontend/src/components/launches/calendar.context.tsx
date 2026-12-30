@@ -105,6 +105,8 @@ export interface Integrations {
   internalId?: string;
   disabled?: boolean;
   refreshNeeded?: boolean;
+  // PostOnce D-202: what this channel cannot do yet
+  notes?: string[];
   inBetweenSteps: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';
   stripLinks?: boolean;

@@ -499,6 +499,8 @@ export const AddProviderComponent: FC<{
     isChromeExtension?: boolean;
     // PostOnce D-063: false when the server lacks the platform's app credentials
     configured?: boolean;
+    // PostOnce D-202: who sees the posts, and whether Schedule can post
+    notes?: string[];
     extensionCookies?: Array<{
       name: string;
       domain: string;
@@ -779,8 +781,8 @@ export const AddProviderComponent: FC<{
                   : {})}
                 className={clsx(
                   isMobile
-                    ? 'flex-row h-[72px] p-[16px]'
-                    : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
+                    ? 'flex-row min-h-[72px] p-[16px]'
+                    : 'flex-col p-[10px] min-h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
                   'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px]',
                   item.configured === false
                     ? 'opacity-50 cursor-not-allowed'
@@ -809,6 +811,12 @@ export const AddProviderComponent: FC<{
                       {t('not_set_up_yet', 'Not set up yet')}
                     </div>
                   )}
+                  {item.configured !== false &&
+                    item.notes?.map((note) => (
+                      <div key={note} className="text-[11px] leading-[1.2] text-textItemBlur">
+                        {note}
+                      </div>
+                    ))}
                   {!!item.toolTip && item.configured !== false && !isMobile && (
                     <svg
                       width="15"

@@ -24,7 +24,7 @@ export const GUIDES: Guide[] = [
       'You can post to all social media at once with platform cross-posting switches, a scheduler or by hand. See what each costs and why one post rarely fits.',
     role: 'pillar',
     published: '2026-12-25',
-    updated: '2026-12-28',
+    updated: '2026-12-30',
   },
   {
     slug: 'best-time-to-post-on-linkedin',
@@ -42,7 +42,7 @@ export const GUIDES: Guide[] = [
       'No single best time is proven. Buffer, Sprout Social and Hootsuite name different hours. Check when your followers are active, then test two slots.',
     role: 'spoke',
     published: '2026-12-25',
-    updated: '2026-12-27',
+    updated: '2026-12-30',
   },
   {
     slug: 'can-you-schedule-instagram-posts',
@@ -51,7 +51,7 @@ export const GUIDES: Guide[] = [
       'Yes. Any public Instagram account can schedule up to 25 posts a day, 30 days ahead, in the app. For free story scheduling, or a computer, use Meta Business Suite.',
     role: 'spoke',
     published: '2026-12-25',
-    updated: '2026-12-28',
+    updated: '2026-12-30',
   },
   {
     slug: 'does-scheduling-posts-affect-engagement',
@@ -96,7 +96,7 @@ export const GUIDES: Guide[] = [
       'Choose one or two channels, set a number you can keep up, give each day a type of post, write a week at once, then load it into free schedulers.',
     role: 'spoke',
     published: '2026-12-25',
-    updated: '2026-12-27',
+    updated: '2026-12-30',
   },
   {
     slug: 'how-to-cross-post-from-facebook-to-instagram',
@@ -105,7 +105,7 @@ export const GUIDES: Guide[] = [
       'On a personal profile, tap Instagram below your name in the Facebook app. For a Facebook Page, use Meta Business Suite, which is free.',
     role: 'spoke',
     published: '2026-12-25',
-    updated: '2026-12-27',
+    updated: '2026-12-30',
   },
   {
     slug: 'how-to-schedule-linkedin-posts',
@@ -132,7 +132,7 @@ export const GUIDES: Guide[] = [
       'Use few, and only ones that fit the post. Instagram allows 5, Threads counts 1, X recommends 2 at most. A table for nine networks, steps and a checklist.',
     role: 'spoke',
     published: '2026-12-25',
-    updated: '2026-12-27',
+    updated: '2026-12-30',
   },
   {
     slug: 'how-to-write-a-linkedin-post',

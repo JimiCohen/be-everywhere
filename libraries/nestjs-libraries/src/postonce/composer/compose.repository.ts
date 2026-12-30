@@ -23,6 +23,8 @@ export class ComposeRepository {
         alt: true,
         poRenditions: {
           where: { organizationId, part: 0, variant: '' },
+          // after a change of the platform's rules a file has versions of both: the newest is used
+          orderBy: { profileVersion: 'desc' },
           select: { platform: true, format: true, status: true, probe: true, publicUrl: true },
         },
       },

@@ -4,6 +4,7 @@ import { rulePrefix, strategyFor } from '../profiles/strategy';
 import { approvalHash, approvedContentOf } from '../publishing/approval';
 import { InvalidScheduleError, isIanaTimeZone, scheduleFor, type Schedule } from '../publishing/wall-clock';
 import { estimatePostCostUsd, validateVariant } from '../validators/validate';
+import type { PostingChoices } from '../publishing/adapter';
 import type { Change, Issue, VariantInput, VoiceRules } from '../validators/types';
 import { pickMedia, type MediaPick, type MediaPreview, type MediaRow } from './media.pick';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
@@ -92,10 +93,12 @@ export interface PlanContext {
   canPublish: (platform: string) => boolean;
   /** the formats with media its publisher takes; none = text only */
   mediaFormats?: (platform: string) => readonly FormatId[] | undefined;
+  /** the kinds of account its connection lets in, when that is settled (D-200) */
+  accountTypes?: (platform: string) => readonly string[] | undefined;
   /** the picked media, in order, as far as the workspace has them */
   media?: MediaRow[];
   /** per channel ID: what the platform's posting screen makes of the choices (D-183) */
-  posting?: Map<string, { settings: Record<string, unknown>; issues: Issue[] }>;
+  posting?: Map<string, PostingChoices>;
   voice: VoiceRules;
   profile?: (platform: string) => PlatformProfile | undefined;
   /** accounts known per platform from the handle map (ALL-3); null = no map, so handles are asked about */
@@ -149,7 +152,7 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
       problems.push(`${BRAND.name} cannot post pictures or video to ${channel.name} yet. Take it out of this post, or remove the media.`);
       continue;
     }
-    const picked = pickMedia(media, channel.platform, profile);
+    const picked = pickMedia(media, channel.platform, profile, takes);
     if ('problem' in picked) {
       problems.push(`${channel.name}: ${picked.problem}`);
       continue;
@@ -163,7 +166,9 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
 
   const variants = usable.map(({ channel, profile, v, picked }) => {
     const siblings = usable.filter((o) => o.channel.id !== channel.id).map((o) => ({ platform: o.channel.platform, caption: o.v.caption }));
-    const variant: VariantInput = { platform: channel.platform, format: picked.format, caption: v.caption, fields: {}, media: picked.info, options: {} };
+    const posting = ctx.posting?.get(channel.id);
+    const accountTypes = ctx.accountTypes?.(channel.platform);
+    const variant: VariantInput = { platform: channel.platform, format: picked.format, caption: v.caption, fields: {}, media: picked.info, options: accountTypes ? { accountTypes } : {} };
     const report = validateVariant(variant, {
       profile,
       rulePrefix: rulePrefix(channel.platform),
@@ -174,7 +179,6 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
       recentHashes: new Set(),
       knownHandles: ctx.knownHandles ? ctx.knownHandles(channel.platform) : null,
     });
-    const posting = ctx.posting?.get(channel.id);
     const issues = [...report.issues, ...(posting?.issues ?? [])];
     if (report.changes.length) {
       // AR-0.2: the approved text must be the text that posts, so PostOnce shows the change and the owner makes it

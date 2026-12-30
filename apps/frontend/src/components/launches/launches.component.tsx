@@ -341,6 +341,7 @@ export const MenuComponent: FC<
       changeNickName: boolean;
       refreshNeeded?: boolean;
       missingFeatures?: ReconnectFeature[];
+      notes?: string[];
     };
   }
 > = (props) => {
@@ -474,6 +475,12 @@ export const MenuComponent: FC<
         )}
       >
         {integration.name}
+        {/* PostOnce D-202: "connected" alone promises too much */}
+        {integration.notes?.map((note) => (
+          <div key={note} className="text-[11px] text-textItemBlur whitespace-normal">
+            {note}
+          </div>
+        ))}
       </div>
       <Menu
         canChangeProfilePicture={integration.changeProfilePicture}

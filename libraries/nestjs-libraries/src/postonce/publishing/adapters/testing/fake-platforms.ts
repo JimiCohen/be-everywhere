@@ -126,6 +126,11 @@ export class FakeGateway implements UpstreamGateway {
     return this.ids(this.platform.create(this.provider(message), this.clock()));
   }
 
+  async postInSteps(req: PublishRequest, source: PublishSource, message: string, steps: Parameters<UpstreamGateway['postInSteps']>[3]) {
+    await steps.sending();
+    return this.post(req, source, message);
+  }
+
   /** creates the post, then the worker dies before the answer arrives */
   createThenHang() {
     this.next = async (_req, message) => {

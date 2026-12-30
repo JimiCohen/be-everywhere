@@ -16,6 +16,9 @@ const FIXTURES = {
   refused: { code: 'ECONNREFUSED' },
   reset: { code: 'ECONNRESET' },
   timeout: { code: 'ETIMEDOUT' },
+  connectTimeout: { code: 'UND_ERR_CONNECT_TIMEOUT' },
+  answerTimeout: { code: 'UND_ERR_HEADERS_TIMEOUT' },
+  answerCutOff: { code: 'UND_ERR_BODY_TIMEOUT' },
 };
 
 describe('AR-2.9 transient and permanent error classes', () => {
@@ -27,6 +30,9 @@ describe('AR-2.9 transient and permanent error classes', () => {
     ['gatewayTimeout', 'transient', true],
     ['reset', 'transient', true],
     ['timeout', 'transient', true],
+    ['connectTimeout', 'transient', false],
+    ['answerTimeout', 'transient', true],
+    ['answerCutOff', 'transient', true],
     ['unauthorized', 'permanent', false],
     ['forbidden', 'permanent', false],
     ['badRequest', 'permanent', false],

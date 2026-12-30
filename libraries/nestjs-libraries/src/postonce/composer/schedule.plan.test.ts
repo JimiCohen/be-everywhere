@@ -251,3 +251,51 @@ describe('D-182 a post with a finished video', () => {
     expect(planSchedule(post(''), all, tt).ok).toBe(true);
   });
 });
+
+describe('IG-F what a post with pictures or video is on Instagram', () => {
+  const FILE = 'https://files.example/uploads/2027/01/15/version.jpg';
+  const picture = { kind: 'image' as const, mime: 'image/jpeg', bytes: 2048, width: 1080, height: 1350 };
+  const reel = { kind: 'video' as const, mime: 'video/mp4', bytes: 2048, width: 1080, height: 1920, durationSec: 21, fps: 30, videoCodec: 'h264', audioCodec: 'aac' };
+  const file = (id: string, format: string, info: typeof picture | typeof reel) =>
+    ({ id, type: info.kind, alt: 'People planting trees', renditions: [{ platform: 'instagram', format, status: 'completed', probe: { info }, publicUrl: FILE }] }) as unknown as MediaRow;
+  const plan = (media: MediaRow[]) =>
+    planSchedule(
+      { localTime: '2099-01-01T09:00', timeZone: 'UTC', mediaIds: media.map((m) => m.id), variants: [{ integrationId: 'ig', caption: 'Planting day in Kenya', confirmations: [] }] },
+      [channel('ig', 'instagram')],
+      {
+        now: new Date('2027-01-01T00:00:00Z'),
+        canPublish: () => true,
+        mediaFormats: () => ['image', 'carousel', 'reel'],
+        media,
+        posting: new Map([['ig', { settings: { post_type: 'post' }, issues: [] }]]),
+        accountTypes: () => ['business', 'creator'],
+        voice: { bannedChars: [], bannedPhrases: [] },
+      },
+    );
+
+  it('IG-F one picture is a picture, several are a carousel, a video is a Reel, and the account type is not asked for', () => {
+    for (const [format, media] of [
+      ['image', [file('a', 'image', picture)]],
+      ['carousel', [file('a', 'carousel', picture), file('b', 'carousel', picture)]],
+      ['reel', [file('a', 'reel', reel)]],
+    ] as [string, MediaRow[]][]) {
+      const p = plan(media);
+      expect(p.problems, format).toEqual([]);
+      expect(p.variants[0], format).toMatchObject({ format, ok: true, unconfirmed: [] });
+    }
+  });
+
+  it('IG-F a carousel picture of another shape is stopped, because Instagram would cut it', () => {
+    const p = plan([file('a', 'carousel', picture), file('b', 'carousel', { ...picture, height: 1080 })]);
+    expect(p.ok).toBe(false);
+    expect(p.variants[0].issues.map((i) => i.message).join(' ')).toMatch(/Item 2 has another shape than the first one, and Instagram would cut it/);
+  });
+
+  it('IG-F words alone are refused with what to add', () => {
+    expect(plan([]).problems.join(' ')).toMatch(/does not take text alone. Add a picture or a video/);
+  });
+
+  it('IG-F two videos are refused', () => {
+    expect(plan([file('a', 'reel', reel), file('b', 'reel', reel)]).ok).toBe(false);
+  });
+});

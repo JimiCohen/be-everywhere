@@ -105,10 +105,12 @@ describe('D-194 a suspended account’s scheduled post does not go out', () => {
     expect(seen[0]).toMatchObject({ id: 't1', state: 'publishing', ...notSuspended });
     // the engine sends nothing when that step says no
     const engine = read('libraries/nestjs-libraries/src/postonce/publishing/engine.ts');
-    const gate = engine.indexOf('if (!(await this.store.markCallStarted(');
+    const gate = engine.indexOf('lost = !(await this.store.markCallStarted(');
     expect(gate).toBeGreaterThan(0);
-    expect(gate).toBeLessThan(engine.indexOf('result = await adapter.publish(req)'));
-    expect(engine.slice(gate, gate + 160)).toContain("return { status: 'claim_lost' }");
+    expect(gate).toBeLessThan(engine.indexOf('result = await adapter.publish(req, sending)'));
+    expect(engine).toContain("if (!adapter.preparesFirst && !(await sending())) return { status: 'claim_lost' };");
+    // one that prepares first asks it itself, right before the call that publishes (tested in instagram.test.ts)
+    expect(engine).toContain("if (lost) return { status: 'claim_lost' };");
   });
 
   it('D-194 if the check cannot be read, nothing is sent', async () => {

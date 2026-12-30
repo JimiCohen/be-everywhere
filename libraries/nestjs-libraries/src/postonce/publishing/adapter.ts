@@ -35,12 +35,26 @@ export type ChannelRef = Pick<PublishRequest, 'organizationId' | 'integrationId'
 
 export type PostingOptions = { available: true; options: Record<string, unknown> } | { available: false; reason: string };
 
-/** For a platform that asks the person to make choices before every post, on a screen it prescribes (D-183). */
+/** What the choices come to: the settings to store, and what stands in the way. */
+export type PostingChoices = { settings: Record<string, unknown>; issues: Issue[] };
+
+/** not_listed = the platform shows no invitation for this name: declined, or the person does not allow it */
+export type CollaboratorStatus = { name: string; status: 'accepted' | 'waiting' | 'not_listed' };
+
+/** For a platform where other accounts can be invited to share a post (D-200). */
+export interface PostCollaborators {
+  /** the people named in a post's stored settings */
+  names(settings: string | null): string[];
+  /** what became of each invitation, read live; throws when the platform does not say */
+  statuses(req: PublishRequest & { externalId: string }): Promise<CollaboratorStatus[]>;
+}
+
+/** For a platform with choices of its own for every post: asked for by the platform (D-183), or offered by it (D-200). */
 export interface PostingScreen {
   /** what this account may choose now, read live from the platform; never holds a token */
   options(channel: ChannelRef): Promise<PostingOptions>;
   /** the settings to store for these choices, and what stands in the way of posting with them */
-  check(channel: ChannelRef, choices: Record<string, unknown>, media: MediaInfo[]): Promise<{ settings: Record<string, unknown>; issues: Issue[] }>;
+  check(channel: ChannelRef, choices: Record<string, unknown>, media: MediaInfo[]): Promise<PostingChoices>;
 }
 
 export type PublishResult =
@@ -74,7 +88,16 @@ export interface PublishAdapter {
   /** the profile formats with media it can send (D-182); none = text only */
   readonly mediaFormats?: readonly FormatId[];
   readonly posting?: PostingScreen;
-  publish(req: PublishRequest): Promise<PublishResult>;
+  readonly collaborators?: PostCollaborators;
+  /** the kinds of account the platform's connection lets in, when it lets in only some: then nobody has to be asked (D-200) */
+  readonly accountTypes?: readonly string[];
+  /**
+   * true = it prepares the post first and calls `sending` right before the one call that publishes (D-200). For the
+   * others the engine marks the call as started before `publish`.
+   */
+  readonly preparesFirst?: boolean;
+  /** `sending` answers false when the claim is gone: then nothing may be sent */
+  publish(req: PublishRequest, sending?: () => Promise<boolean>): Promise<PublishResult>;
   /** does the post exist on the platform? by idempotency key, release ID or recent posts */
   lookup(req: PublishRequest): Promise<LookupResult>;
   /** fetch the live permalink (AR-2.10) */
