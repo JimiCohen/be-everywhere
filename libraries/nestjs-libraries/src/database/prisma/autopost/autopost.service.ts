@@ -385,8 +385,10 @@ export class AutopostService {
       parseIntegrations.some((ii: any) => ii.id === i.id)
     );
 
-    const integrationsToSend =
-      parseIntegrations.length === 0 ? integrations : neededIntegrations;
+    // PostOnce (D-206): one channel that is written only in Schedule would refuse the whole batch
+    const integrationsToSend = (
+      parseIntegrations.length === 0 ? integrations : neededIntegrations
+    ).filter((i) => this._postsService.takesPostsHere(i.providerIdentifier));
     if (integrationsToSend.length === 0) {
       return;
     }

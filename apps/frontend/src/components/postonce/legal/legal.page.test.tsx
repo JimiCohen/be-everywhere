@@ -213,7 +213,7 @@ describe('D-177 what the review of 25 December 2026 found missing on the pages',
 
   it('D-177 a removed channel keeps its ID and name, and the page says so (D-176)', () => {
     expect(privacy()).toMatch(/erase its picture and handle/);
-    expect(privacy()).toMatch(/its name, its ID, the ID of the account you connected it with and a record of its posts stay stored/i);
+    expect(privacy()).toMatch(/A record of its posts stays stored .* So do its name, its ID and the ID of the account you connected it with, except on YouTube and Google Business Profile, where we erase those three as well\./);
     expect(privacy()).not.toMatch(/name and picture and a record/);
   });
 
@@ -245,8 +245,8 @@ describe('D-185 the page says where removing a channel ends our access', () => {
   it('D-185 it names every platform that is asked, and no other', () => {
     const dir = 'libraries/nestjs-libraries/src/integrations/social';
     // each of them has the call in its provider
-    for (const name of ['x', 'mastodon', 'tiktok']) expect(file(`${dir}/${name}.provider.ts`), name).toMatch(/async revokeAccess\(/);
-    expect(privacy()).toContain('On X, Mastodon and TikTok we also ask the platform to end our access.');
+    for (const name of ['x', 'mastodon', 'tiktok', 'youtube', 'gmb']) expect(file(`${dir}/${name}.provider.ts`), name).toMatch(/async revokeAccess\(/);
+    expect(privacy()).toContain('On X, Mastodon, TikTok, YouTube and Google Business Profile we also ask the platform to end our access, unless another channel still uses the same sign-in.');
   });
 
   it('D-185 what TikTok says about the account before a post is read, not stored', () => {

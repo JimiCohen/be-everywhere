@@ -148,7 +148,7 @@ export class ComposeService {
           playbook,
           intent: input.intent ?? 'value_first',
           media: picked.info,
-          options: accountTypes ? { accountTypes } : {},
+          options: { captionOnly: true, ...(accountTypes ? { accountTypes } : {}) },
           ownerFields: {},
           handles: handles.handles,
           knownHandles: handles.knownHandles,

@@ -10,10 +10,12 @@ import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/s
 import type { ChannelRef, PublishRequest } from '../adapter';
 import { PublishingRepository } from '../publishing.repository';
 import { timer } from '@gitroom/helpers/utils/timer';
-import { NothingSent, StillPreparing, type AccountRef, type Http, type PublishSource, type UpstreamGateway } from './upstream.adapter';
+import { NothingSent, StillPreparing, UploadTooSlow, type AccountRef, type Http, type PublishSource, type UpstreamGateway } from './upstream.adapter';
 
 /** Ours, not a platform limit: no publishing call starts later than this, because the publish activity ends after 9 minutes and the claim after 10. */
 const PREPARE_LIMIT_MS = 7 * 60_000;
+/** The same for an upload that goes on in pieces. The provider sends for 4 minutes at a time: this leaves room for a second round before the activity ends. */
+const RESUME_LIMIT_MS = 4.5 * 60_000;
 /** Pictures are ready in seconds, a video takes minutes. */
 const waitMs = (asked: number) => (asked < 6 ? 5_000 : 30_000);
 /** After an unclear answer to the publishing call: how often the platform is asked whether the post is out, and how far apart. */
@@ -56,7 +58,9 @@ export class UpstreamGatewayService implements UpstreamGateway {
   private async integration(channel: ChannelRef): Promise<Integration> {
     const integration = await this._integrations.getIntegrationById(channel.organizationId, channel.integrationId);
     if (!integration || integration.deletedAt) {
-      throw Object.assign(new Error('This channel was removed. Connect it again, then retry.'), { type: 'bad_body' });
+      // a forgotten channel comes back as a new one, which this post does not belong to
+      const forgotten = !!integration && !!this._manager.getSocialIntegration(integration.providerIdentifier)?.forgetRemoved;
+      throw Object.assign(new Error(`This channel was removed. ${forgotten ? 'Skip this post, connect the channel again and schedule a new post.' : 'Connect it again, then retry.'}`), { type: 'bad_body' });
     }
     return integration;
   }
@@ -122,7 +126,7 @@ export class UpstreamGatewayService implements UpstreamGateway {
       await timer(ms);
       waited += ms;
     };
-    const done = (r: { postId: string; releaseURL: string }) => ({ postId: String(r.postId), releaseURL: r.releaseURL });
+    const done = (r: { postId: string; releaseURL: string }) => ({ postId: r.postId ? String(r.postId) : '', releaseURL: r.releaseURL });
 
     let account: Integration;
     let provider;
@@ -138,25 +142,52 @@ export class UpstreamGatewayService implements UpstreamGateway {
       throw new NothingSent(e);
     }
 
+    const limit = steps.resumes ? RESUME_LIMIT_MS : PREPARE_LIMIT_MS;
+    // the claim is announced once, for all pieces of one upload
+    let announced = false;
+    // a publishing call was made and the platform has not said since that the post is still incomplete
+    let unclear = false;
     for (let asked = 0; ; asked++) {
       let state;
       try {
         const { res, integration } = await this.withToken(account, (i) => provider.checkPostStatus!(i.token, pendingData, i));
         state = res;
         account = integration;
-        if (state.status !== 'completed' && Math.max(waited, Date.now() - started) > PREPARE_LIMIT_MS) throw new StillPreparing();
+        // an upload that still misses bytes has made nothing; one that is past publishing has made the post
+        if (steps.resumes && state.status === 'ready') unclear = !steps.publishes(state.pendingData);
+        if (state.status !== 'completed' && Math.max(waited, Date.now() - started) > limit) {
+          // only an upload known to be incomplete may be called too slow: that failure says nothing was posted
+          if (unclear) throw new Error('the platform did not say what became of the post');
+          throw steps.resumes ? new UploadTooSlow() : new StillPreparing();
+        }
       } catch (e) {
-        throw new NothingSent(e);
+        throw unclear ? e : new NothingSent(e);
       }
       if (state.status === 'completed') return done(state);
       pendingData = state.pendingData;
       if (state.status === 'ready') {
         const publishes = steps.publishes(pendingData);
-        if (publishes && !(await steps.sending())) throw new NothingSent(new Error('the claim is gone'));
+        if (publishes && !(announced && steps.resumes) && !(await steps.sending())) {
+          const gone = new Error('the claim is gone');
+          throw unclear ? gone : new NothingSent(gone);
+        }
+        announced ||= publishes;
+        unclear ||= publishes;
         try {
           ({ res: state, integration: account } = await this.withToken(account, (i) => provider.finalizePost!(i.token, pendingData, i)));
         } catch (e) {
-          if (!publishes) throw new NothingSent(e);
+          if (!publishes) throw unclear ? e : new NothingSent(e);
+          if (steps.resumes) {
+            // a broken line or a pause: the next round asks how far it is
+            if (!(e as { type?: string } | null)?.type) {
+              await wait(waitMs(asked));
+              continue;
+            }
+            // a refused piece: nothing was made when the upload still misses bytes
+            const now = await provider.checkPostStatus!(account.token, pendingData, account).catch(() => null);
+            if (now?.status === 'completed') return done(now);
+            throw now?.status === 'ready' && steps.publishes(now.pendingData) ? new NothingSent(e) : e;
+          }
           const out = await this.publishedAfterAll(() => provider.checkPostStatus!(account.token, pendingData, account));
           if (!out) throw e;
           return done(out);

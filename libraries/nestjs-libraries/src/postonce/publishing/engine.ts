@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { failureAlerts } from '../alerts/alerts';
-import type { AdapterLookup, LookupResult, PublishAdapter, PublishRequest, PublishResult } from './adapter';
+import type { AdapterLookup, LookupResult, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from './adapter';
 import { MAX_TRANSIENT_ATTEMPTS, backoffMs, classifyThrown, contentChanged, scrubRaw, type PublishFailure, type RawResponse } from './errors';
 import { CLAIMABLE_STATES, assertTransition, type TargetState } from './states';
 import { MAY_BE_LIVE, type AttemptOutcome, type PublishingStore, type TargetRecord, type TransitionInput } from './store';
@@ -52,6 +52,10 @@ const UNCLEAR_HINT = (name: string) => `Check your ${name} profile first. If the
 /** After a retry that was not sent, because the platform still cannot say. A later retry can work when the platform answers again. */
 const STILL_UNCLEAR_HINT = (name: string) =>
   `Check your ${name} profile first. If the post is there, mark it as posted. If not, retry later, or skip this post and write it again in Schedule: ${BRAND.name} does not send it a second time while ${name} cannot say.`;
+
+/** The platform can never say whether the post is there, so Retry would only come back to this. */
+const NEVER_CLEAR_HINT = (name: string) =>
+  `Check your ${name} profile first. If the post is there, mark it as posted. If not, skip this post and write it again in Schedule: ${BRAND.name} cannot look for it on ${name}, so it does not send it a second time.`;
 
 export class PublishingEngine {
   private readonly store: PublishingStore;
@@ -139,7 +143,10 @@ export class PublishingEngine {
 
   private async lookup(adapter: PublishAdapter, req: PublishRequest): Promise<LookupResult> {
     try {
-      return await adapter.lookup(req);
+      const found = await adapter.lookup(req);
+      // two posts of a channel can have the same words: one that belongs to another target says nothing about this one
+      if (found.kind === 'found' && (await this.store.heldByOther(req, found))) return { kind: 'not_found', certain: false, raw: { code: 'belongs_to_other_post' } };
+      return found;
     } catch (e) {
       return { kind: 'not_found', certain: false, raw: { code: 'lookup_failed', body: e instanceof Error ? e.message : String(e) } };
     }
@@ -227,7 +234,7 @@ export class PublishingEngine {
         return this.applyResult(target, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform before retrying');
       }
       if (!found.certain) {
-        return this.unclear(target, claimId, attemptId, found.raw, 'publishing', false, STILL_UNCLEAR_HINT(name));
+        return this.unclear(target, claimId, attemptId, found.raw, 'publishing', false, (found.never ? NEVER_CLEAR_HINT : STILL_UNCLEAR_HINT)(name));
       }
     }
 
@@ -279,7 +286,9 @@ export class PublishingEngine {
     const name = this.adapters.displayName(t.platform);
     const reason = mayStillLand
       ? `${refusal ?? `The attempt to post to ${name} was interrupted.`} ${name} has no post from it yet, but it may still appear.`
-      : `${BRAND.name} cannot tell whether ${name} published this post.`;
+      : refusal
+        ? `${refusal} ${BRAND.name} cannot tell whether ${name} published it all the same.`
+        : `${BRAND.name} cannot tell whether ${name} published this post.`;
     const userHint = mayStillLand ? `Check your ${name} profile in a few minutes. If the post is there, mark it as posted; if not, retry.` : hint;
     await this.move({
       targetId: t.id,
@@ -328,7 +337,7 @@ export class PublishingEngine {
       if (found.kind === 'found') {
         return this.applyResult(t, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform after an unclear error');
       }
-      if (!found.certain) return this.unclear(t, claimId, attemptId, f.raw, 'publishing');
+      if (!found.certain) return this.unclear(t, claimId, attemptId, f.raw, 'publishing', false, found.never ? NEVER_CLEAR_HINT(this.adapters.displayName(t.platform)) : undefined, f.class === 'permanent' ? f.reason : undefined);
       // Refused, but this platform's refusals do not prove that nothing went out: it may still appear, and sending again is for a person to decide.
       if (f.class === 'permanent') return this.unclear(t, claimId, attemptId, f.raw, 'publishing', true, undefined, f.reason);
       // certainly absent: a normal transient retry, marked unknown so the next claim asks again first
@@ -416,12 +425,16 @@ export class PublishingEngine {
     const adapter = this.adapters.get(t.platform);
     const name = this.adapters.displayName(t.platform);
     const now = this.clock();
-    const res = adapter
+    let res: VerifyResult = adapter
       ? await adapter.verify({ ...this.request(t), externalId: t.externalId }).catch((e: unknown) => ({
           kind: 'pending' as const,
           raw: { code: 'verify_failed', body: e instanceof Error ? e.message : String(e) },
         }))
-      : ({ kind: 'pending', raw: { code: 'no_adapter' } } as const);
+      : { kind: 'pending', raw: { code: 'no_adapter' } };
+    // some platforms are searched by the words of the post: a link that another post of the channel has is not this one's
+    if (res.kind === 'live' && (await this.store.heldByOther({ targetId, integrationId: t.integrationId }, { externalId: t.externalId, permalink: res.permalink }))) {
+      res = { kind: 'pending', raw: { code: 'belongs_to_other_post' } };
+    }
 
     if (res.kind === 'live') {
       if (t.state === 'processing') {
@@ -526,7 +539,7 @@ export class PublishingEngine {
       return;
     }
     // The call started and the post is not there (or nobody can tell): it may still land, so ask the owner.
-    await this.unclear(t, t.claimedBy ?? undefined, attemptId, found.raw, 'publishing', found.certain);
+    await this.unclear(t, t.claimedBy ?? undefined, attemptId, found.raw, 'publishing', found.certain, found.never ? NEVER_CLEAR_HINT(this.adapters.displayName(t.platform)) : undefined);
   }
 
   /** One reconciler run: recover expired leases, verify published posts, list what is due. */

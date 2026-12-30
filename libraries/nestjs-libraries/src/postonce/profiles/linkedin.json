@@ -6,7 +6,7 @@
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
       "title": "Posts API",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/post-api-schema?view=li-lms-2026-11",
@@ -26,17 +26,17 @@
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
       "title": "Images API",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/multiimage-post-api?view=li-lms-2026-11",
       "title": "MultiImage API",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
       "title": "Videos API",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api?view=li-lms-2026-11",
@@ -258,6 +258,13 @@
           "verified": "2026-12-15",
           "status": "official",
           "note": "CONFLICT settled: \"Three seconds to 30 minutes\" on the Videos API page; research said 15 minutes."
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       }
     },

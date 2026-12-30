@@ -203,7 +203,7 @@ export function tiktokChecks(http: Http, audited: () => boolean = auditedByTikTo
     },
 
     async lookup(ctx: CheckContext): Promise<LookupResult> {
-      if (!ctx.externalId) return { kind: 'not_found', certain: false, raw: { code: 'no_receipt', body: { note: 'TikTok gave no publish_id for this upload' } } };
+      if (!ctx.externalId) return { kind: 'not_found', certain: false, never: true, raw: { code: 'no_receipt', body: { note: 'TikTok gave no publish_id for this upload' } } };
       const a = await status(ctx, ctx.externalId);
       const state = a.code === 'ok' ? a.data.status : undefined;
       // still at the upload can mean that it broke off, so that is neither posted nor surely absent

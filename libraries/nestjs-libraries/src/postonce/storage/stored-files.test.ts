@@ -197,6 +197,13 @@ describe('D-176 a channel picture is stored, replaced and removed without touchi
     expect(update.mock.calls[0][0].data).toEqual({ token: '', refreshToken: null, customInstanceDetails: null, picture: null, profile: null, deletedAt: expect.any(Date) });
   });
 
+  it('D-204: where the platform asks for it, nothing that names a removed channel is kept', async () => {
+    const { IntegrationRepository } = await load('../../database/prisma/integrations/integration.repository');
+    const update = vi.fn(async (_: { data: Record<string, unknown> }) => ({ id: 'ch1' }));
+    await new IntegrationRepository({ model: { integration: { update } } }).deleteChannel('org1', 'ch1', true);
+    expect(update.mock.calls[0][0].data).toMatchObject({ name: 'Removed channel', internalId: expect.stringMatching(/^deleted_\w{20}$/), rootInternalId: null, picture: null, token: '' });
+  });
+
   it('D-176: the renewal job is ended by its own name; one that is not there is fine', async () => {
     const { RefreshIntegrationService } = await load('../../integrations/refresh.integration.service');
     const ended: string[] = [];

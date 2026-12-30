@@ -185,11 +185,11 @@ describe('D-158 the platforms that document a revoke call get it on disconnect',
       authenticate: (p: { code: string; codeVerifier: string }) => Promise<Record<string, unknown>>;
       refreshToken: (t: string) => Promise<Record<string, unknown>>;
     };
-    expect([...p.scopes].sort()).toEqual(['user.info.basic', 'video.publish', 'video.upload']);
+    expect([...p.scopes].sort()).toEqual(['user.info.basic', 'video.publish']);
     const json = (body: object) => ({ ok: true, status: 200, json: async () => body } as Response);
     fetchMock.mockImplementation(async (url: string) =>
       url.includes('/oauth/token/')
-        ? json({ access_token: 't-new', refresh_token: 't-2', expires_in: 7200, scope: 'user.info.basic,video.publish,video.upload' })
+        ? json({ access_token: 't-new', refresh_token: 't-2', expires_in: 7200, scope: 'user.info.basic,video.publish' })
         : url.includes('/creator_info/')
         ? json({ data: { creator_username: 'owner.handle' } })
         : json({ data: { user: { open_id: 'open-1', display_name: 'Owner', avatar_url: 'https://p.example/a.jpg' } } })
@@ -202,6 +202,25 @@ describe('D-158 the platforms that document a revoke call get it on disconnect',
     // username needs user.info.profile
     for (const url of read) expect(url).not.toContain('username');
   });
+
+  // https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke
+  it.each([['youtube.provider', 'YoutubeProvider', 'gmb'], ['gmb.provider', 'GmbProvider', 'youtube']])('D-204: %s ends the grant at Google with the refresh token, in the body', async (file, name, other) => {
+    const p = (await provider(file, name)) as Provider & { sharesGrantWith: string[]; forgetRemoved: boolean };
+    fetchMock.mockResolvedValue(answer(200));
+    await p.revokeAccess(channel('g-token', 'g-refresh'));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://oauth2.googleapis.com/revoke');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({ token: 'g-refresh' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Google keeps one grant for the whole app, and asks that a removed channel is forgotten
+    expect(p.sharesGrantWith).toEqual([other]);
+    expect(p.forgetRemoved).toBe(true);
+    fetchMock.mockResolvedValue(answer(400));
+    const refused = await p.revokeAccess(channel('g-token', 'g-refresh')).then(() => null, (e: Error) => e);
+    expect(refused?.message).toContain('400');
+    expect(refused?.message).not.toMatch(/g-token|g-refresh/);
+  }, 60000);
 
   it('D-158: no revoke call where the platform documents none or it would not end access', async () => {
     // LinkedIn: no revoke endpoint in the official docs. Bluesky: ending one

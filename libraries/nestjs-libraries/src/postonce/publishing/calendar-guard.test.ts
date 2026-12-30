@@ -21,7 +21,7 @@ describe('D-175 a post made in Schedule cannot be changed behind its back', () =
     ({ PostsService } = await import(/* @vite-ignore */ `${folder}/posts.service`));
   }, 120000);
 
-  const build = (ofSchedule: number) => {
+  const build = (ofSchedule: number, channel = 'bluesky', state = 'DRAFT') => {
     const wrote: string[] = [];
     const count = vi.fn(async (..._: unknown[]) => ofSchedule);
     const write = (name: string) => async () => (wrote.push(name), { id: 'p1', posts: [] as unknown[] });
@@ -31,14 +31,15 @@ describe('D-175 a post made in Schedule cannot be changed behind its back', () =
       _postRepository: {
         countOfSchedule: count,
         countPostsOfOtherOrganizations: async () => 0,
-        getPostById: async () => ({ id: 'p1', state: 'DRAFT', integration: { providerIdentifier: 'bluesky' } }),
+        getPostById: async () => ({ id: 'p1', state, integration: { providerIdentifier: channel } }),
         createOrUpdatePost: write('save'),
         changeState: write('state'),
         changeDate: write('date'),
         deletePost: write('delete'),
       },
       _automationService: { canAttach: async () => (wrote.push('automation'), true) },
-      _integrationManager: { getSocialIntegration: () => undefined },
+      _integrationManager: { getSocialIntegration: (of: string) => (of === 'strict' ? { name: 'Strict', onlyInSchedule: true } : undefined) },
+      _integrationService: { getIntegrationById: async (_org: string, id: string) => ({ providerIdentifier: id === 'ch1' ? channel : 'x' }) },
       startWorkflow: write('job'),
       stopPostJobs: write('stop job'),
     });
@@ -66,6 +67,62 @@ describe('D-175 a post made in Schedule cannot be changed behind its back', () =
       expect(count).toHaveBeenCalledWith('org1', { ids: ['new', 'p1'], groups: ['g0', 'g1'] });
     }
   });
+
+  it('D-206: a channel whose platform asks for a choice of audience takes no post here, whatever platform the request names', async () => {
+    for (const type of ['schedule', 'now', 'draft', 'update']) {
+      const { service, wrote } = build(0, 'strict');
+      await expect(service.createPost('org1', body(type), 'WEB')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Strict posts are made in Schedule/) });
+      expect(wrote).toEqual([]);
+      // the composer and the chat tool ask this first, so the sentence is shown before anything is made
+      await expect(service.validatePosts('org1', body(type).posts.slice(1))).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Strict posts are made in Schedule/) });
+    }
+  });
+
+  it('D-206: drafts made for every channel at once leave such a channel out and still reach the others', async () => {
+    const { service } = build(0, 'strict');
+    const drafted: string[] = [];
+    Object.assign(service._integrationService, {
+      getIntegrationsList: async () => [{ id: 'ch0', providerIdentifier: 'x' }, { id: 'ch1', providerIdentifier: 'strict' }],
+    });
+    service.createPost = async (_org: string, made: { posts: { integration: { id: string } }[] }) => drafted.push(made.posts[0].integration.id);
+    await service.generatePostsDraft('org1', { week: 2, year: 2099, posts: [{ list: [{ post: 'a' }] }] });
+    expect(drafted).toEqual(['ch0']);
+    expect(read('libraries/nestjs-libraries/src/database/prisma/autopost/autopost.service.ts')).toMatch(/\.filter\(\(i\) => this\._postsService\.takesPostsHere\(i\.providerIdentifier\)\)/);
+  });
+
+  it('D-206: an old post of such a channel cannot be sent through its status or a new date, and can still become a draft', async () => {
+    const refused = { status: 409, message: expect.stringMatching(/Strict posts are made in Schedule/) };
+    const draft = build(0, 'strict');
+    await expect(draft.service.changePostStatus('org1', 'p1', 'schedule')).rejects.toMatchObject(refused);
+    expect(draft.wrote).toEqual([]);
+    await draft.service.changePostStatus('org1', 'p1', 'draft');
+    expect(draft.wrote).toContain('state');
+    for (const state of ['PUBLISHED', 'ERROR', 'QUEUE']) {
+      const { service, wrote } = build(0, 'strict', state);
+      await expect(service.changeDate('org1', 'p1', '2027-01-16T09:00:00')).rejects.toMatchObject(refused);
+      expect(wrote).toEqual([]);
+    }
+  });
+
+  it('D-206: a clipping for such a channel is refused at the start, before it costs anything', async () => {
+    const file = '../../database/prisma/clipping/clipping.service';
+    const { ClippingService } = await import(/* @vite-ignore */ file);
+    const start = ClippingService.prototype.startClipping.toString();
+    expect(start).toMatch(/refuseChannelOfSchedule\(channel\.providerIdentifier\)[\s\S]*createClipping/);
+  }, 60000);
+
+  it('D-206: the composer does not choose such a channel by itself, and the assistant gets the sentence', () => {
+    const modal = read('apps/frontend/src/components/new-launch/add.edit.modal.tsx');
+    expect(modal.match(/integration && !integration\.onlyInSchedule/g)).toHaveLength(2);
+    expect(read('libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.ts')).toMatch(/validatePosts\([\s\S]*?catch \(err: any\)[\s\S]*?errors: err\?\.message/);
+  });
+
+  it('D-206: TikTok and YouTube are such platforms', async () => {
+    const folder = '../../integrations/social';
+    const { TiktokProvider } = await import(/* @vite-ignore */ `${folder}/tiktok.provider`);
+    const { YoutubeProvider } = await import(/* @vite-ignore */ `${folder}/youtube.provider`);
+    for (const Provider of [TiktokProvider, YoutubeProvider]) expect(new Provider().onlyInSchedule).toBe(true);
+  }, 60000);
 
   it('D-175: moving it, or changing its status through the API, is refused too: it would still go out at its old time', async () => {
     const { service, wrote } = build(1);

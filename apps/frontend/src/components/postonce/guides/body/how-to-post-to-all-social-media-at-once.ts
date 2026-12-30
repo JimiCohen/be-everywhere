@@ -44,7 +44,7 @@ export default `<p>Posting to all social media at once is possible in three ways
 <p>What to know before you plan around it:</p>
 <ul>
 <li><strong>Accounts.</strong> New accounts are not open yet, and there is no opening date.</li>
-<li><strong>Platforms.</strong> Mastodon works today. Bluesky, X, LinkedIn personal profiles, Telegram and Instagram are built and still being switched on. Posting once does not support Threads, Facebook or YouTube, which are in the table above.</li>
+<li><strong>Platforms.</strong> Mastodon works today. Bluesky, X, LinkedIn personal profiles, Telegram, Instagram, Facebook Pages, Threads and YouTube are built and still being switched on.</li>
 <li><strong>Formats.</strong> Posting once is for text. Pictures are not published this way yet. Video to TikTok is built and not switched on yet.</li>
 </ul>
 <h2>Related questions</h2>

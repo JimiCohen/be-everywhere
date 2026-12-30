@@ -23,7 +23,7 @@ export function telegramChecks(): PlatformChecks {
     message: telegramMessage,
 
     async lookup(_ctx: CheckContext): Promise<LookupResult> {
-      return { kind: 'not_found', certain: false, raw: { code: 'read_not_supported', body: { note: 'The Bot API cannot read messages back' } } };
+      return { kind: 'not_found', certain: false, never: true, raw: { code: 'read_not_supported', body: { note: 'The Bot API cannot read messages back' } } };
     },
 
     async verify(_ctx: CheckContext, messageId: string): Promise<VerifyResult> {

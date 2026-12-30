@@ -176,8 +176,9 @@ export const LandingPage: FC<{
           </Step>
         </ol>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Posting once works for text today. Pictures and video to Instagram and
-          video to TikTok are built and not switched on yet.
+          Posting once works for text today. Pictures and video to Instagram,
+          Facebook Pages, Threads, LinkedIn and X, and video to TikTok and
+          YouTube, are built and not switched on yet.
         </p>
       </section>
 
@@ -232,8 +233,8 @@ export const LandingPage: FC<{
             )}
             <li>
               Pictures and video. Posting once publishes text. Pictures and
-              video to Instagram and video to TikTok are built and not switched
-              on yet.
+              video to Instagram, Facebook Pages, Threads, LinkedIn and X, and
+              video to TikTok and YouTube, are built and not switched on yet.
             </li>
             {!drafts && (
               <li>Drafting the versions for you. You write each one yourself.</li>

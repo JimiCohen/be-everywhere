@@ -12,7 +12,7 @@ import { getProfile } from '../profiles';
  * (docs/SMOKE-PHASE5.md part 2), with the day and the post's link, never
  * before. Remove it if the platform's keys are taken off the server.
  */
-export const LIVE_PLATFORMS = ['bluesky', 'x', 'linkedin', 'mastodon', 'telegram', 'tiktok', 'instagram'] as const;
+export const LIVE_PLATFORMS = ['bluesky', 'x', 'linkedin', 'mastodon', 'telegram', 'tiktok', 'instagram', 'facebook', 'threads', 'youtube'] as const;
 
 export type LivePlatform = (typeof LIVE_PLATFORMS)[number];
 

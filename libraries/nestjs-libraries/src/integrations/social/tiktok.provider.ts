@@ -35,13 +35,15 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 )
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
+  onlyInSchedule = true; // PostOnce (D-206)
   requiredEnv = () => ['TIKTOK_CLIENT_ID', 'TIKTOK_CLIENT_SECRET'];
   name = 'Tiktok';
   isBetweenSteps = false;
   convertToJPEG = true;
   // PostOnce (D-185): what a post needs, and what the app was approved for.
   // Without the others there are no analytics.
-  scopes = ['user.info.basic', 'video.publish', 'video.upload'];
+  // PostOnce (D-206): 'video.upload' only sends drafts to the TikTok inbox, which nothing here does any more
+  scopes = ['user.info.basic', 'video.publish'];
   override maxConcurrentJob = 10000;
   dto = TikTokDto;
   editor = 'normal' as const;
@@ -632,7 +634,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
             : {}),
           ...(isPhoto ? { description: firstPost.message } : {}),
           privacy_level:
-            firstPost.settings.privacy_level || 'PUBLIC_TO_EVERYONE',
+            firstPost.settings.privacy_level || 'SELF_ONLY',
           ...(isPhoto
             ? {}
             : { disable_duet: !this.assetBoolean(firstPost.settings.duet) }),

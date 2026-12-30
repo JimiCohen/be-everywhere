@@ -65,8 +65,8 @@ export type PublishResult =
 
 export type LookupResult =
   | { kind: 'found'; externalId: string; permalink?: string; raw: RawResponse }
-  /** certain = the platform can prove absence (idempotency key or a complete recent-posts list) */
-  | { kind: 'not_found'; certain: boolean; raw: RawResponse };
+  /** certain = the platform can prove absence (idempotency key or a complete recent-posts list); never = it cannot say later either */
+  | { kind: 'not_found'; certain: boolean; never?: boolean; raw: RawResponse };
 
 export type VerifyResult =
   | { kind: 'live'; permalink: string; raw: RawResponse }

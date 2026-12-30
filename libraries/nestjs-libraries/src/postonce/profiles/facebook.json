@@ -47,6 +47,41 @@
       "url": "https://developers.facebook.com/docs/permissions/reference/pages_manage_posts",
       "title": "Permissions Reference (pages_manage_posts)",
       "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/page/published_posts/",
+      "title": "Graph API Reference: Page Published Posts",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/pagepost/",
+      "title": "Graph API Reference: Page Post",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/reference/page/feed/",
+      "title": "Graph API Reference: Page Feed (read again)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
+      "title": "Video API: Reels Publishing (read again)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/video-api/guides/publishing",
+      "title": "Video API: Publishing (read again)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/graph-api/overview/rate-limiting",
+      "title": "Graph API: Rate Limits",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/permissions/reference/pages_read_user_content",
+      "title": "Permissions Reference (pages_read_user_content)",
+      "read": "2026-12-30"
     }
   ],
   "caption": {
@@ -228,6 +263,13 @@
           "verified": "2026-12-15",
           "status": "secondary",
           "note": "'Duration max: 4 hours.' Not stated in official developer docs."
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/videos",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       },
       "captionSupported": {
@@ -341,6 +383,13 @@
           "source": "https://developers.facebook.com/docs/video-api/guides/reels-publishing",
           "verified": "2026-12-15",
           "status": "official"
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://developers.facebook.com/docs/graph-api/reference/page/videos",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       },
       "captionSupported": {
@@ -418,6 +467,13 @@
       "verified": "2026-12-15",
       "status": "official",
       "note": "Paraphrase of the requirement that App Review applies to apps that need access to data you do not own or manage."
+    },
+    "seenBy": {
+      "value": "The public may not see your posts yet",
+      "source": "https://developers.facebook.com/docs/development/build-and-test/app-modes",
+      "verified": "2026-12-30",
+      "status": "official",
+      "note": "Data generated while an app is in Development mode, test posts included, is seen only by people with a role on the app, and by everyone once the app is Live. Take this out when our Meta app goes Live."
     }
   }
 }

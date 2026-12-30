@@ -222,19 +222,28 @@ If validation fails, the result contains output.errors describing what to fix; t
             {} as AllProvidersSettings
           );
 
-          const [validation] = await this._postsService.validatePosts(
-            organizationId,
-            [
-              {
-                integration: { id: platform.integrationId },
-                settings,
-                value: platform.postsAndComments.map((p: any) => ({
-                  content: p.content,
-                  image: (p.attachments || []).map(toMedia),
-                })),
-              },
-            ]
-          );
+          let validation: Awaited<
+            ReturnType<PostsService['validatePosts']>
+          >[number];
+          try {
+            [validation] = await this._postsService.validatePosts(
+              organizationId,
+              [
+                {
+                  integration: { id: platform.integrationId },
+                  settings,
+                  value: platform.postsAndComments.map((p: any) => ({
+                    content: p.content,
+                    image: (p.attachments || []).map(toMedia),
+                  })),
+                },
+              ]
+            );
+          } catch (err: any) {
+            return {
+              output: { errors: err?.message || 'Failed to check the post' },
+            };
+          }
 
           if (validation.emptyContent) {
             return {

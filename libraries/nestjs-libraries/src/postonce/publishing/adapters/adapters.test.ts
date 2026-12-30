@@ -326,7 +326,8 @@ describe('engine with real adapters', () => {
     await s.h.tick();
     expect(s.store.targets.get('b')!.state).toBe('verified');
     expect(s.store.targets.get('b')!.permalink).toContain('https://bsky.app/profile/');
-    expect(s.store.targets.get('x')!.state).toBe('failed');
+    // X refused the call that publishes: whether a post is out there is for a person to see (D-205)
+    expect(s.store.targets.get('x')!.state).toBe('needs_attention');
     expect(s.store.attempts.find((a) => a.targetId === 'x')!.reason).toContain('Your post is too long');
     // LinkedIn cannot be read back: waiting for the owner, link stored, never "verified"
     expect(s.store.targets.get('l')!.state).toBe('needs_attention');

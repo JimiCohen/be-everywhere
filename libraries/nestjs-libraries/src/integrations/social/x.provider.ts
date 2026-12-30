@@ -17,7 +17,9 @@ import {
   RefreshToken,
   SocialAbstract,
   stripQuery,
+  ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { altTextProblem, altTextToSend } from '@gitroom/nestjs-libraries/postonce/validators/alt-text';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { Integration } from '@prisma/client';
 import { timer } from '@gitroom/helpers/utils/timer';
@@ -148,9 +150,18 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   }
 
   override async checkValidity(
-    [firstPost, ...comments]: Array<{ path: string }[]>,
+    [firstPost, ...comments]: Array<ValidityMedia[]>,
     settings: any
   ): Promise<string | true> {
+    // PostOnce (D-205)
+    const tooLong = altTextProblem(this.identifier, [
+      ...(firstPost || []),
+      ...comments.flat(),
+    ]);
+    if (tooLong) {
+      return tooLong;
+    }
+
     if (settings?.post_type !== 'article') {
       return true;
     }
@@ -852,8 +863,47 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
+  // PostOnce (D-205): twitter-api-v2 errors never pass through this.fetch, so a
+  // refused token would not be renewed and X's own words would be lost
+  private uploadFailure(err: any) {
+    if (typeof err?.code !== 'number') {
+      return err;
+    }
+
+    const body = JSON.stringify({ ...err.data, status: err.code });
+    const handleError = this.handleErrors(body);
+    if (err.code === 401 || handleError?.type === 'refresh-token') {
+      return new RefreshToken(this.identifier, body, Buffer.from('{}'));
+    }
+
+    return new BadBody(
+      this.identifier,
+      body,
+      Buffer.from('{}'),
+      handleError?.value || err.data?.detail || 'X did not take the picture or video'
+    );
+  }
+
+  // PostOnce (D-205): docs.x.com/x-api/media/metadata-create
+  private async describePicture(
+    accessToken: string,
+    id: string,
+    text: string
+  ) {
+    const url = 'https://api.x.com/2/media/metadata';
+    await this.fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: this.authorization('POST', url, accessToken),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id, metadata: { alt_text: { text } } }),
+    });
+  }
+
   private async uploadMediaEntries(
     client: TwitterApi,
+    accessToken: string,
     postDetails: PostDetails<any>[],
     asArticleImage = false
   ) {
@@ -864,25 +914,34 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     for (const p of postDetails) {
       for (const m of p?.media || []) {
         setHeartbeatDetails(`x: upload media ${stripQuery(m.path)}`);
-        const uploaded = await this.runInConcurrent(
-          async () =>
+        // not through runInConcurrent, which calls a dropped line a refusal
+        const uploaded = await (async () =>
             hasExtension(m.path, 'mp4')
               ? this.uploadWithRateLimitRetry(() =>
                   this.uploadVideoInChunks(client, m.path)
                 )
               : {
-                  // Articles reject GIF media, so the tweet pipeline (which
-                  // converts every image to GIF) can't be reused for them -
-                  // article images are uploaded as JPEG with the tweet_image
-                  // category the article references them by.
+                  // Articles reject GIF media: their images are uploaded as
+                  // JPEG with the tweet_image category the article references
+                  // them by. PostOnce (D-205): so is every picture of a post
+                  // that is not a GIF itself, instead of a GIF of 256 colours.
                   mediaId: await this.uploadWithRateLimitRetry(async () =>
-                    asArticleImage
+                    asArticleImage || lookup(m.path) !== 'image/gif'
                       ? client.v2.uploadMedia(
                           await sharp(await this.readOrFetch(m.path))
-                            .resize({
-                              width: 1000,
-                            })
-                            .jpeg()
+                            .rotate()
+                            .resize(
+                              asArticleImage
+                                ? { width: 1000 }
+                                : {
+                                    width: 2048,
+                                    height: 2048,
+                                    fit: 'inside',
+                                    withoutEnlargement: true,
+                                  }
+                            )
+                            .flatten({ background: '#ffffff' })
+                            .jpeg({ quality: 90 })
                             .toBuffer(),
                           {
                             media_type: 'image/jpeg' as any,
@@ -891,7 +950,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                         )
                       : client.v2.uploadMedia(
                           await sharp(await this.readOrFetch(m.path), {
-                            animated: lookup(m.path) === 'image/gif',
+                            animated: true,
                           })
                             .resize({
                               width: 1000,
@@ -899,17 +958,32 @@ export class XProvider extends SocialAbstract implements SocialProvider {
                             .gif()
                             .toBuffer(),
                           {
-                            media_type: (lookup(m.path) || '') as any,
+                            media_type: 'image/gif' as any,
                           }
                         )
                   ),
                   processing: false,
-                },
-          true
-        );
+                }
+        )().catch((err) => {
+          throw this.uploadFailure(err);
+        });
 
+        // PostOnce (D-205): a post never goes out without one of its files
         if (!uploaded?.mediaId) {
-          continue;
+          throw new BadBody(
+            this.identifier,
+            '{}',
+            Buffer.from('{}'),
+            'X did not take one of the files, nothing was published'
+          );
+        }
+
+        if (m.alt && !hasExtension(m.path, 'mp4')) {
+          await this.describePicture(
+            accessToken,
+            uploaded.mediaId,
+            altTextToSend(this.identifier, m.alt)
+          );
         }
 
         media[p.id] = media[p.id] || [];
@@ -928,10 +1002,12 @@ export class XProvider extends SocialAbstract implements SocialProvider {
   // post()): waits for the processing inside the activity like before.
   private async uploadMedia(
     client: TwitterApi,
+    accessToken: string,
     postDetails: PostDetails<any>[]
   ) {
     const { media, processingIds } = await this.uploadMediaEntries(
       client,
+      accessToken,
       postDetails
     );
 
@@ -973,6 +1049,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     // irreversible - a failure leaves only orphaned media.
     const { media, processingIds } = await this.uploadMediaEntries(
       client,
+      accessToken,
       [firstPost],
       isArticle
     );
@@ -986,6 +1063,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       ? (
           await this.uploadMediaEntries(
             client,
+            accessToken,
             [{ id: 'article-cover', media: [{ path: coverPath }] } as any],
             true
           )
@@ -999,6 +1077,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       : [];
     const { media: inlineMedia } = await this.uploadMediaEntries(
       client,
+      accessToken,
       inlineImages.map(
         (path, index) => ({ id: String(index), media: [{ path }] } as any)
       ),
@@ -1470,14 +1549,18 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       paid_partnership: this.assetBoolean(settings.paid_partnership),
     };
 
-    const tweetResponse = await this.fetch(tweetUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: this.authorization('POST', tweetUrl, accessToken),
-        'Content-Type': 'application/json',
+    const tweetResponse = await this.fetchOnce(
+      tweetUrl,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: this.authorization('POST', tweetUrl, accessToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(tweetBody),
       },
-      body: JSON.stringify(tweetBody),
-    });
+      this.identifier
+    );
     const { data } = (await tweetResponse.json()) as {
       data: { id: string };
     };
@@ -1586,7 +1669,9 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     const [commentPost] = postDetails;
 
     // upload media for the comment
-    const uploadAll = await this.uploadMedia(client, [commentPost]);
+    const uploadAll = await this.uploadMedia(client, accessToken, [
+      commentPost,
+    ]);
 
     const media_ids = (uploadAll[commentPost.id] || []).filter((f) => f);
 

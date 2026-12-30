@@ -1,7 +1,9 @@
+import { getProfile } from '../profiles';
 import type { PlatformProfile } from '../profiles/profile.schema';
 import { countText } from './count';
 import { contentHash, findHashtags, findMentions, findUrls, normalizeText, removeHashtags, removeUrls } from './normalize';
 import type { Change, Issue, MediaInfo, Severity, StrategyRule, ValidationContext, ValidationReport, VariantInput } from './types';
+import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
  * Checks one platform variant against its profile (limits) and strategy (playbook rules).
@@ -25,7 +27,8 @@ export function estimatePostCostUsd(v: VariantInput, profile: PlatformProfile): 
   const p = profile.pricingUsd;
   if (!p) return 0;
   const withUrl = allTexts(v).some((t) => findUrls(t).length > 0);
-  return (withUrl ? p.postWithUrl?.value : undefined) ?? p.post?.value ?? 0;
+  const described = v.media.filter((m) => m.kind === 'image' && m.altText?.trim()).length;
+  return ((withUrl ? p.postWithUrl?.value : undefined) ?? p.post?.value ?? 0) + described * (p.altText?.value ?? 0);
 }
 
 // ---------- helpers ----------
@@ -79,7 +82,7 @@ function applyAutomaticChanges(input: VariantInput, ctx: ValidationContext) {
   }
 
   for (const [id, rule] of activeRules(ctx)) {
-    if (rule.stripOtherHashtags) {
+    if (rule.stripOtherHashtags && !v.options.captionOnly) {
       const tags = findHashtags(v.caption);
       if (tags.length) {
         v.caption = removeHashtags(v.caption);
@@ -91,7 +94,7 @@ function applyAutomaticChanges(input: VariantInput, ctx: ValidationContext) {
       }
     }
 
-    if (typeof rule.moveLinksToField === 'string' && !(typeof rule.unlessOption === 'string' && v.options[rule.unlessOption])) {
+    if (typeof rule.moveLinksToField === 'string' && !v.options.captionOnly && !(typeof rule.unlessOption === 'string' && v.options[rule.unlessOption])) {
       const urls = findUrls(v.caption);
       const rest = removeUrls(v.caption, urls);
       if (urls.length && rest.trim()) {
@@ -144,6 +147,8 @@ function checkFormat(v: VariantInput, ctx: ValidationContext): Issue[] {
     out.push({ ruleId: id, severity: 'block', message: `${v.format} needs a ${fmt.accountTypes.value.join(' or ')} account.` });
   if (ctx.profile.mixImagesAndVideo?.value === false && v.media.some((m) => m.kind === 'image') && v.media.some((m) => m.kind === 'video'))
     out.push({ ruleId: `${ctx.rulePrefix}-F-mix`, severity: 'block', message: 'Photos and video cannot be mixed in one post here.' });
+  if (n > 1 && v.media.some((m) => fmt.images?.aloneMimeTypes?.value.includes(m.mime as never)))
+    out.push({ ruleId: `${ctx.rulePrefix}-F-mix`, severity: 'block', message: `${ctx.profile.displayName} takes a GIF only by itself. Post it without the other files, or leave it out.` });
   return out;
 }
 
@@ -153,7 +158,7 @@ function checkText(v: VariantInput, ctx: ValidationContext): Issue[] {
   const lengthId = `${ctx.rulePrefix}-1`;
   const fields: [string, string, PlatformProfile['caption']][] = [
     ['caption', v.caption, profile.caption],
-    ...Object.entries(profile.fields).map(([name, def]) => [name, v.fields[name] ?? '', def] as [string, string, PlatformProfile['caption']]),
+    ...Object.entries(v.options.captionOnly ? {} : profile.fields).map(([name, def]) => [name, v.fields[name] ?? '', def] as [string, string, PlatformProfile['caption']]),
   ];
   for (const [name, text, def] of fields) {
     if (def.required?.value && !text.trim()) {
@@ -175,6 +180,9 @@ function checkText(v: VariantInput, ctx: ValidationContext): Issue[] {
       if (bytes > def.maxBytes.value)
         out.push({ ruleId: lengthId, severity: 'block', field: name, message: `${name} is ${bytes} of ${def.maxBytes.value} bytes.` });
     }
+    const refused = def.forbidden?.value.filter((c) => text.includes(c)) ?? [];
+    if (refused.length)
+      out.push({ ruleId: lengthId, severity: 'block', field: name, message: `${profile.displayName} does not take ${refused.join(' or ')} in the ${name}.` });
   }
 
   const tags = findHashtags(v.caption);
@@ -228,9 +236,13 @@ function checkMedia(v: VariantInput, ctx: ValidationContext): Issue[] {
       if (r.maxPixels && m.width * m.height > r.maxPixels.value) block(i, `Image has more than ${r.maxPixels.value} pixels.`);
       if (r.minWidth && m.width < r.minWidth.value) block(i, `Image is ${m.width}px wide; minimum ${r.minWidth.value}.`);
       if (r.maxWidth && m.width > r.maxWidth.value) block(i, `Image is ${m.width}px wide; maximum ${r.maxWidth.value}.`);
+      const described = m.altText?.trim().length ?? 0;
+      if (r.altTextMaxLength && described > r.altTextMaxLength.value) block(i, `The description of this picture has ${described} characters; ${ctx.profile.displayName} allows ${r.altTextMaxLength.value}.`);
     }
     if (m.kind === 'video' && fmt.video) {
       const r = fmt.video;
+      if (r.noAltText?.value && m.altText?.trim())
+        out.push({ ruleId: id, severity: 'warn', field: `media[${i}]`, message: `The description of this video is not sent to ${ctx.profile.displayName}. If it matters there, put it in the text.` });
       const d = m.durationSec!;
       if (!mimeAccepted(r.containers.value, m.mime)) block(i, `${m.mime} is not accepted; use ${r.containers.value.join(', ')}.`);
       if (r.maxBytes && m.bytes > r.maxBytes.value) block(i, `Video is ${m.bytes} bytes; limit ${r.maxBytes.value}.`);
@@ -267,13 +279,13 @@ function checkStrategy(v: VariantInput, ctx: ValidationContext): Issue[] {
       const own = new Set(tags.map((t) => t.toLowerCase()));
       for (const s of ctx.siblings) {
         if (normalizeText(s.caption) === normalizeText(caption)) {
-          add(id, sev, `Same caption as the ${s.platform} version. Each platform gets its own.`, 'caption');
+          add(id, sev, `Same caption as the ${getProfile(s.platform)?.displayName ?? s.platform} version. Each platform gets its own.`, 'caption');
           continue;
         }
         const theirs = new Set(findHashtags(s.caption).map((t) => t.toLowerCase()));
         const shared = [...own].filter((t) => theirs.has(t));
         if (shared.length >= r.minSharedHashtags)
-          add(id, sev, `${shared.length} hashtags copied from the ${s.platform} version (${shared.map((t) => '#' + t).join(' ')}).`, 'caption');
+          add(id, sev, `${shared.length} hashtags copied from the ${getProfile(s.platform)?.displayName ?? s.platform} version (${shared.map((t) => '#' + t).join(' ')}).`, 'caption');
       }
     }
 
@@ -337,6 +349,9 @@ function checkStrategy(v: VariantInput, ctx: ValidationContext): Issue[] {
       if (banned.length) add(id, sev, `Generic hashtags: ${banned.map((t) => '#' + t).join(', ')}.`, 'caption');
     }
 
+    if (v.options.captionOnly && typeof r.moveLinksToField === 'string' && !(typeof r.unlessOption === 'string' && v.options[r.unlessOption]) && urls.length)
+      add(id, 'warn', `The link stays in the text: ${BRAND.name} cannot put it in a first comment yet. Posts with a link in the text may reach fewer people.`, 'caption');
+
     if (r.noUrl && findUrls(caption).length) add(id, sev, 'Links in the caption are not clickable here.', 'caption');
 
     if (r.requireAltText && v.media.some((m) => m.kind === 'image' && !m.altText?.trim()))
@@ -350,7 +365,10 @@ function checkStrategy(v: VariantInput, ctx: ValidationContext): Issue[] {
     }
 
     if (typeof r.maxSecondsWithoutClearedAudio === 'number') {
-      const long = v.media.find((m) => m.kind === 'video' && (m.durationSec ?? 0) > (r.maxSecondsWithoutClearedAudio as number) && !m.audioCleared);
+      // a rule about one format holds for every video the platform would class as that format, whatever it was sent as
+      const only = typeof r.onlyAs === 'string' ? ctx.profile.formats[r.onlyAs as VariantInput['format']]?.video : undefined;
+      const inScope = (m: MediaInfo) => m.width / m.height <= (only?.aspectMax?.value ?? Infinity) && (m.durationSec ?? 0) <= (only?.maxDurationSec?.value ?? Infinity);
+      const long = v.media.find((m) => m.kind === 'video' && (m.durationSec ?? 0) > (r.maxSecondsWithoutClearedAudio as number) && !m.audioCleared && inScope(m));
       if (long)
         add(id, 'confirm', `Over ${r.maxSecondsWithoutClearedAudio}s: confirm the audio is yours or royalty-free. A claim blocks it worldwide.`);
     }

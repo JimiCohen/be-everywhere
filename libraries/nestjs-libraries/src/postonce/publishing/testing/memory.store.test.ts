@@ -11,7 +11,7 @@ describe('PublishingStore contract: in-memory test double', () => {
       orgId: 'org_1',
       seed: async (p = {}) => {
         const id = `m${++n}`;
-        store.add(newTarget({ id, dueAt: new Date('2027-01-15T08:59:00Z'), ...p }));
+        store.add(newTarget({ id, integrationId: 'int_1', dueAt: new Date('2027-01-15T08:59:00Z'), ...p }));
         return id;
       },
       transitions: async (id) => store.transitions.filter((t) => t.targetId === id),

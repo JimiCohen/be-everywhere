@@ -669,7 +669,9 @@ export abstract class SocialAbstract {
     identifier = '',
     totalRetries = 0,
     ignoreConcurrency = false,
-    message = ''
+    message = '',
+    // PostOnce: no repeats, see fetchOnce
+    once = false
   ): Promise<Response> {
     // A platform that accepts the connection and then goes silent leaves the
     // activity with nothing logged until startToCloseTimeout. Record the call
@@ -703,10 +705,11 @@ export abstract class SocialAbstract {
     const handleError = this.handleErrors(json || '{}', request.status);
 
     if (
-      request.status === 429 ||
-      (request.status === 500 && !handleError) ||
-      json.includes('rate_limit_exceeded') ||
-      json.includes('Rate limit')
+      !once &&
+      (request.status === 429 ||
+        (request.status === 500 && !handleError) ||
+        json.includes('rate_limit_exceeded') ||
+        json.includes('Rate limit'))
     ) {
       await timer(5000);
       return this.fetch(
@@ -719,7 +722,7 @@ export abstract class SocialAbstract {
       );
     }
 
-    if (handleError?.type === 'retry') {
+    if (!once && handleError?.type === 'retry') {
       await timer(5000);
       return this.fetch(
         url,
@@ -753,12 +756,29 @@ export abstract class SocialAbstract {
       );
     }
 
+    // PostOnce (D-205): the platform can have made the post before it failed
+    if (once && request.status >= 500) {
+      throw new BadBody(
+        identifier,
+        json,
+        options.body!,
+        `The platform had a problem (error ${request.status}). The post may be live all the same, so look there before you post again.`
+      );
+    }
+
     throw new BadBody(
       identifier,
       json,
       options.body!,
       handleError?.value || 'Unknown Error'
     );
+  }
+
+  // PostOnce (D-203, D-205): the call that publishes a post. `fetch` sends a call again
+  // after a 500 or a rate limit, and a platform can answer 500 after it made the post:
+  // that would be a second post. The error is read the same way, only the repeat is left out.
+  protected fetchOnce(url: string, options: RequestInit, identifier: string) {
+    return this.fetch(url, options, identifier, 0, false, '', true);
   }
 
   checkScopes(required: string[], got: string | string[]) {

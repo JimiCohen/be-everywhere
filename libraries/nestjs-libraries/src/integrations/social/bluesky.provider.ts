@@ -169,7 +169,8 @@ async function getVideoJobStatus(
 // one activity (comments, and post() for pre-v1.0.6 workflows).
 async function uploadVideo(
   agent: AtpAgent,
-  videoPath: string
+  videoPath: string,
+  alt?: string
 ): Promise<AppBskyEmbedVideo.Main> {
   const jobStatus = await startVideoUpload(agent, videoPath);
   let blob: BlobRef | undefined = jobStatus.blob;
@@ -209,6 +210,7 @@ async function uploadVideo(
   return {
     $type: 'app.bsky.embed.video',
     video: blob,
+    ...(alt ? { alt } : {}),
   } satisfies AppBskyEmbedVideo.Main;
 }
 
@@ -445,7 +447,11 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     // Upload videos (only one video per post is supported by Bluesky)
     let videoEmbed: AppBskyEmbedVideo.Main | null = null;
     if (videoMedia.length > 0) {
-      videoEmbed = await uploadVideo(agent, videoMedia[0].path);
+      videoEmbed = await uploadVideo(
+        agent,
+        videoMedia[0].path,
+        videoMedia[0].alt
+      );
     }
 
     // Determine embed based on media types
@@ -626,6 +632,10 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
         embed = {
           $type: 'app.bsky.embed.video',
           video: status.blob,
+          // PostOnce (D-205): it was kept and never sent
+          ...(pendingData.media[0]?.alt
+            ? { alt: pendingData.media[0].alt }
+            : {}),
         } satisfies AppBskyEmbedVideo.Main;
       } else {
         const built = await this.uploadMediaForPost(agent, {

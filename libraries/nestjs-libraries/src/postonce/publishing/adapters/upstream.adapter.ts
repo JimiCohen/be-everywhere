@@ -52,7 +52,7 @@ export interface UpstreamGateway {
     req: PublishRequest,
     source: PublishSource,
     message: string,
-    steps: { publishes(pendingData: unknown): boolean; sending(): Promise<boolean> },
+    steps: { publishes(pendingData: unknown): boolean; resumes?: boolean; sending(): Promise<boolean> },
   ): Promise<{ postId: string; releaseURL: string }>;
 }
 
@@ -64,10 +64,13 @@ export class NothingSent extends Error {
 }
 
 /** Our own caution, not a platform limit: how long an unclear publishing call gets to show its post before the next try. */
-const SETTLE_SEC = 5 * 60;
+export const SETTLE_SEC = 5 * 60;
 
 /** The platform did not finish preparing the media in the time a publish call has. */
 export class StillPreparing extends Error {}
+
+/** An upload in pieces did not finish in the time a publish call has. */
+export class UploadTooSlow extends Error {}
 
 /** What a lookup or verification needs. `text` is the approved plain text, `settings` the stored provider settings. */
 export interface CheckContext {
@@ -75,6 +78,8 @@ export interface CheckContext {
   text: string;
   since: Date;
   settings?: Record<string, unknown>;
+  /** the addresses of the post's pictures or video */
+  files?: string[];
   /** the ID the platform gave for the call in question, when it gave one */
   externalId?: string;
 }
@@ -101,12 +106,16 @@ export interface PlatformChecks {
    * its next step with this data publish, or only prepare more?
    */
   publishes?(pendingData: unknown): boolean;
+  /** the last call sends one upload in pieces: after trouble it goes on where it stopped, and cannot make a second post */
+  resumes?: boolean;
   /** the kinds of account the connection lets in, when it lets in only some */
   accountTypes?: readonly string[];
   /** why a post with these settings must not be sent, checked right before the call */
   refuse?(settings: Record<string, unknown>): Pick<PublishFailure, 'reason' | 'userHint'> | null;
-  /** the platform's own reading of an error its provider threw; null leaves it to `classifyThrown` */
-  failure?(err: unknown): PublishFailure | null;
+  /** the platform's own reading of an error its provider threw; null leaves it to `classifyThrown`. `called`: the call that publishes was made */
+  failure?(err: unknown, called?: boolean): PublishFailure | null;
+  /** the provider makes the publishing call once, and a refusal that `failure` reads as clear proves that there is no post */
+  refusalIsFinal?: boolean;
   /** the choices the platform wants from the person before every post (D-183) */
   posting?: {
     ruleId: string;
@@ -220,9 +229,9 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     const message = this.checks.message ? this.checks.message(source.content) : source.content;
     let res: Awaited<ReturnType<UpstreamGateway['post']>>;
     try {
-      const { publishes } = this.checks;
+      const { publishes, resumes } = this.checks;
       res = publishes
-        ? await this.gateway.postInSteps(req, source, message, { publishes, sending })
+        ? await this.gateway.postInSteps(req, source, message, { publishes, resumes, sending })
         : await this.gateway.post(req, source, message, !!this.checks.receipt);
     } catch (e) {
       if (!this.checks.publishes) return { kind: 'failed', failure: this.failureOf(e) };
@@ -249,11 +258,13 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   /** A failure of `postInSteps`, where it is known whether the publishing call was made. */
   private async stepFailed(req: PublishRequest, e: unknown): Promise<PublishFailure> {
     const name = this.displayName;
-    const known = this.checks.failure?.(e instanceof NothingSent ? e.reason : e);
+    const known = e instanceof NothingSent ? null : this.checks.failure?.(e, true);
     // The platform answers some errors and publishes anyway, and the provider may have made the call more than once: only a
-    // refused token is taken at its word. A next try waits, so that a post which is out there can be seen before it.
+    // refused token is taken at its word, and a refusal from a platform where neither happens (`refusalIsFinal`). A next
+    // try waits, so that a post which is out there can be seen before it.
     const answer = known ?? classifyThrown(e, name);
-    const f = e instanceof NothingSent ? this.nothingSent(e.reason) : known?.reconnect ? known : { ...answer, mayHavePosted: true, retryAfterSec: Math.max(answer.retryAfterSec ?? 0, SETTLE_SEC) };
+    const believed = !!known && (known.reconnect || (!!this.checks.refusalIsFinal && !known.mayHavePosted));
+    const f = e instanceof NothingSent ? this.nothingSent(e.reason) : believed ? answer : { ...answer, mayHavePosted: true, retryAfterSec: Math.max(answer.retryAfterSec ?? 0, SETTLE_SEC) };
     // a refresh_token failure was already renewed once, or could not be, by the gateway
     const { type } = ((e instanceof NothingSent ? e.reason : e) ?? {}) as { type?: string };
     if (!f.reconnect || type === 'refresh_token') return f;
@@ -269,6 +280,10 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     if (e instanceof StillPreparing) {
       return { class: 'transient', mayHavePosted: false, reconnect: false, reason: `${name} was still working on the media of this post after several minutes.`, userHint, raw: { code: 'still_preparing' } };
     }
+    if (e instanceof UploadTooSlow) {
+      // the next try starts from the first byte, so it is not made by itself
+      return { class: 'permanent', mayHavePosted: false, reconnect: false, reason: `The upload to ${name} took too long, so ${BRAND.name} stopped it. Nothing was posted.`, userHint: 'Retry later, or use a smaller video.', raw: { code: 'upload_too_slow' } };
+    }
     const f = this.failureOf(e);
     if (!f.mayHavePosted) return f;
     return { ...f, class: 'transient', mayHavePosted: false, reason: `${name} had a problem before the post was made.`, userHint };
@@ -277,7 +292,7 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   private async check<T>(req: PublishRequest, run: (ctx: CheckContext) => Promise<T>): Promise<T> {
     const source = await this.gateway.source(req);
     return this.withAccount(req, (account) =>
-      run({ account, text: source.content, since: source.since, settings: settingsOf(source), ...(req.externalId ? { externalId: req.externalId } : {}) }),
+      run({ account, text: source.content, since: source.since, settings: settingsOf(source), files: filesOf(source), ...(req.externalId ? { externalId: req.externalId } : {}) }),
     );
   }
 
@@ -295,6 +310,14 @@ function settingsOf(source: Pick<PublishSource, 'settings'>): Record<string, unk
     return JSON.parse(source.settings || '{}') ?? {};
   } catch {
     return {};
+  }
+}
+
+function filesOf(source: Pick<PublishSource, 'image'>): string[] {
+  try {
+    return (JSON.parse(source.image || '[]') as { path?: string }[]).flatMap((m) => m.path ?? []);
+  } catch {
+    return [];
   }
 }
 
@@ -351,6 +374,12 @@ export function sameText(a: string, b: string, opts: { ignoreUrls?: boolean } = 
   };
   return norm(a) === norm(b);
 }
+
+/** Upstream's handshake before a call that cannot be repeated: the provider says it is about to publish, and is asked again first. */
+export const isArmed = (pendingData: unknown): boolean => {
+  const d = (pendingData ?? {}) as { attempting?: boolean; confirmed?: boolean };
+  return !!d.attempting && !!d.confirmed;
+};
 
 /** Platform clocks and ours differ a little; posts made up to this long before `since` still count. */
 export const CLOCK_SKEW_MS = 2 * 60_000;

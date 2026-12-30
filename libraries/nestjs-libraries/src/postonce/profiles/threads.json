@@ -32,6 +32,21 @@
       "url": "https://developers.facebook.com/docs/threads/changelog",
       "title": "Threads API: Changelog",
       "read": "2026-12-15"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/posts",
+      "title": "Threads API: Posts (read again: topic tags)",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/reference/publishing/",
+      "title": "Threads API: Publishing reference",
+      "read": "2026-12-30"
+    },
+    {
+      "url": "https://developers.facebook.com/docs/threads/posts/accessibility/",
+      "title": "Threads API: Accessibility (alt text)",
+      "read": "2026-12-30"
     }
   ],
   "caption": {

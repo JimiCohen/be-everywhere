@@ -6,7 +6,8 @@ import { planSchedule } from '../../composer/schedule.plan';
 import { getProfile } from '../../profiles';
 import { FakeClock, SchedulerHarness } from '../testing/harness';
 import { MemoryPublishingStore, newTarget } from '../testing/memory.store';
-import { GRAPH as USED_GRAPH, instagramChecks } from './instagram.checks';
+import { instagramChecks } from './instagram.checks';
+import { GRAPH as USED_GRAPH } from './meta';
 import { UpstreamPublishAdapter, type Http, type UpstreamGateway } from './upstream.adapter';
 import { FakeInstagram, GRAPH, IG_ID } from './testing/fake-instagram';
 

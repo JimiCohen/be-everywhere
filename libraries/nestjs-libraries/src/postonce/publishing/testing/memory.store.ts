@@ -237,6 +237,10 @@ export class MemoryPublishingStore implements PublishingStore {
     return list.length ? { ...list[list.length - 1] } : null;
   }
 
+  async heldByOther({ targetId, integrationId }: { targetId: string; integrationId: string }, { externalId, permalink }: { externalId: string; permalink?: string }) {
+    return [...this.targets.values()].some((t) => t.id !== targetId && t.integrationId === integrationId && (t.externalId === externalId || (!!permalink && t.permalink === permalink)));
+  }
+
   async addAlerts(alerts: AlertInput[]) {
     for (const a of alerts) {
       if (this.alerts.some((x) => x.dedupeKey === a.dedupeKey)) continue;

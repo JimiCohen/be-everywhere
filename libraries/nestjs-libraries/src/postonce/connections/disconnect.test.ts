@@ -111,7 +111,7 @@ describe('D-158 disconnecting a channel removes access, here and at the platform
       join(__dirname, '..', '..', 'database', 'prisma', 'integrations', 'integration.repository.ts'),
       'utf8'
     );
-    const body = source.match(/\n  deleteChannel\(org: string, id: string\) \{[\s\S]*?\n  \}\n/)?.[0] || '';
+    const body = source.match(/\n  deleteChannel\(org: string, id: string, forget = false\) \{[\s\S]*?\n  \}\n/)?.[0] || '';
     expect(body.match(/\.update\(/g)).toHaveLength(1);
     expect(body).toContain('...this.wiped');
     const wiped = source.match(/\n  private wiped = \{[\s\S]*?\n  \};\n/)?.[0] || '';
@@ -159,12 +159,14 @@ describe('D-158 channels disconnected before the fix: a dry run first', () => {
   it('D-158: a shared login is looked for among live channels of every workspace', async () => {
     const count = vi.fn(async () => 1);
     const repo = await repository({ count });
-    expect(await repo.countLiveChannelsSharingLogin('x', ['u1'], 'ch1')).toBe(1);
+    expect(await repo.countLiveChannelsSharingLogin(['x', 'y'], ['u1'], 'ch1')).toBe(1);
     expect(count).toHaveBeenCalledWith({
       where: {
         id: { not: 'ch1' },
-        providerIdentifier: 'x',
+        providerIdentifier: { in: ['x', 'y'] },
         deletedAt: null,
+        // D-204: a picker that was never finished is no channel
+        inBetweenSteps: false,
         OR: [{ internalId: { in: ['u1'] } }, { rootInternalId: { in: ['u1'] } }],
       },
     });

@@ -110,6 +110,7 @@ export interface Integrations {
   inBetweenSteps: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';
   stripLinks?: boolean;
+  onlyInSchedule?: boolean;
   display: string;
   identifier: string;
   type: string;

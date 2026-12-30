@@ -367,6 +367,13 @@
           "verified": "2026-12-15",
           "status": "official",
           "note": "Docs say 'Audio bitrate: 128kbps' without saying min or max; treated as a target."
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://developers.facebook.com/docs/instagram-platform/content-publishing",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       },
       "accountTypes": {

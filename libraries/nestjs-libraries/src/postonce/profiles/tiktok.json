@@ -225,6 +225,13 @@
           "source": "https://developers.tiktok.com/doc/content-posting-api-media-requirements",
           "verified": "2026-12-25",
           "status": "official"
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://developers.tiktok.com/doc/content-posting-api-reference-direct-post",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       },
       "safeZone": {

@@ -1072,7 +1072,8 @@ export class IntegrationRepository {
     });
   }
 
-  deleteChannel(org: string, id: string) {
+  // PostOnce (D-204): `forget` also drops what still names the channel
+  deleteChannel(org: string, id: string, forget = false) {
     return this._integration.model.integration.update({
       select: {
         id: true,
@@ -1081,7 +1082,17 @@ export class IntegrationRepository {
         id,
         organizationId: org,
       },
-      data: { ...this.wiped, deletedAt: new Date() },
+      data: {
+        ...this.wiped,
+        ...(forget
+          ? {
+              name: 'Removed channel',
+              internalId: `deleted_${makeId(20)}`,
+              rootInternalId: null,
+            }
+          : {}),
+        deletedAt: new Date(),
+      },
     });
   }
 
@@ -1098,15 +1109,17 @@ export class IntegrationRepository {
   // PostOnce (D-158): the same login connected as another live channel, in
   // any workspace; revoking its token would cut that channel off too
   countLiveChannelsSharingLogin(
-    providerIdentifier: string,
+    providerIdentifiers: string[],
     internalIds: string[],
     exceptId: string
   ) {
     return this._integration.model.integration.count({
       where: {
         id: { not: exceptId },
-        providerIdentifier,
+        providerIdentifier: { in: providerIdentifiers },
         deletedAt: null,
+        // an abandoned page picker is no channel, and must not keep the access alive
+        inBetweenSteps: false,
         OR: [
           { internalId: { in: internalIds } },
           { rootInternalId: { in: internalIds } },

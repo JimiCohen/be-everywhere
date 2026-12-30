@@ -1,3 +1,4 @@
+import { revokeGoogleGrant } from '@gitroom/nestjs-libraries/postonce/connections/google-revoke';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -66,6 +67,7 @@ const clientAndYoutube = () => {
 export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 200; // YouTube has strict upload quotas
   identifier = 'youtube';
+  onlyInSchedule = true; // PostOnce (D-206)
   requiredEnv = () => ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET'];
   name = 'YouTube';
   isBetweenSteps = true;
@@ -74,13 +76,8 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
   dto = YoutubeSettingsDto;
   scopes = [
     'https://www.googleapis.com/auth/userinfo.profile',
-    'https://www.googleapis.com/auth/userinfo.email',
-    'https://www.googleapis.com/auth/youtube',
-    'https://www.googleapis.com/auth/youtube.force-ssl',
     'https://www.googleapis.com/auth/youtube.readonly',
     'https://www.googleapis.com/auth/youtube.upload',
-    'https://www.googleapis.com/auth/youtubepartner',
-    'https://www.googleapis.com/auth/yt-analytics.readonly',
   ];
 
   editor = 'normal' as const;
@@ -290,6 +287,15 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  // PostOnce (D-204): YouTube API Services Developer Policies, III.D and III.E.4
+  sharesGrantWith = ['gmb'];
+  forgetRemoved = true;
+  removeAccessHint =
+    'Also remove the app at https://security.google.com/settings/security/permissions.';
+  async revokeAccess(integration: Integration) {
+    return revokeGoogleGrant(integration);
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
@@ -792,6 +798,12 @@ export class YoutubeProvider extends SocialAbstract implements SocialProvider {
         postId: probe.videoId,
         releaseURL: `https://www.youtube.com/watch?v=${probe.videoId}`,
       };
+    }
+
+    // PostOnce (D-204): YouTube has every byte and has not said yet that the
+    // video exists: nothing is left to send, and it is not incomplete either
+    if (probe.uploadedBytes >= pendingData.videoSize) {
+      return { status: 'pending', pendingData };
     }
 
     // bytes are still missing, finalizePost resumes from the exact offset

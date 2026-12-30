@@ -45,6 +45,8 @@ const TextField = z
     counting: sourced(CountUnit),
     maxLength: num.optional(),
     maxBytes: num.optional(),
+    /** characters the platform refuses anywhere in the text */
+    forbidden: sourced(z.array(z.string().min(1)).min(1)).optional(),
     /** characters visible before "more" on mobile, if the platform truncates */
     foldChars: num.optional(),
     foldLines: num.optional(),
@@ -66,6 +68,8 @@ const ImageRules = z
     recommendedWidth: num.optional(),
     recommendedHeight: num.optional(),
     altTextMaxLength: num.optional(),
+    /** a file of these types is the only one in its post */
+    aloneMimeTypes: mimeList.optional(),
   })
   .strict();
 
@@ -84,6 +88,8 @@ const VideoRules = z
     minFps: num.optional(),
     maxFps: num.optional(),
     minAudioKbps: num.optional(),
+    /** a description of the video is not sent, so the person is told */
+    noAltText: bool.optional(),
     recommendedWidth: num.optional(),
     recommendedHeight: num.optional(),
   })
@@ -166,6 +172,8 @@ export const PlatformProfile = z
       .object({
         post: num.optional(),
         postWithUrl: num.optional(),
+        /** each picture that gets a description */
+        altText: num.optional(),
         read: num.optional(),
         ownedRead: num.optional(),
       })

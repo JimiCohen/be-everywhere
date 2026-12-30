@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateVariant, estimatePostCostUsd } from './validate';
 import { contentHash } from './normalize';
+import { getProfile } from '../profiles';
 import { ctxFor, jpeg, mp4, s, testProfile, variant } from './test-helpers';
 import type { ValidationReport } from './types';
 
@@ -42,6 +43,26 @@ describe('X (Doc B: ad hashtag blocker, link cost gate)', () => {
     );
     expect(ids(r)).not.toContain('X-7');
     expect(estimatePostCostUsd(r.variant, x)).toBeCloseTo(0.2);
+  });
+
+  it('D-205 each picture with a description costs its own request, a picture without one costs nothing more', () => {
+    const real = getProfile('x')!;
+    const v = variant('x', { format: 'image', media: [jpeg({ altText: 'A tree' }), jpeg({ altText: '' }), jpeg({ altText: 'Two trees' })] });
+    expect(estimatePostCostUsd(v, real)).toBeCloseTo(0.015 + 2 * 0.005);
+  });
+
+  it('D-205 a description longer than the platform takes is stopped, not cut', () => {
+    const r = validateVariant(variant('x', { format: 'image', media: [jpeg({ altText: 'a'.repeat(1001) })] }), ctxFor(getProfile('x')!));
+    expect(r.issues.map((i) => i.message)).toContainEqual(expect.stringContaining('The description of this picture has 1001 characters; X (Twitter) allows 1000.'));
+    expect(r.variant.media[0].altText).toHaveLength(1001);
+  });
+
+  it('D-205 says when the description of a video is not sent, and lets the post go', () => {
+    for (const platform of ['x', 'linkedin', 'youtube'] as const) {
+      const said = (altText: string) => validateVariant(variant(platform, { format: 'video', media: [mp4({ altText, fps: 30 })] }), ctxFor(getProfile(platform)!)).issues.filter((i) => /description of this video is not sent/.test(i.message));
+      expect(said('People planting').map((i) => i.severity)).toEqual(['warn']);
+      expect(said('')).toEqual([]);
+    }
   });
 
   it('X-1 blocks 281 weighted characters and never truncates (AR-0.2)', () => {
@@ -137,6 +158,23 @@ describe('Facebook (Doc B: link router)', () => {
   });
 });
 
+describe('D-203 when only the caption is sent', () => {
+  const options = { captionOnly: true };
+  const only = (platform: string, caption: string) => validateVariant(variant(platform, { caption, options }), ctxFor(testProfile(platform)));
+
+  it('FB-4 a link stays in the text, with a warning and without a change', () => {
+    const r = only('facebook', 'We planted 500 trees https://treegens.org today');
+    expect(r.changes).toEqual([]);
+    expect(r.issues.filter((i) => i.ruleId === 'FB-4').map((i) => i.severity)).toEqual(['warn']);
+  });
+  it('TH-3 one hashtag is the topic and stays; a second one has to go, by hand', () => {
+    expect(only('threads', 'Trees are back #Trees').issues.filter((i) => i.ruleId === 'TH-3')).toEqual([]);
+    const r = validateVariant(variant('threads', { caption: 'Trees are back #Trees #Climate', options }), ctxFor(getProfile('threads')!));
+    expect(r.changes).toEqual([]);
+    expect(r.issues.filter((i) => i.severity === 'block').map((i) => i.message)).toEqual(['2 hashtags; Threads allows 1.']);
+  });
+});
+
 describe('Threads (Doc B: topic tag guard)', () => {
   const th = testProfile('threads', { caption: { counting: s('emoji-bytes' as const), maxLength: s(500) }, hashtags: { maxLength: s(50) } });
 
@@ -204,6 +242,16 @@ describe('YouTube Shorts (Doc B: audio guard)', () => {
   });
   it('YT-6 passes once audio is cleared', () => {
     expect(ids(short({ audioCleared: true }))).not.toContain('YT-6');
+  });
+  it('YT-6 asks the same when a Short goes out as a video, and not for a wide or a longer video', () => {
+    const real = (over: Parameters<typeof mp4>[0]) => ids(validateVariant(variant('youtube', { media: [mp4({ durationSec: 90, width: 1080, height: 1920, ...over })] }), ctxFor(getProfile('youtube')!)), 'confirm');
+    expect(real({})).toContain('YT-6');
+    expect(real({ width: 1920, height: 1080 })).not.toContain('YT-6');
+    expect(real({ durationSec: 200 })).not.toContain('YT-6');
+  });
+  it('YT-1 a description with < or > is stopped: YouTube refuses it', () => {
+    const issues = validateVariant(variant('youtube', { caption: 'Trees <3', media: [mp4({ durationSec: 30 })], options: { captionOnly: true } }), ctxFor(getProfile('youtube')!)).issues;
+    expect(issues.filter((i) => i.ruleId === 'YT-1').map((i) => i.message)).toEqual(['YouTube does not take < in the caption.']);
   });
   it('YT-F-short blocks a Short over the profile maximum', () => {
     expect(ids(short({ durationSec: 181, audioCleared: true }), 'block')).toContain('YT-F-short');
@@ -282,6 +330,8 @@ describe('Cross-posting blockers', () => {
       ctxFor(li, { siblings: [{ platform: 'facebook', caption: 'We  planted 500 trees. ' }] }),
     );
     expect(ids(r, 'block')).toContain('ALL-1');
+    // the platform's own name, not our word for it
+    expect(r.issues.find((x) => x.ruleId === 'ALL-1')?.message).toMatch(/Same caption as the Facebook Pages version/);
   });
   it('ALL-1 blocks the same hashtag block reused on another platform', () => {
     const r = validateVariant(
@@ -319,6 +369,15 @@ describe('Media and structure', () => {
     const p = testProfile('x', { mixImagesAndVideo: s(false) });
     const r = validateVariant(variant('x', { format: 'image', media: [jpeg(), mp4()] }), ctxFor(p));
     expect(ids(r, 'block')).toContain('X-F-mix');
+  });
+  it('D-205 X takes a GIF only by itself, and says so once', () => {
+    const issues = (...media: ReturnType<typeof jpeg>[]) =>
+      validateVariant(variant('x', { format: 'image', media }), ctxFor(getProfile('x')!)).issues.filter((i) => /GIF/.test(i.message));
+    const gif = () => jpeg({ mime: 'image/gif' });
+    expect(issues(jpeg(), gif())).toEqual([expect.objectContaining({ severity: 'block', message: 'X (Twitter) takes a GIF only by itself. Post it without the other files, or leave it out.' })]);
+    expect(issues(gif(), gif())).toHaveLength(1);
+    expect(issues(gif())).toEqual([]);
+    expect(issues(jpeg(), jpeg())).toEqual([]);
   });
   it('blocks more items than the format allows', () => {
     const p = testProfile('x');

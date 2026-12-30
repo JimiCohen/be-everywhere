@@ -232,7 +232,8 @@
     "youtube": {
       "YT-6": {
         "grade": "HARD",
-        "maxSecondsWithoutClearedAudio": 60
+        "maxSecondsWithoutClearedAudio": 60,
+        "onlyAs": "short"
       },
       "ALL-14": {
         "formatRatios": {

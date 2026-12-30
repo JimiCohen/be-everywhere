@@ -108,6 +108,20 @@ export function publishingStoreContract(setup: () => Promise<ContractFixture>) {
     expect(await f.alertCount(`contract:${id}`)).toBe(1);
   });
 
+  it('AR-2.13 a post on the platform belongs to one target: another one of the channel has it, by ID or by address', async () => {
+    const f = await setup();
+    const id = await f.seed({});
+    const other = await f.seed({});
+    const { integrationId } = (await f.store.get(id))!;
+    await f.store.claim(other, 'c1', NOW, LEASE, 'w');
+    await f.store.transition({ targetId: other, from: 'publishing', to: 'published', actor: 'w', claimId: 'c1', releaseClaim: true, patch: { externalId: `ext-${other}`, permalink: `https://example.com/${other}` } });
+    const held = (targetId: string, externalId: string, permalink?: string) => f.store.heldByOther({ targetId, integrationId }, { externalId, permalink });
+    expect(await held(id, `ext-${other}`)).toBe(true);
+    expect(await held(id, 'container', `https://example.com/${other}`)).toBe(true);
+    expect(await held(other, `ext-${other}`)).toBe(false);
+    expect(await held(id, 'new', 'https://example.com/new')).toBe(false);
+  });
+
   it('AR-2.13 the last attempt that says something about the platform passes over attempts stopped before any call', async () => {
     const f = await setup();
     const id = await f.seed({});

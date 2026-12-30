@@ -206,14 +206,15 @@ export class ClippingService {
 
     const integrations = body.integrations || [];
     for (const integration of integrations) {
-      if (
-        !(await this._integrationService.getIntegrationById(
-          org.id,
-          integration
-        ))
-      ) {
+      const channel = await this._integrationService.getIntegrationById(
+        org.id,
+        integration
+      );
+      if (!channel) {
         throw new HttpException(`Channel ${integration} not found`, 400);
       }
+      // PostOnce (D-206): its drafts would be refused after the clipping is paid
+      this._postsService.refuseChannelOfSchedule(channel.providerIdentifier);
     }
 
     const client = this._temporalService.client.getRawClient();

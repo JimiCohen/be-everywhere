@@ -1,5 +1,6 @@
 import type { LookupResult, VerifyResult } from '../adapter';
-import type { CheckContext, PlatformChecks } from './upstream.adapter';
+import { classifyThrown, type PublishFailure } from '../errors';
+import { isArmed, type CheckContext, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -13,13 +14,29 @@ import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 export const linkedinPermalink = (urn: string) => `https://www.linkedin.com/feed/update/${urn}/`;
 
+const REFUSED = [400, 403, 422];
+
 export function linkedinChecks(): PlatformChecks {
   return {
     platform: 'linkedin',
     displayName: 'LinkedIn',
+    mediaFormats: ['image', 'carousel', 'video'],
+    // the provider announces the call first (attempting), has that confirmed, and only then makes the post
+    publishes: (pendingData) => isArmed(pendingData),
+
+    refusalIsFinal: true,
+
+    /** The post is one call. LinkedIn's own JSON with one of these statuses is a refusal; whatever else is not explained is unclear. */
+    failure(err: unknown, called?: boolean): PublishFailure | null {
+      const f = classifyThrown(err, 'LinkedIn');
+      if (f.reconnect) return f;
+      if (!called || f.class !== 'permanent') return null;
+      const said = (f.raw.body as { platform?: { status?: unknown } } | undefined)?.platform;
+      return REFUSED.includes(said?.status as number) ? f : { ...f, class: 'transient', mayHavePosted: true };
+    },
 
     async lookup(_ctx: CheckContext): Promise<LookupResult> {
-      return { kind: 'not_found', certain: false, raw: { code: 'read_not_permitted', body: { note: 'LinkedIn needs r_member_social to read member posts' } } };
+      return { kind: 'not_found', certain: false, never: true, raw: { code: 'read_not_permitted', body: { note: 'LinkedIn needs r_member_social to read member posts' } } };
     },
 
     async verify(_ctx: CheckContext, urn: string): Promise<VerifyResult> {

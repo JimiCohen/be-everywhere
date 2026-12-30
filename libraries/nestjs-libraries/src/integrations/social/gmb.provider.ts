@@ -1,3 +1,5 @@
+import type { Integration } from '@prisma/client';
+import { revokeGoogleGrant } from '@gitroom/nestjs-libraries/postonce/connections/google-revoke';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -143,6 +145,15 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  // PostOnce (D-204): YouTube API Services Developer Policies, III.D and III.E.4
+  sharesGrantWith = ['youtube'];
+  forgetRemoved = true;
+  removeAccessHint =
+    'Also remove the app at https://security.google.com/settings/security/permissions.';
+  async revokeAccess(integration: Integration) {
+    return revokeGoogleGrant(integration);
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {

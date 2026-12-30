@@ -18,6 +18,7 @@ import {
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Integration } from '@prisma/client';
+import { altTextProblem, altTextToSend } from '@gitroom/nestjs-libraries/postonce/validators/alt-text';
 import { PostPlug } from '@gitroom/helpers/decorators/post.plug';
 import { LinkedinDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/linkedin.dto';
 import imageToPDF from 'image-to-pdf';
@@ -40,6 +41,8 @@ type LinkedinPendingData = {
   isPdf: boolean;
   pdfTitle?: string;
   mediaIds: string[];
+  // PostOnce (D-205): the description of each picture, by its media id
+  altTexts?: Record<string, string>;
   // Media whose processing status can be read via GET: videos for every token,
   // images/documents only for organization tokens.
   poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[];
@@ -85,6 +88,12 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     vals: any
   ): Promise<string | true> {
     const [firstPost, ...restPosts] = posts ?? [];
+
+    // PostOnce (D-205)
+    const tooLong = altTextProblem(this.identifier, firstPost ?? []);
+    if (tooLong) {
+      return tooLong;
+    }
 
     if (
       this.assetBoolean(vals?.post_as_images_carousel) &&
@@ -324,7 +333,14 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     }
 
     const {
-      value: { uploadUrl, image, video, document, uploadInstructions, ...all },
+      value: {
+        uploadUrl,
+        image,
+        video,
+        document,
+        uploadInstructions,
+        uploadToken,
+      },
     } = await (
       await this.fetch(
         `https://api.linkedin.com/rest/${endpoint}?action=initializeUpload`,
@@ -355,28 +371,27 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       )
     ).json();
 
-    const sendUrlRequest = uploadInstructions?.[0]?.uploadUrl || uploadUrl;
     const finalOutput = video || image || document;
 
     const etags = [];
     if (isVideo) {
-      // Only the Videos API uses multipart chunked uploads. Each 2MB part is
-      // PUT separately and the returned etags are passed to finalizeUpload.
-      // Each part is read on demand (mediaChunk) so only one 2MB chunk is ever
+      // Only the Videos API uses multipart chunked uploads. PostOnce (D-205):
+      // LinkedIn says which bytes go to which address (one instruction per 4MB
+      // part), and the returned etags are passed to finalizeUpload in that order.
+      // Each part is read on demand (mediaChunk) so only one part is ever
       // resident in memory instead of the whole video.
-      const chunkSize = 1024 * 1024 * 2;
-      for (let i = 0; i < fileSizeBytes; i += chunkSize) {
+      for (const { uploadUrl: partUrl, firstByte, lastByte } of uploadInstructions) {
         const body = Buffer.isBuffer(picture)
-          ? picture.slice(i, i + chunkSize)
+          ? picture.slice(firstByte, lastByte + 1)
           : await this.mediaChunk(
               picture.path,
-              i,
-              Math.min(i + chunkSize, fileSizeBytes) - 1,
+              firstByte,
+              lastByte,
               this.identifier
             );
 
         const upload = await this.fetch(
-          sendUrlRequest,
+          partUrl,
           {
             method: 'PUT',
             headers: {
@@ -400,7 +415,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       // multiple overwriting PUTs to the same URL, leaving LinkedIn with only
       // the final chunk and corrupting anything larger than 2MB.
       await this.fetch(
-        sendUrlRequest,
+        uploadUrl,
         {
           method: 'PUT',
           headers: {
@@ -427,7 +442,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
           body: JSON.stringify({
             finalizeUploadRequest: {
               video,
-              uploadToken: '',
+              uploadToken: uploadToken || '',
               uploadedPartIds: etags,
             },
           }),
@@ -599,6 +614,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     mediaUploads: Record<string, string[]>;
     poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[];
     graceChecks: number;
+    altTexts: Record<string, string>;
   }> {
     // Media is uploaded sequentially on purpose: uploading everything with
     // Promise.all holds every file in memory at the same time.
@@ -606,6 +622,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     const poll: { urn: string; endpoint: 'videos' | 'images' | 'documents' }[] =
       [];
     let graceChecks = 0;
+    const altTexts: Record<string, string> = {};
     for (const post of postDetails) {
       for (const media of post.media || []) {
         let mediaBuffer: Buffer | { path: string };
@@ -634,8 +651,19 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
           type
         );
 
+        // PostOnce (D-205): a post never goes out without one of its files
         if (!uploaded?.id) {
-          continue;
+          throw new BadBody(
+            this.identifier,
+            '{}',
+            '{}',
+            'LinkedIn did not take one of the files, nothing was published'
+          );
+        }
+
+        // only pictures have a description in LinkedIn's docs
+        if (media.alt && !hasExtension(media.path, 'mp4')) {
+          altTexts[uploaded.id] = altTextToSend(this.identifier, media.alt);
         }
 
         mediaUploads[post.id] = mediaUploads[post.id] || [];
@@ -653,7 +681,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       }
     }
 
-    return { mediaUploads, poll, graceChecks };
+    return { mediaUploads, poll, graceChecks, altTexts };
   }
 
   private async prepareMediaBuffer(mediaUrl: string): Promise<Buffer> {
@@ -689,7 +717,17 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     return await (keepFormat ? pipeline : pipeline.toFormat('jpeg')).toBuffer();
   }
 
-  private buildPostContent(isPdf: boolean, mediaIds: string[], pdfTitle?: string) {
+  private buildPostContent(
+    isPdf: boolean,
+    mediaIds: string[],
+    pdfTitle?: string,
+    altTexts: Record<string, string> = {}
+  ) {
+    const media = (id: string) => ({
+      id,
+      ...(altTexts[id] ? { altText: altTexts[id] } : {}),
+    });
+
     if (mediaIds.length === 0) {
       return {};
     }
@@ -699,7 +737,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
         content: {
           media: {
             ...(isPdf ? { title: pdfTitle || 'slides' } : {}),
-            id: mediaIds[0],
+            ...media(mediaIds[0]),
           },
         },
       };
@@ -708,7 +746,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     return {
       content: {
         multiImage: {
-          images: mediaIds.map((id) => ({ id })),
+          images: mediaIds.map(media),
         },
       },
     };
@@ -720,7 +758,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     message: string,
     mediaIds: string[],
     isPdf: boolean,
-    pdfTitle?: string
+    pdfTitle?: string,
+    altTexts?: Record<string, string>
   ) {
     const author =
       type === 'personal' ? `urn:li:person:${id}` : `urn:li:organization:${id}`;
@@ -734,7 +773,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
         targetEntities: [] as string[],
         thirdPartyDistributionChannels: [] as string[],
       },
-      ...this.buildPostContent(isPdf, mediaIds, pdfTitle),
+      ...this.buildPostContent(isPdf, mediaIds, pdfTitle, altTexts),
       lifecycleState: 'PUBLISHED',
       isReshareDisabledByAuthor: false,
     };
@@ -747,7 +786,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     mediaIds: string[],
     type: 'company' | 'personal',
     isPdf: boolean,
-    pdfTitle?: string
+    pdfTitle?: string,
+    altTexts?: Record<string, string>
   ): Promise<string> {
     const postPayload = this.createLinkedInPostPayload(
       authorId,
@@ -755,19 +795,24 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       message,
       mediaIds,
       isPdf,
-      pdfTitle
+      pdfTitle,
+      altTexts
     );
 
-    const response = await this.fetch(`https://api.linkedin.com/rest/posts`, {
-      method: 'POST',
-      headers: {
-        'LinkedIn-Version': LINKEDIN_API_VERSION,
-        'X-Restli-Protocol-Version': '2.0.0',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
+    const response = await this.fetchOnce(
+      `https://api.linkedin.com/rest/posts`,
+      {
+        method: 'POST',
+        headers: {
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+          'X-Restli-Protocol-Version': '2.0.0',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(postPayload),
       },
-      body: JSON.stringify(postPayload),
-    });
+      this.identifier
+    );
 
     if (response.status !== 201 && response.status !== 200) {
       throw new BadBody(
@@ -860,12 +905,13 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     // Upload the media now; the asynchronous processing wait moves to
     // checkPostStatus and the post itself is only created by finalizePost, so
     // nothing here is irreversible - a failure leaves only orphaned media.
-    const { mediaUploads, poll, graceChecks } = await this.processMediaForPosts(
-      [processedFirstPost],
-      accessToken,
-      id,
-      type
-    );
+    const { mediaUploads, poll, graceChecks, altTexts } =
+      await this.processMediaForPosts(
+        [processedFirstPost],
+        accessToken,
+        id,
+        type
+      );
 
     return [
       {
@@ -882,6 +928,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
             ? { pdfTitle: firstPost.settings?.carousel_name || 'slides' }
             : {}),
           mediaIds: (mediaUploads[processedFirstPost.id] || []).filter(Boolean),
+          altTexts,
           poll,
           graceChecks,
         } as LinkedinPendingData,
@@ -1031,7 +1078,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       (pendingData.mediaIds || []).filter(Boolean),
       pendingData.postType,
       pendingData.isPdf,
-      pendingData.pdfTitle
+      pendingData.pdfTitle,
+      pendingData.altTexts
     );
 
     return {

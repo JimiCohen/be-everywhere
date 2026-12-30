@@ -258,6 +258,13 @@
           "verified": "2026-12-15",
           "status": "official",
           "note": "CONFLICT settled: \"Three seconds to 30 minutes\" on the Videos API page; research said 15 minutes."
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       }
     },

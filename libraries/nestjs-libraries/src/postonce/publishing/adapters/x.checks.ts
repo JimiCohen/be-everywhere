@@ -1,5 +1,6 @@
 import type { LookupResult, VerifyResult } from '../adapter';
-import { CLOCK_SKEW_MS, sameText, type AccountRef, type CheckContext, type PlatformChecks } from './upstream.adapter';
+import { classifyThrown, type PublishFailure } from '../errors';
+import { CLOCK_SKEW_MS, isArmed, sameText, type AccountRef, type CheckContext, type PlatformChecks } from './upstream.adapter';
 
 /**
  * X API v2. Lookup reads the account's own posts since the target was
@@ -17,6 +18,8 @@ export interface XReader {
 }
 
 const PAGE = 20;
+
+const MEDIA_LINK = /\s*https:\/\/t\.co\/\w+$/;
 
 export const xPermalink = (account: AccountRef, id: string) =>
   account.profile ? `https://x.com/${account.profile}/status/${id}` : `https://x.com/i/web/status/${id}`;
@@ -37,13 +40,28 @@ export function xChecks(reader: XReader): PlatformChecks {
     platform: 'x',
     displayName: 'X',
     message: xMessage,
+    mediaFormats: ['image', 'video'],
+    publishes: (pendingData) => isArmed(pendingData),
 
-    async lookup({ account, text, since }: CheckContext): Promise<LookupResult> {
+    /** a refused token: X made nothing. The rest is left to the lookup */
+    failure(err: unknown): PublishFailure | null {
+      const f = classifyThrown(err, 'X');
+      return f.reconnect ? f : null;
+    },
+
+    async lookup({ account, text, since, files }: CheckContext): Promise<LookupResult> {
       const res = await reader.timeline(account, new Date(since.getTime() - CLOCK_SKEW_MS), PAGE);
       const raw = { httpStatus: res.status, body: res.body };
       if (res.status !== 200) return { kind: 'not_found', certain: false, raw };
       const body = res.body as { data?: { id: string; text?: string }[]; meta?: { next_token?: string } };
-      const match = (body.data ?? []).find((t) => sameText(decode(t.text ?? ''), text, { ignoreUrls: true }));
+      const match = (body.data ?? []).find((t) => {
+        const said = decode(t.text ?? '');
+        // X ends the text of a post that has media with a link to that media: without one it is another post
+        if (files?.length && !MEDIA_LINK.test(said)) return false;
+        return sameText(files?.length ? said.replace(MEDIA_LINK, '') : said, text, { ignoreUrls: true });
+      });
+      // pictures without words: nothing tells two of them apart
+      if (match && !text.trim()) return { kind: 'not_found', certain: false, never: true, raw };
       if (match) return { kind: 'found', externalId: match.id, permalink: xPermalink(account, match.id), raw };
       // start_time bounds the list to posts made since the target was scheduled: no next page means it is complete
       return { kind: 'not_found', certain: !body.meta?.next_token, raw };

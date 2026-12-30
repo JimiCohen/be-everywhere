@@ -143,6 +143,8 @@ export interface PublishingStore {
   lastAttempt(targetId: string): Promise<AttemptRecord | null>;
   /** The last attempt whose platform call started. Attempts stopped before any call say nothing about the platform (AR-2.13). */
   lastPlatformAttempt(targetId: string): Promise<AttemptRecord | null>;
+  /** Does another target of the channel already have this post, by its ID or its address on the platform? */
+  heldByOther(target: { targetId: string; integrationId: string }, post: { externalId: string; permalink?: string }): Promise<boolean>;
   /** Write alerts outside a state change (preflight, connections), ignoring duplicates. */
   addAlerts(alerts: AlertInput[]): Promise<void>;
   /** Mark a preflight stage as run without changing state. */

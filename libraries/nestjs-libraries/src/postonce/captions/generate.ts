@@ -57,8 +57,9 @@ export interface GeneratedVariant {
 /**
  * Which fields the model writes and which the owner sets, from profile and strategy data only:
  * a rule's `requireField` is the owner's; profile fields, `tagField` and `moveLinksToField` are the model's.
+ * With `captionOnly` the model writes the caption and nothing else.
  */
-export function fieldPlan(platform: string): { writable: string[]; owner: string[] } {
+export function fieldPlan(platform: string, captionOnly = false): { writable: string[]; owner: string[] } {
   const profile = mustProfile(platform);
   const rules = Object.values(strategyFor(platform));
   const owner = new Set(rules.map((r) => r.requireField).filter((f): f is string => typeof f === 'string'));
@@ -67,7 +68,7 @@ export function fieldPlan(platform: string): { writable: string[]; owner: string
       (f): f is string => typeof f === 'string' && !owner.has(f),
     ),
   );
-  return { writable: [...writable], owner: [...owner] };
+  return { writable: captionOnly ? [] : [...writable], owner: [...owner] };
 }
 
 function mustProfile(platform: string): PlatformProfile {
@@ -108,7 +109,7 @@ function explanationIssues(lines: string[], known: Set<string>): Issue[] {
  */
 export async function generateVariant(i: GenerateVariantInput, llm: LlmClient): Promise<GeneratedVariant> {
   const profile = mustProfile(i.platform);
-  const plan = fieldPlan(i.platform);
+  const plan = fieldPlan(i.platform, i.options?.captionOnly);
   const prefix = rulePrefix(i.platform);
   const knownIds = new Set([...playbookRuleIds(i.playbook), ...Object.keys(strategyFor(i.platform)), `${prefix}-1`, `${prefix}-F-${i.format}`]);
   const ctx: ValidationContext = {

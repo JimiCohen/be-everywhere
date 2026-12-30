@@ -15,6 +15,7 @@ Cadence: 1 to 5 a week, plus one long video a week.
 | YT-6 | HARD | Over 60 s with audio not marked owned or royalty-free: warn and block until the owner confirms. A copyright claim on a Short over 60 s blocks it worldwide. | YouTube; Doc B |
 | YT-7 | DEFAULT | Clean original export only. Re-uploads lose reach since 1 Oct 2026. | Ritchie |
 | YT-8 | SOFT | Length. Contested: Ritchie says there is no ideal length, Galloway cites 50 to 60 s. No default length is forced. | as named |
+| YT-9 | HARD | The person writes the title and chooses who can see the video and whether it is made for kids, for every video. Nothing is chosen for them: without an audience YouTube makes a video public. | YouTube Required Minimum Functionality, read 2026-12-30 |
 
 Manual assist: custom Shorts thumbnail or cover frame, licensed library music, related-video link, Community posts. The owner is prompted to set these in Studio.
 

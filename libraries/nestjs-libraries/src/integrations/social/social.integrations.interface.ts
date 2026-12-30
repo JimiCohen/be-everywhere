@@ -218,6 +218,15 @@ export interface SocialProvider
   revokeAccess?(integration: Integration): Promise<void>;
   // what the user must do at the platform when no revoke call ends access
   removeAccessHint?: string;
+  // PostOnce (D-204): other providers whose channels lose access too when this
+  // one is revoked, because the platform keeps one grant for the whole app
+  sharesGrantWith?: string[];
+  // PostOnce (D-204): the platform's rules ask that nothing that identifies a
+  // removed channel is kept, not its name and not its id
+  forgetRemoved?: boolean;
+  // PostOnce (D-206): the platform asks the person to choose who sees a post on
+  // a screen of its own rules, which only Schedule has
+  onlyInSchedule?: boolean;
   refreshWait?: boolean;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats

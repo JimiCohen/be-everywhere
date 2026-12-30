@@ -103,7 +103,8 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
           const integration = integrations.find(
             (i) => i.id === post.integration.id
           );
-          if (integration) {
+          // PostOnce (D-206): the picker does not show it, so it could not be unticked
+          if (integration && !integration.onlyInSchedule) {
             addOrRemoveSelectedIntegration(integration, post.settings);
           }
         }
@@ -141,7 +142,7 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
     if (props?.selectedChannels?.length) {
       for (const channel of props.selectedChannels) {
         const integration = integrations.find((i) => i.id === channel);
-        if (integration) {
+        if (integration && !integration.onlyInSchedule) {
           addOrRemoveSelectedIntegration(integration, {});
         }
       }

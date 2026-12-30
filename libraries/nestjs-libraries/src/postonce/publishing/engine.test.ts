@@ -101,6 +101,24 @@ describe('AR-2.6, AR-2.7, AR-2.10 happy path', () => {
     expect(store.alerts.filter((a) => a.targetId === 't1').map((a) => a.channel).sort()).toEqual(['email', 'in_app', 'push']);
   });
 
+  it('AR-2.10 the link of another post of the same channel does not verify this one', async () => {
+    store.add(newTarget({ id: 't1', integrationId: 'int_1' }));
+    const verify = adapter.verify.bind(adapter);
+    let link = '';
+    adapter.verify = async (req) => {
+      const res = await verify(req);
+      return res.kind === 'live' && link ? { ...res, permalink: link } : res;
+    };
+    await h.tick();
+    link = store.targets.get('t1')!.permalink!;
+    store.add(newTarget({ id: 't2', integrationId: 'int_1' }));
+    await h.tick();
+    expect(store.targets.get('t2')).toMatchObject({ state: 'published' });
+    clock.advance(VERIFY_WINDOW_MS + 60_000);
+    await h.tick();
+    expect(store.targets.get('t2')!.state).toBe('needs_attention');
+  });
+
   it('AR-2.10 a processing post is verified by the reconciler once live', async () => {
     adapter.script('t1', { kind: 'processing' });
     adapter.liveOnVerify = false;

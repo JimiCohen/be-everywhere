@@ -13,6 +13,7 @@ Cadence: 1 to 3 a day.
 | TH-4 | HARD | At most 5 unique links. | Threads API |
 | TH-5 | SOFT | Value-first posts carry no link. Link posts perform worst on Threads. | Buffer |
 | TH-6 | DEFAULT | Long ideas split into a thread at sentence boundaries, 25 posts at most. Every reply counts against the daily cap. | Doc B |
+| TH-7 | HARD | 250 posts through apps in a rolling 24 hours. Read live before scheduling; Check warns, and does not block, when they are used up: the post may be for a later day. | Threads API |
 
 ## Formats
 

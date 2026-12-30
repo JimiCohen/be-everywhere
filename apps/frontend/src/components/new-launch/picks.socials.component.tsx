@@ -8,6 +8,7 @@ import { useExistingData } from '@gitroom/frontend/components/launches/helpers/u
 import ImageWithFallback from '@gitroom/react/helpers/image.with.fallback';
 import { Check } from '@gitroom/frontend/components/launches/tags.component';
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
+import { OnlyInSchedule } from '@gitroom/frontend/components/postonce/schedule/only-in-schedule';
 import {
   isBrandMark,
   PlatformIcon,
@@ -101,8 +102,13 @@ export const PicksSocialsComponent: FC<{
         !!exising.siblings?.some((sibling) => sibling.integration === f.id)
       );
     }
-    return !f.inBetweenSteps && !f.disabled && !f.refreshNeeded;
+    return (
+      !f.inBetweenSteps && !f.disabled && !f.refreshNeeded && !f.onlyInSchedule
+    );
   });
+  const elsewhere = exising.integration ? null : (
+    <OnlyInSchedule integrations={integrations} />
+  );
 
   const toggleIntegration = (integration: Integrations) => () => {
     if (exising.integration) {
@@ -130,6 +136,7 @@ export const PicksSocialsComponent: FC<{
             dimmed={locked}
           />
         ))}
+        {elsewhere}
       </div>
     );
   }
@@ -195,6 +202,7 @@ export const PicksSocialsComponent: FC<{
                 </div>
               </div>
             ))}
+            {elsewhere}
           </div>
         </div>
       </div>

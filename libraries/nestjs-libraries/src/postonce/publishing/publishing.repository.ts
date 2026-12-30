@@ -265,6 +265,14 @@ export class PublishingRepository implements PublishingStore {
     return a ? { ...a, outcome: a.outcome as AttemptRecord['outcome'] } : null;
   }
 
+  async heldByOther({ targetId, integrationId }: { targetId: string; integrationId: string }, { externalId, permalink }: { externalId: string; permalink?: string }) {
+    const other = await this._target.model.publishTarget.findFirst({
+      where: { integrationId, id: { not: targetId }, OR: [{ externalId }, ...(permalink ? [{ permalink }] : [])] },
+      select: { id: true },
+    });
+    return !!other;
+  }
+
   async addAlerts(alerts: AlertInput[]) {
     if (!alerts.length) return;
     await this._alert.model.postOnceAlert.createMany({ data: alerts.map(alertRow), skipDuplicates: true });

@@ -1176,6 +1176,7 @@ export class PostsService {
             `Integration with id ${post?.integration?.id} not found`
           );
         }
+        this.refuseChannelOfSchedule(integration.providerIdentifier);
 
         const provider = this._integrationManager.getSocialIntegration(
           integration.providerIdentifier
@@ -1282,6 +1283,22 @@ export class PostsService {
     }
   }
 
+  // PostOnce (D-206): some platforms ask for a choice of audience, which only Schedule has
+  takesPostsHere(providerIdentifier: string) {
+    return !this._integrationManager.getSocialIntegration(providerIdentifier)
+      ?.onlyInSchedule;
+  }
+
+  refuseChannelOfSchedule(providerIdentifier: string) {
+    if (!this.takesPostsHere(providerIdentifier)) {
+      const { name } =
+        this._integrationManager.getSocialIntegration(providerIdentifier);
+      throw new ConflictException(
+        `${name} posts are made in Schedule, where you choose who can see them. Nothing was saved here.`
+      );
+    }
+  }
+
   async createPost(
     orgId: string,
     body: CreatePostDto,
@@ -1297,6 +1314,15 @@ export class PostsService {
       ),
       body.posts.map((post) => post.group).filter(Boolean)
     );
+
+    // asked of the channel itself, not of the platform the request names
+    for (const post of body.posts) {
+      const channel = await this._integrationService.getIntegrationById(
+        orgId,
+        post.integration?.id
+      );
+      this.refuseChannelOfSchedule(channel?.providerIdentifier);
+    }
 
     const postList = [];
     const batchId = uuidv4();
@@ -1598,6 +1624,11 @@ export class PostsService {
       throw new BadRequestException('Post not found');
     }
 
+    // PostOnce (D-206): a draft from before would go out without the choice
+    if (status === 'schedule') {
+      this.refuseChannelOfSchedule(getPostById.integration.providerIdentifier);
+    }
+
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
     await this._postRepository.changeState(id, state);
 
@@ -1623,6 +1654,11 @@ export class PostsService {
 
     const getPostById = await this._postRepository.getPostById(id, orgId);
     const queued = getPostById.state === 'QUEUE';
+
+    // PostOnce (D-206): this sends it (again) with the settings it had
+    if (action === 'schedule' && getPostById.state !== 'DRAFT') {
+      this.refuseChannelOfSchedule(getPostById.integration.providerIdentifier);
+    }
 
     if (queued && action !== 'schedule' && dayjs(date).isBefore(dayjs())) {
       throw new BadRequestException(
@@ -1660,7 +1696,12 @@ export class PostsService {
   async generatePostsDraft(orgId: string, body: CreateGeneratedPostsDto) {
     const getAllIntegrations = (
       await this._integrationService.getIntegrationsList(orgId)
-    ).filter((f) => !f.disabled && f.providerIdentifier !== 'reddit');
+    ).filter(
+      (f) =>
+        !f.disabled &&
+        f.providerIdentifier !== 'reddit' &&
+        this.takesPostsHere(f.providerIdentifier)
+    );
 
     // const posts = chunk(body.posts, getAllIntegrations.length);
     const allDates = dayjs()

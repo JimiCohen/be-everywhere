@@ -9,7 +9,7 @@ import {
 } from '@gitroom/frontend/components/postonce/guides/guides';
 
 // Shared frame for the public privacy and terms pages (D-062).
-export const LEGAL_UPDATED = '29 December 2026';
+export const LEGAL_UPDATED = '30 December 2026';
 
 // The pages stay off (404) until the owner approves the wording and the
 // contact mailbox exists. A runtime setting, so turning them on needs no build:

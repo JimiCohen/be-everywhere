@@ -64,6 +64,8 @@ export interface VariantInput {
     /** owner approved this variant's per-post link price */
     linkFeeApproved?: boolean;
     primaryKeyword?: string;
+    /** only the caption is sent: nothing can move to a first comment or a field of its own */
+    captionOnly?: boolean;
     accountType?: string;
     /** the connection leaves open which of these it is */
     accountTypes?: readonly string[];

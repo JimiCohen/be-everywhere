@@ -136,10 +136,11 @@ export const PrivacyContent: FC = () => (
     <LegalSection title="Google and YouTube">
       <p>
         {BRAND.name} uses YouTube API Services for its YouTube features. If you
-        connect a YouTube or Google account, we read your email address, your
-        Google account ID, name and picture, and your channel&apos;s ID, name,
-        handle and picture, we publish the videos and comments you schedule, and
-        we read the statistics you open. We store the access and refresh tokens,
+        connect a YouTube channel, we read your Google account ID, name and
+        picture, and your channel&apos;s ID, name, handle and picture, we publish
+        the videos you schedule, and we read back whether each one is live. If
+        you connect a Google Business Profile, we also read your email address.
+        We read the statistics you open. We store the access and refresh tokens,
         encrypted, with your Google account ID, the channel&apos;s ID, name,
         handle and picture, and the link of each video we published. We keep
         statistics for up to an hour. We share none of it with anyone except our
@@ -159,8 +160,9 @@ export const PrivacyContent: FC = () => (
         .
       </p>
       <p>
-        To end our access, remove the channel in {BRAND.name}, which erases the
-        token here, and remove {BRAND.name} on the{' '}
+        To end our access, remove the channel in {BRAND.name}, which asks Google
+        to end it and erases the token here. If another channel uses the same
+        Google account, our access stays until you remove that one too. You can also remove {BRAND.name} on the{' '}
         <LegalLink href="https://security.google.com/settings/security/permissions">
           Google security settings page
         </LegalLink>
@@ -220,13 +222,15 @@ export const PrivacyContent: FC = () => (
         <li>
           <strong>Remove one channel</strong> with Delete in the channel&apos;s
           menu. We erase its picture and handle and its access token or app
-          password straight away. On X, Mastodon and TikTok we also ask the
-          platform to end our access. On the others, and whenever that request
+          password straight away. On X, Mastodon, TikTok, YouTube and Google
+          Business Profile we also ask the platform to end our access, unless
+          another channel still uses the same sign-in. On the others, and whenever that request
           fails, the app tells you to remove {BRAND.name} in that platform&apos;s
-          own settings. Posts waiting for that channel are not published. Its name,
-          its ID, the ID of the account you connected it with and a record of
-          its posts stay stored until you delete your account or ask us to erase
-          them.
+          own settings. Posts waiting for that channel are not published. A record of
+          its posts stays stored until you delete your account or ask us to erase
+          it. So do its name, its ID and the ID of the account you connected it
+          with, except on YouTube and Google Business Profile, where we erase
+          those three as well.
         </li>
         <li>
           <strong>Delete one post or picture</strong> in the app and it is no

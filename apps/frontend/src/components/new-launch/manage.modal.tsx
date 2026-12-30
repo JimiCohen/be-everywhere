@@ -251,7 +251,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const changeCustomer = useCallback(
     (customer: string) => {
       const neededIntegrations = integrations.filter(
-        (p) => p?.customer?.id === customer
+        (p) => p?.customer?.id === customer && !p.onlyInSchedule
       );
       setSelectedIntegrations(
         neededIntegrations.map((p) => ({

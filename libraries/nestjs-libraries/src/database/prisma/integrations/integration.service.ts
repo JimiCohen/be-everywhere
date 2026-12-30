@@ -619,22 +619,28 @@ export class IntegrationService {
     const channel = await this._integrationRepository
       .getIntegrationById(org, id)
       .catch((): null => null);
+    const provider = channel
+      ? this._integrationManager.getSocialIntegration(
+          channel.providerIdentifier
+        )
+      : undefined;
     const sharedLogin =
       !!channel &&
       (await this._integrationRepository.countLiveChannelsSharingLogin(
-        channel.providerIdentifier,
+        [channel.providerIdentifier, ...(provider?.sharesGrantWith || [])],
         [channel.internalId, channel.rootInternalId].filter(Boolean),
         id
       )) > 0;
     const disconnected = await disconnectChannel({
       channel,
       sharedLogin,
-      provider: channel
-        ? this._integrationManager.getSocialIntegration(
-            channel.providerIdentifier
-          )
-        : undefined,
-      wipe: () => this._integrationRepository.deleteChannel(org, id),
+      provider,
+      wipe: () =>
+        this._integrationRepository.deleteChannel(
+          org,
+          id,
+          provider?.forgetRemoved
+        ),
       log: (message) => console.error(message),
     });
     await this._storedFiles.removeUnused([picture]);

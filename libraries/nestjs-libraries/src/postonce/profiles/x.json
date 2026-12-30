@@ -6,7 +6,7 @@
     {
       "url": "https://docs.x.com/x-api/getting-started/pricing",
       "title": "X API pricing (pay-per-usage)",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/fundamentals/rate-limits",
@@ -21,32 +21,32 @@
     {
       "url": "https://docs.x.com/x-api/posts/create-post",
       "title": "Create Post (POST /2/tweets)",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/media/introduction",
       "title": "Media introduction",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/media/quickstart/best-practices",
       "title": "Media best practices (size, duration, format limits)",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/media/metadata-create",
       "title": "Create media metadata (alt text)",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/media/initialize-media-upload",
       "title": "Initialize media upload",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/resources/fundamentals/authentication/oauth-2-0/authorization-code",
       "title": "OAuth 2.0 Authorization Code Flow with PKCE",
-      "read": "2026-12-15"
+      "read": "2026-12-30"
     },
     {
       "url": "https://docs.x.com/x-api/posts/get-post-by-id",
@@ -57,6 +57,11 @@
       "url": "https://docs.x.com/x-api/users/get-posts",
       "title": "Get Posts by user (PostOnce lookup after a crash, start_time and next_token)",
       "read": "2026-12-16"
+    },
+    {
+      "url": "https://docs.x.com/x-api/media/quickstart/media-upload-chunked",
+      "title": "Upload media in chunks",
+      "read": "2026-12-30"
     }
   ],
   "caption": {
@@ -151,6 +156,15 @@
           "verified": "2026-12-15",
           "status": "official",
           "note": "metadata.alt_text.text maxLength 1000 in the media metadata schema."
+        },
+        "aloneMimeTypes": {
+          "value": [
+            "image/gif"
+          ],
+          "source": "https://docs.x.com/x-api/media/introduction",
+          "verified": "2026-12-15",
+          "status": "official",
+          "note": "Docs: \"A Post may include up to 20 photos, 1 animated GIF, or 1 video.\""
         }
       }
     },
@@ -271,6 +285,13 @@
           "source": "https://docs.x.com/x-api/media/quickstart/best-practices",
           "verified": "2026-12-15",
           "status": "official"
+        },
+        "noAltText": {
+          "value": true,
+          "source": "https://docs.x.com/x-api/media/metadata-create",
+          "verified": "2026-12-30",
+          "status": "official",
+          "note": "Our publisher sends no description with a video: the page names no field for one that we could rely on."
         }
       }
     },
@@ -393,6 +414,13 @@
       "verified": "2026-12-15",
       "status": "official",
       "note": "Owned Reads apply only when {id} is the authenticated user AND that user owns the developer app (relevant to bring-your-own-credentials)."
+    },
+    "altText": {
+      "value": 0.005,
+      "source": "https://docs.x.com/x-api/getting-started/pricing",
+      "verified": "2026-12-30",
+      "status": "official",
+      "note": "Media metadata, per request: one for each picture that gets a description. The page gives no price for uploading the media itself."
     }
   },
   "tokens": {

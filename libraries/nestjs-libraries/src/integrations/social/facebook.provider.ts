@@ -14,6 +14,7 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import dayjs from 'dayjs';
 import {
   BadBody,
+  RefreshToken,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -1038,7 +1039,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         permalink_url,
         ...all
       } = await (
-        await this.fetch(
+        await this.fetchOnce(
           `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/videos?access_token=${accessToken}&fields=id,permalink_url`,
           {
             method: 'POST',
@@ -1092,6 +1093,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
                     body: JSON.stringify({
                       url: media.path,
                       published: false,
+                      ...(media.alt ? { alt_text_custom: media.alt } : {}),
                     }),
                   },
                   'upload images slides'
@@ -1114,7 +1116,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
 
       const publishFeed = async (withPreset: boolean) =>
         (
-          await this.fetch(
+          await this.fetchOnce(
             `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${id}/feed?access_token=${accessToken}&fields=id,permalink_url`,
             {
               method: 'POST',
@@ -1145,11 +1147,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       //   - malformed id  -> HTTP 400, code 100, message names
       //                      "text_format_preset_id" explicitly
       //   - retired numeric id -> HTTP 500, code 1, generic "unknown error"
-      //     (our fetch() retries 500s and then reports it with the body stripped)
-      // So retry once without the preset on an explicit preset error or a
-      // generic/unknown failure, but never on a recognized auth/token error
-      // (dropping the background can't fix that). A retry that only succeeds once
-      // the preset is removed confirms the preset was the cause.
+      // Only the first is sent again without the preset. Facebook can answer the
+      // second after it made the post, so a repeat could post twice: that one fails.
       const isPresetRejection = (err: any): boolean => {
         const detail = `${err?.details?.[0]?.json ?? ''} ${err?.message ?? ''}`;
         if (
@@ -1157,11 +1156,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         ) {
           return false;
         }
-        return (
-          /text_format_preset_id/i.test(detail) ||
-          /"code":\s*1\b/.test(detail) ||
-          String(err?.message) === 'Unknown Error'
-        );
+        return /text_format_preset_id/i.test(detail);
       };
 
       let feedResult: any;

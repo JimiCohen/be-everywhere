@@ -168,7 +168,7 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
     const siblings = usable.filter((o) => o.channel.id !== channel.id).map((o) => ({ platform: o.channel.platform, caption: o.v.caption }));
     const posting = ctx.posting?.get(channel.id);
     const accountTypes = ctx.accountTypes?.(channel.platform);
-    const variant: VariantInput = { platform: channel.platform, format: picked.format, caption: v.caption, fields: {}, media: picked.info, options: accountTypes ? { accountTypes } : {} };
+    const variant: VariantInput = { platform: channel.platform, format: picked.format, caption: v.caption, fields: {}, media: picked.info, options: { captionOnly: true, ...(accountTypes ? { accountTypes } : {}) } };
     const report = validateVariant(variant, {
       profile,
       rulePrefix: rulePrefix(channel.platform),
