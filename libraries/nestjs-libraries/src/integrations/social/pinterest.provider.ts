@@ -468,7 +468,7 @@ export class PinterestProvider
     const mapImages = (pendingData.imagePaths || []).map((path) => ({ path }));
 
     const { id: pId } = await (
-      await this.fetch('https://api.pinterest.com/v5/pins', {
+      await this.fetchUnlessMade('https://api.pinterest.com/v5/pins', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

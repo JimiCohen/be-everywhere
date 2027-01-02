@@ -669,30 +669,32 @@ export class LinkedinPageProvider
 
     if (totalLikes >= +fields.likesAmount) {
       await timer(2000);
-      await this.fetch(`https://api.linkedin.com/rest/posts`, {
-        body: JSON.stringify({
-          author: `urn:li:organization:${integration.internalId}`,
-          commentary: '',
-          visibility: 'PUBLIC',
-          distribution: {
-            feedDistribution: 'MAIN_FEED',
-            targetEntities: [],
-            thirdPartyDistributionChannels: [],
+      await this.sendOnce(() =>
+        this.fetchUnlessMade(`https://api.linkedin.com/rest/posts`, {
+          body: JSON.stringify({
+            author: `urn:li:organization:${integration.internalId}`,
+            commentary: '',
+            visibility: 'PUBLIC',
+            distribution: {
+              feedDistribution: 'MAIN_FEED',
+              targetEntities: [],
+              thirdPartyDistributionChannels: [],
+            },
+            lifecycleState: 'PUBLISHED',
+            isReshareDisabledByAuthor: false,
+            reshareContext: {
+              parent: id,
+            },
+          }),
+          method: 'POST',
+          headers: {
+            'X-Restli-Protocol-Version': '2.0.0',
+            'Content-Type': 'application/json',
+            'LinkedIn-Version': LINKEDIN_API_VERSION,
+            Authorization: `Bearer ${integration.token}`,
           },
-          lifecycleState: 'PUBLISHED',
-          isReshareDisabledByAuthor: false,
-          reshareContext: {
-            parent: id,
-          },
-        }),
-        method: 'POST',
-        headers: {
-          'X-Restli-Protocol-Version': '2.0.0',
-          'Content-Type': 'application/json',
-          'LinkedIn-Version': LINKEDIN_API_VERSION,
-          Authorization: `Bearer ${integration.token}`,
-        },
-      });
+        })
+      );
       return true;
     }
 
@@ -747,26 +749,28 @@ export class LinkedinPageProvider
 
     if (totalLikes >= fields.likesAmount) {
       await timer(2000);
-      await this.fetch(
-        `https://api.linkedin.com/v2/socialActions/${decodeURIComponent(
-          id
-        )}/comments`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${integration.token}`,
-          },
-          body: JSON.stringify({
-            actor: `urn:li:organization:${integration.internalId}`,
-            object: id,
-            // a comment is plain text, the escaping of fixText is only for the
-            // little text of a post and would be published as is (\_ in links)
-            message: {
-              text: fields.post,
+      await this.sendOnce(() =>
+        this.fetchUnlessMade(
+          `https://api.linkedin.com/v2/socialActions/${decodeURIComponent(
+            id
+          )}/comments`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${integration.token}`,
             },
-          }),
-        }
+            body: JSON.stringify({
+              actor: `urn:li:organization:${integration.internalId}`,
+              object: id,
+              // a comment is plain text, the escaping of fixText is only for the
+              // little text of a post and would be published as is (\_ in links)
+              message: {
+                text: fields.post,
+              },
+            }),
+          }
+        )
       );
       return true;
     }

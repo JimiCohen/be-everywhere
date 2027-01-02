@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import TelegramBot from 'node-telegram-bot-api';
 
@@ -61,6 +63,7 @@ const SEND_ONCE = ['dribbble', 'medium', 'mewe', 'moltbook', 'nostr', 'slack', '
 /** A campaign goes out when its status changes, and it can only be started once. */
 const STARTED_ONCE = ['listmonk'];
 
+const FOLDER = join(__dirname, '../../integrations/social');
 let all: Provider[] = [];
 beforeAll(async () => void (all = (await load('../../integrations/integration.manager')).socialIntegrationList), 120_000);
 const channel = { profile: 'owner', providerIdentifier: 'one-step' };
@@ -195,6 +198,11 @@ describe('D-217 a clear refusal is told in the words of the platform, not as a p
   it('D-217 Slack', async () => {
     answers(200, { ok: false, error: 'ratelimited' });
     expect(await post('slack')).toMatchObject(refusal(/^ratelimited/));
+    // Slack's own words for these two: a part of it may have succeeded before the error
+    for (const error of ['internal_error', 'fatal_error']) {
+      answers(200, { ok: false, error });
+      expect((await post('slack')).type, error).not.toBe('bad_body');
+    }
   });
 
   it('D-217 Telegram: 403 and 429, and what it says when a part is already out', async () => {
@@ -230,5 +238,111 @@ describe('D-217 a clear refusal is told in the words of the platform, not as a p
     expect((await post('moltbook', axios(500, { success: false, error: 'Oops' }))).type).not.toBe('bad_body');
     expect(await post('dribbble', axios(429, { message: 'API rate limit exceeded' }), picture)).toMatchObject(refusal(/API rate limit exceeded/));
     expect((await post('dribbble', axios(500, {}), picture)).type).not.toBe('bad_body');
+  });
+});
+
+/** The same inside one call of the platforms that post in steps, their comments, and what goes out by itself. */
+describe('D-218 no publishing call is repeated after a server error, wherever it is', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const details = [{ id: 'p1', message: 'A post', settings: {}, media: [] }];
+  const to = { ...channel, internalId: 'i', token: 'token' };
+  const story = (kind: string) => ['token', { postType: 'story', items: [{ kind, mediaId: 'm' }], publishedCount: 0, lastPostId: '', attempting: 0, confirmed: true }, to];
+  const plug = [to, 'post', { likesAmount: '1', post: 'More' }];
+  const reply = [to, { id: 'c', postId: 'p', senderId: 's' }, 'Thanks'];
+  const CALLS: [string, string, string, RegExp, unknown[]][] = [
+    ['facebook', 'a photo story', 'finalizePost', /photo_stories/, story('photo')],
+    ['facebook', 'a video story', 'finalizePost', /video_stories/, story('video')],
+    ['facebook', 'an automatic reply', 'automationReply', /\/comments/, reply],
+    ['instagram', 'an automatic reply', 'automationReply', /\/replies/, reply],
+    ['pinterest', 'a pin', 'finalizePost', /v5\/pins$/, ['token', { message: 'm', settings: { board: 'b' }, imagePaths: ['https://files.example/a.png'], attempting: true, confirmed: true }, to]],
+    ['reddit', 'a post', 'finalizePost', /api\/submit$/, ['token', { subreddits: [{ value: { subreddit: 'a', type: 'self', title: 't' } }], message: 'm', cursor: 0, results: [], armed: { sr: 'a' } }, to]],
+    ['reddit', 'a comment', 'comment', /api\/comment$/, ['i', '1', undefined, 'token', details, to]],
+    ['threads', 'a reply', 'comment', /threads_publish/, ['i', '1', undefined, 'token', details, to]],
+    ['threads', 'an automatic reply', 'autoPlugPost', /threads_publish/, plug],
+    ['linkedin', 'a repost', 'repostPostUsers', /rest\/posts$/, [to, to, 'post', {}]],
+    ['linkedin-page', 'an automatic repost', 'autoRepostPost', /rest\/posts$/, plug],
+    ['linkedin-page', 'an automatic comment', 'autoPlugPost', /\/comments$/, plug],
+  ];
+  // one answer for everything that is read or prepared before
+  const before = { id: 'c', status: 'FINISHED', permalink: 'u', likesSummary: { totalLikes: 5 }, data: [{ name: 'likes', values: [{ value: 5 }] }] };
+  const done = { id: '1', post_id: '1', json: { data: { id: '1', things: [{ data: { id: '1', permalink: '/u' } }] } } };
+
+  const call = async ([name, , method, publishing, args]: (typeof CALLS)[number], answers: number[]) => {
+    let made = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!publishing.test(String(url))) return new Response(JSON.stringify(before));
+      const status = answers.shift() ?? 200;
+      if (status !== 429) made++;
+      return new Response(JSON.stringify(status === 200 ? done : { message: 'Rate limit or trouble' }), { status });
+    });
+    const provider = all.find((p) => p.identifier === name) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const end = provider[method](...structuredClone(args)).then(
+      (ok) => ({ ok, err: undefined }),
+      (err) => ({ ok: undefined, err })
+    );
+    await vi.runAllTimersAsync();
+    return { ...(await end), made };
+  };
+
+  it.each(CALLS)('D-218 %s, %s (%s)', async (...test) => {
+    for (const status of [500, 503]) {
+      const { err, made } = await call(test, [status]);
+      expect(made).toBe(1);
+      expect(err).toMatchObject({ type: 'bad_body', message: expect.stringMatching(/may be live all the same, so look there/) });
+    }
+    const refused = await call(test, [429]);
+    expect(refused.err).toBeUndefined();
+    expect(refused.made).toBe(1);
+  });
+
+  /** Calls that send something and may be repeated, by the method they are in: nothing anyone can see is made twice. */
+  const MAY_REPEAT: Record<string, string[]> = {
+    // the AI label is set, not added; Meta takes one private reply for a comment
+    facebook: ['postPending', 'postNonStory', 'markAsAiGenerated', 'automationDm'],
+    instagram: ['postPending', 'finalizePost', 'automationDm'],
+    linkedin: ['uploadPicture'],
+    // the same Idempotency-Key gives back the same post
+    mastodon: ['dynamicAuthenticate', 'finalizePost'],
+    pinterest: ['postPending'],
+    reddit: ['refreshToken', 'authenticate', 'uploadFileToReddit'],
+    threads: ['createTextContent', 'createSingleMediaContent', 'createCarouselContent', 'finalizePost', 'autoPlugPost'],
+    // for a video it opens the upload; the others are questions that TikTok takes as POST
+    tiktok: ['postPending', 'checkPostStatus', 'missing', 'resolveReleaseId', 'releaseUrl'],
+    'tiktok-business': [],
+    x: ['describePicture'],
+    youtube: ['postPending'],
+  };
+
+  it('D-218 a new call that sends something through the repeating `fetch` has to be looked at', () => {
+    const ts = readdirSync(FOLDER).filter((file) => file.endsWith('.provider.ts'));
+    const seen: Record<string, string[]> = {};
+    for (const p of all.filter((one) => one.postPending)) {
+      const file = ts.find((name) => new RegExp(`^  (override )?identifier = '${p.identifier}'`, 'm').test(readFileSync(join(FOLDER, name), 'utf8')))!;
+      const lines = readFileSync(join(FOLDER, file), 'utf8').split('\n').filter((line) => !/^\s*\/\//.test(line));
+      let method = '';
+      lines.forEach((line, i) => {
+        method = /^  (?:(?:private|protected|public|override|async|static) )*(\w+)(?:<.*>)?\(/.exec(line)?.[1] ?? method;
+        if (!/this\.fetch\(/.test(line)) return;
+        // up to the end of this call; options from elsewhere cannot be read here, so they count as sending
+        const rest = lines.slice(i).join('\n').slice(line.indexOf('this.fetch(') + 'this.fetch'.length);
+        let depth = 0;
+        const end = [...rest].findIndex((c) => (depth += c === '(' ? 1 : c === ')' ? -1 : 0) === 0);
+        const text = rest.slice(0, end);
+        if (/method: '(POST|PUT|PATCH)'/.test(text) || /, options\b/.test(text)) (seen[p.identifier] ??= []).push(method);
+      });
+    }
+    for (const [name, methods] of Object.entries(seen)) expect([...new Set(methods)].sort(), name).toEqual([...(MAY_REPEAT[name] ?? [])].sort());
+  });
+
+  it('D-219 every repost or comment that goes out by itself is sent through `sendOnce`', () => {
+    const plugs = readdirSync(FOLDER)
+      .filter((file) => file.endsWith('.provider.ts'))
+      .flatMap((file) => readFileSync(join(FOLDER, file), 'utf8').split(/^  @(?:Post)?Plug\(/m).slice(1).map((text) => ({ file, text: text.split(/^  }$/m)[0] })));
+    expect(plugs.length).toBeGreaterThan(9);
+    expect(plugs.filter(({ text }) => !text.includes('this.sendOnce(')).map(({ file }) => file)).toEqual([]);
   });
 });

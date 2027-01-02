@@ -390,7 +390,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     await this.checkLoaded(creationId, accessToken);
 
     const { id: threadId } = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `https://graph.threads.net/v1.0/${userId}/threads_publish?creation_id=${creationId}&access_token=${accessToken}`,
         {
           method: 'POST',
@@ -867,14 +867,16 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
         })
       ).json();
 
-      await (
-        await this.fetch(
-          `https://graph.threads.net/v1.0/${integration.internalId}/threads_publish?creation_id=${replyId}&access_token=${integration.token}`,
-          {
-            method: 'POST',
-          }
-        )
-      ).json();
+      await this.sendOnce(async () =>
+        (
+          await this.fetchUnlessMade(
+            `https://graph.threads.net/v1.0/${integration.internalId}/threads_publish?creation_id=${replyId}&access_token=${integration.token}`,
+            {
+              method: 'POST',
+            }
+          )
+        ).json()
+      );
       return true;
     }
 

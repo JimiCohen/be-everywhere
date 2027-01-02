@@ -1196,23 +1196,25 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     information: any,
     isPersonal = true
   ) {
-    return this.comment(
-      integration.internalId,
-      postId,
-      undefined,
-      integration.token,
-      [
-        {
-          id: makeId(10),
-          message: information.comment,
-          media: [],
-          settings: {
-            post_as_images_carousel: false,
+    return this.sendOnce(() =>
+      this.comment(
+        integration.internalId,
+        postId,
+        undefined,
+        integration.token,
+        [
+          {
+            id: makeId(10),
+            message: information.comment,
+            media: [],
+            settings: {
+              post_as_images_carousel: false,
+            },
           },
-        },
-      ],
-      integration,
-      isPersonal ? 'personal' : 'company'
+        ],
+        integration,
+        isPersonal ? 'personal' : 'company'
+      )
     );
   }
 
@@ -1230,32 +1232,34 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     information: any,
     isPersonal = true
   ) {
-    await this.fetch(`https://api.linkedin.com/rest/posts`, {
-      body: JSON.stringify({
-        author:
-          (isPersonal ? 'urn:li:person:' : `urn:li:organization:`) +
-          `${integration.internalId}`,
-        commentary: '',
-        visibility: 'PUBLIC',
-        distribution: {
-          feedDistribution: 'MAIN_FEED',
-          targetEntities: [],
-          thirdPartyDistributionChannels: [],
+    await this.sendOnce(() =>
+      this.fetchUnlessMade(`https://api.linkedin.com/rest/posts`, {
+        body: JSON.stringify({
+          author:
+            (isPersonal ? 'urn:li:person:' : `urn:li:organization:`) +
+            `${integration.internalId}`,
+          commentary: '',
+          visibility: 'PUBLIC',
+          distribution: {
+            feedDistribution: 'MAIN_FEED',
+            targetEntities: [],
+            thirdPartyDistributionChannels: [],
+          },
+          lifecycleState: 'PUBLISHED',
+          isReshareDisabledByAuthor: false,
+          reshareContext: {
+            parent: postId,
+          },
+        }),
+        method: 'POST',
+        headers: {
+          'X-Restli-Protocol-Version': '2.0.0',
+          'Content-Type': 'application/json',
+          'LinkedIn-Version': LINKEDIN_API_VERSION,
+          Authorization: `Bearer ${integration.token}`,
         },
-        lifecycleState: 'PUBLISHED',
-        isReshareDisabledByAuthor: false,
-        reshareContext: {
-          parent: postId,
-        },
-      }),
-      method: 'POST',
-      headers: {
-        'X-Restli-Protocol-Version': '2.0.0',
-        'Content-Type': 'application/json',
-        'LinkedIn-Version': LINKEDIN_API_VERSION,
-        Authorization: `Bearer ${integration.token}`,
-      },
-    });
+      })
+    );
   }
 
   @Tool({

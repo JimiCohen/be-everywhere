@@ -1937,7 +1937,7 @@ export class InstagramProvider
   ) {
     const [accessToken] = integration.token.split('___');
     const { id } = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `https://${type}/${META_GRAPH_API_VERSION}/${
           encodeURIComponent(comment.id)
         }/replies?message=${encodeURIComponent(

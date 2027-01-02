@@ -535,7 +535,7 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
     };
 
     const all = await (
-      await this.fetch('https://oauth.reddit.com/api/submit', {
+      await this.fetchUnlessMade('https://oauth.reddit.com/api/submit', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,
@@ -689,7 +689,7 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
         },
       },
     } = await (
-      await this.fetch('https://oauth.reddit.com/api/comment', {
+      await this.fetchUnlessMade('https://oauth.reddit.com/api/comment', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

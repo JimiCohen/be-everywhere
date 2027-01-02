@@ -173,6 +173,11 @@ export class SlackProvider extends SocialAbstract implements SocialProvider {
     ) {
       throw new RefreshToken(this.identifier, json, Buffer.from('{}'), message);
     }
+    // PostOnce (D-218): after these two a part of it may have succeeded, so this is no refusal
+    // https://docs.slack.dev/reference/methods/chat.postMessage (read 2027-01-02)
+    if (['internal_error', 'fatal_error'].includes(all.error)) {
+      throw new Error(message);
+    }
     throw new BadBody(this.identifier, json, Buffer.from('{}'), message);
   }
 

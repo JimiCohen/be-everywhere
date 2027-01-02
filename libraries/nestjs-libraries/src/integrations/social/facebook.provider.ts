@@ -806,7 +806,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const item = pendingData.items[pendingData.publishedCount];
 
     const { post_id: storyPostId } = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         item.kind === 'video'
           ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/video_stories?upload_phase=finish&video_id=${item.mediaId}${
               pendingData.madeWithAi ? '&is_ai_generated=true' : ''
@@ -1808,7 +1808,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     message: string
   ) {
     const { id } = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(
           comment.id
         )}/comments?access_token=${integration.token}`,

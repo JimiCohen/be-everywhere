@@ -173,6 +173,9 @@ export class BadBody extends ApplicationFailure {
   }
 }
 
+// PostOnce (D-219): nobody knows whether it arrived. For the workflows it is a BadBody
+export class MayBeLive extends BadBody {}
+
 export class NotEnoughScopes {
   constructor(
     public message = 'Not enough scopes, when choosing a provider, please add all the scopes'
@@ -843,7 +846,7 @@ export abstract class SocialAbstract {
     value?: string
   ) {
     const said = value || `The platform had a problem (error ${status})`;
-    return new BadBody(
+    return new MayBeLive(
       identifier,
       json,
       body,
@@ -867,6 +870,31 @@ export abstract class SocialAbstract {
     identifier = ''
   ) {
     return this.fetch(url, options, identifier, 0, false, '', 'refused');
+  }
+
+  // PostOnce (D-219): the call of a plug that reposts or comments, whatever client it uses. The
+  // workflows - frozen once on main - run a plug again after an error they do not know, so
+  // every failure from here ends it: a refusal in its own words, the rest as "may be live".
+  protected async sendOnce<T>(send: () => Promise<T>): Promise<T> {
+    try {
+      return await send();
+    } catch (err: any) {
+      if (err instanceof ApplicationFailure) {
+        throw err;
+      }
+
+      const status = [err?.code, err?.status].find((p) => typeof p === 'number');
+      if (status >= 400 && status < 500) {
+        throw new BadBody(this.identifier, '{}', '{}', err.message, status);
+      }
+
+      throw new MayBeLive(
+        this.identifier,
+        JSON.stringify({ code: err?.code || err?.cause?.code }),
+        '{}',
+        'We could not tell whether it arrived. It may be live, so look there before you send it again.'
+      );
+    }
   }
 
   // PostOnce (D-205): a publishing call the platform lets repeat (Meta publishes a container once).

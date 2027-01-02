@@ -13,6 +13,7 @@ import { lookup } from 'mime-types';
 import sharp from 'sharp';
 import { setHeartbeatDetails } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import {
+  MayBeLive,
   BadBody,
   RefreshToken,
   SocialAbstract,
@@ -365,7 +366,9 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       +fields.likesAmount
     ) {
       await timer(2000);
-      await client.v2.retweet(integration.internalId, id);
+      await this.sendOnce(() =>
+        client.v2.retweet(integration.internalId, id)
+      );
       return true;
     }
 
@@ -392,8 +395,11 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     } = await client.v2.me();
 
     try {
-      await client.v2.retweet(id, postId);
+      await this.sendOnce(() => client.v2.retweet(id, postId));
     } catch (err) {
+      if (err instanceof MayBeLive) {
+        throw err;
+      }
       /** nothing **/
     }
   }
@@ -439,10 +445,12 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       await timer(2000);
 
       const plugText = stripHtmlValidation('normal', fields.post, true);
-      await client.v2.tweet({
-        text: this.stripLinks() ? removeLinks(plugText) : plugText,
-        reply: { in_reply_to_tweet_id: id },
-      });
+      await this.sendOnce(() =>
+        client.v2.tweet({
+          text: this.stripLinks() ? removeLinks(plugText) : plugText,
+          reply: { in_reply_to_tweet_id: id },
+        })
+      );
       return true;
     }
 

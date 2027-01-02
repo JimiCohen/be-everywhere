@@ -36,6 +36,7 @@ import { RefreshIntegrationService } from '@gitroom/nestjs-libraries/integration
 import { TemporalService } from 'nestjs-temporal-core';
 import { randomBytes } from 'crypto';
 import { ApplicationFailure } from '@temporalio/common';
+import { MayBeLive } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import {
   EncryptionService,
   integrationEncryptedFields,
@@ -1214,6 +1215,36 @@ export class IntegrationService {
     );
   }
 
+  // PostOnce (D-219): a plug has no screen that could say it, so the owner gets a notice.
+  // It counts as done: a later look at the likes would send it a second time.
+  private async tellIfMayBeLive(
+    integration: Integration,
+    run: () => Promise<any>
+  ) {
+    try {
+      return await run();
+    } catch (err) {
+      if (!(err instanceof MayBeLive)) {
+        throw err;
+      }
+
+      try {
+        await this._notificationService.inAppNotification(
+          integration.organizationId,
+          'An automatic repost or comment may be live',
+          `The automatic repost or comment from ${integration.name} may be live: the platform gave no clear answer. Look there before you do it by hand. It is not sent again. The post itself is not affected.`,
+          true,
+          false,
+          'fail'
+        );
+      } catch (e) {
+        console.error('[plugs] could not store a notice:', (e as Error)?.message);
+      }
+
+      return true;
+    }
+  }
+
   async processInternalPlug(
     data: {
       post: string;
@@ -1253,12 +1284,14 @@ export class IntegrationService {
       getIntegration.providerIdentifier
     );
 
-    // @ts-ignore
-    await getSocialIntegration?.[getAllInternalPlugs.methodName]?.(
-      getIntegration,
-      originalIntegration,
-      data.post,
-      data.information
+    await this.tellIfMayBeLive(getIntegration, () =>
+      // @ts-ignore
+      getSocialIntegration?.[getAllInternalPlugs.methodName]?.(
+        getIntegration,
+        originalIntegration,
+        data.post,
+        data.information
+      )
     );
 
     return;
@@ -1280,14 +1313,16 @@ export class IntegrationService {
       getPlugById.integration.providerIdentifier
     );
 
-    // @ts-ignore
-    const process = await integration[getPlugById.plugFunction](
-      getPlugById.integration,
-      data.postId,
-      JSON.parse(getPlugById.data).reduce((all: any, current: any) => {
-        all[current.name] = current.value;
-        return all;
-      }, {})
+    const process = await this.tellIfMayBeLive(getPlugById.integration, () =>
+      // @ts-ignore
+      integration[getPlugById.plugFunction](
+        getPlugById.integration,
+        data.postId,
+        JSON.parse(getPlugById.data).reduce((all: any, current: any) => {
+          all[current.name] = current.value;
+          return all;
+        }, {})
+      )
     );
 
     if (process) {

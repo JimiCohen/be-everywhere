@@ -988,11 +988,13 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
     // @ts-ignore
     if (getThread.data.thread.post?.likeCount >= +fields.likesAmount) {
       await timer(2000);
-      await agent.repost(
-        // @ts-ignore
-        getThread.data.thread.post?.uri,
-        // @ts-ignore
-        getThread.data.thread.post?.cid
+      await this.sendOnce(() =>
+        agent.repost(
+          // @ts-ignore
+          getThread.data.thread.post?.uri,
+          // @ts-ignore
+          getThread.data.thread.post?.cid
+        )
       );
       return true;
     }
@@ -1054,25 +1056,27 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
         text: stripHtmlValidation('normal', fields.post, true),
       });
 
-      await agent.post({
-        text: rt.text,
-        facets: rt.facets,
-        createdAt: new Date().toISOString(),
-        reply: {
-          root: {
-            // @ts-ignore
-            uri: getThread.data.thread.post?.uri,
-            // @ts-ignore
-            cid: getThread.data.thread.post?.cid,
+      await this.sendOnce(() =>
+        agent.post({
+          text: rt.text,
+          facets: rt.facets,
+          createdAt: new Date().toISOString(),
+          reply: {
+            root: {
+              // @ts-ignore
+              uri: getThread.data.thread.post?.uri,
+              // @ts-ignore
+              cid: getThread.data.thread.post?.cid,
+            },
+            parent: {
+              // @ts-ignore
+              uri: getThread.data.thread.post?.uri,
+              // @ts-ignore
+              cid: getThread.data.thread.post?.cid,
+            },
           },
-          parent: {
-            // @ts-ignore
-            uri: getThread.data.thread.post?.uri,
-            // @ts-ignore
-            cid: getThread.data.thread.post?.cid,
-          },
-        },
-      });
+        })
+      );
       return true;
     }
 

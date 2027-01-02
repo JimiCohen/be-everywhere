@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Context } from '@temporalio/activity';
 import { PostActivity } from '@gitroom/orchestrator/activities/post.activity';
 import { BadBody, RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -9,10 +9,14 @@ import { FacebookProvider } from '@gitroom/nestjs-libraries/integrations/social/
 import { TiktokBusinessProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.business.provider';
 import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { withHeartbeat } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
 import { LemmyProvider } from '@gitroom/nestjs-libraries/integrations/social/lemmy.provider';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import TelegramBot from 'node-telegram-bot-api';
+import { BskyAgent } from '@atproto/api';
+import { XRPCError } from '@atproto/xrpc';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 
 /**
  * D-080 (AR-2.3): PostOnce writes an upstream `Post` row for every target it publishes. Upstream's
@@ -287,5 +291,158 @@ describe('D-217 a worker that dies right after it began is not read as one that 
     const source = readFileSync(join(__dirname, '../../../../../apps/orchestrator/src/activities/post.activity.ts'), 'utf8');
     expect(source.match(/withHeartbeat\(/g)).toHaveLength(3);
     expect(source.match(/PUBLISHES\s*\)/g)).toHaveLength(3);
+  });
+});
+
+/** Reposts and comments that go out by themselves after a post: the real activity, service and provider, only the platform is a stand-in. */
+describe('D-219 an automatic repost or comment goes out once, and the owner is told when nobody knows whether it arrived', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  const dropped = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+  const channel = (providerIdentifier: string) => ({ id: 'ch', name: 'Trees', organizationId: 'org', internalId: 'i', token: 'secret-token', providerIdentifier, customInstanceDetails: 'made-up' });
+  const LIKES = [{ name: 'likesAmount', value: '1' }, { name: 'post', value: 'More' }];
+
+  const world = (name: string, method: string, over: Record<string, unknown> = {}) => {
+    const provider = Object.assign(Object.create((socialIntegrationList as { identifier: string }[]).find((p) => p.identifier === name)!), over);
+    const told: unknown[][] = [];
+    const state = vi.fn();
+    const manager = { getSocialIntegration: () => provider, getInternalPlugs: () => ({ internalPlugs: [{ identifier: 'plug', methodName: method }] }) };
+    const service = Object.assign(Object.create(IntegrationService.prototype), {
+      _integrationRepository: { getIntegrationById: async () => channel(name), getPlug: async () => ({ organizationId: 'org', plugFunction: method, data: JSON.stringify(LIKES), integration: channel(name) }) },
+      _integrationManager: manager,
+      _notificationService: { inAppNotification: async (...args: unknown[]) => void told.push(args) },
+    });
+    const a = new PostActivity({ changeState: state } as never, null as never, manager as never, service, null as never, null as never, null as never, null as never, { ownsUpstreamPost: async () => false } as never, null as never);
+    return { a, told, state };
+  };
+
+  /** What the frozen workflow does around one run: Temporal up to 3 times unless the error says no, and that up to 5 times unless it is a `bad_body`. */
+  const run = async (activity: () => Promise<unknown>) => {
+    for (let i = 0; i < 5; i++) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          return { done: await activity() };
+        } catch (err) {
+          const { nonRetryable, type } = err as { nonRetryable?: boolean; type?: string };
+          if (type === 'bad_body') return { err: err as Error };
+          if (nonRetryable) break;
+        }
+      }
+    }
+    return { err: new Error('gave up') };
+  };
+  const internal = (a: PostActivity) => run(() => a.processInternalPlug({ post: 'urn:li:share:1', originalIntegration: 'o', integration: 'ch', plugName: 'plug', orgId: 'org', delay: 0, information: { comment: 'More' } }));
+  /** An action that waits for likes is looked at three times, six hours apart, until one look says it is done. */
+  const byLikes = async (a: PostActivity) => {
+    for (let currentRun = 1; currentRun <= 3; currentRun++) {
+      const { done } = await run(() => a.processPlug({ plugId: 'p', postId: 'urn:li:share:1', delay: 0, totalRuns: 3, currentRun }));
+      if (done) return;
+    }
+  };
+  const settle = async (end: Promise<unknown>) => {
+    await vi.runAllTimersAsync();
+    return end;
+  };
+  const owner = (told: unknown[][]) => {
+    expect(told).toHaveLength(1);
+    const [org, subject, message, email] = told[0];
+    expect([org, email]).toEqual(['org', true]);
+    expect(subject).toMatch(/may be live/);
+    expect(message).toMatch(/Trees.*may be live.*[Ll]ook there/);
+    expect(message).toMatch(/The post itself is not affected/);
+    expect(JSON.stringify(told)).not.toContain('secret-token');
+  };
+
+  const linkedin = (publishing: RegExp, answer: () => Promise<Response>) => {
+    const sent = vi.fn(answer);
+    vi.stubGlobal('fetch', async (url: string, options: { method?: string }) => (options?.method === 'POST' && publishing.test(String(url)) ? sent() : new Response(JSON.stringify({ likesSummary: { totalLikes: 5 } }))));
+    return sent;
+  };
+
+  it.each([
+    ['linkedin', 'repostPostUsers', /rest\/posts$/, internal],
+    ['linkedin', 'addComment', /comments$/, internal],
+    ['linkedin-page', 'autoRepostPost', /rest\/posts$/, byLikes],
+    ['linkedin-page', 'autoPlugPost', /comments$/, byLikes],
+  ] as const)('D-219 %s %s: a dropped connection and a server error', async (name, method, publishing, start) => {
+    for (const trouble of [() => Promise.reject(dropped()), async () => new Response('{}', { status: 500 })]) {
+      const sent = linkedin(publishing, trouble);
+      const { a, told, state } = world(name, method);
+      await settle(start(a));
+      expect(sent).toHaveBeenCalledTimes(1);
+      owner(told);
+      // the post that it belongs to keeps its state
+      expect(state).not.toHaveBeenCalled();
+    }
+  });
+
+  const x = (over: Record<string, unknown>) => ({ v2: { me: async () => ({ data: { id: 'i' } }), tweetLikedBy: async () => ({ meta: { result_count: 5 } }), ...over } });
+  it.each([
+    ['repostPostUsers', 'retweet', internal],
+    ['autoRepostPost', 'retweet', byLikes],
+    ['autoPlugPost', 'tweet', byLikes],
+  ] as const)('D-219 x %s: a dropped connection and a server error', async (method, call, start) => {
+    for (const trouble of [Object.assign(new Error('Request failed'), { type: 'request' }), Object.assign(new Error('Request failed with code 503'), { code: 503 })]) {
+      const sent = vi.fn(() => Promise.reject(trouble));
+      const { a, told } = world('x', method, { getClient: async () => x({ [call]: sent }) });
+      await settle(start(a));
+      expect(sent).toHaveBeenCalledTimes(1);
+      owner(told);
+    }
+  });
+
+  it.each([
+    ['autoRepostPost', 'repost'],
+    ['autoPlugPost', 'post'],
+  ] as const)('D-219 bluesky %s: a dropped connection and a server error', async (method, call) => {
+    vi.spyOn(AuthService, 'fixedDecryption').mockReturnValue(JSON.stringify({ service: 'https://bsky.example', identifier: 'a', password: 'made-up' }));
+    // the client puts this one on each agent, not on the class
+    vi.spyOn(BskyAgent.prototype, 'login').mockImplementation(async function (this: BskyAgent) {
+      Object.defineProperty(this, 'getPostThread', { value: async () => ({ data: { thread: { post: { likeCount: 5, uri: 'u', cid: 'c' } } } }) });
+      return {} as never;
+    });
+    for (const trouble of [XRPCError.from(dropped()), new XRPCError(502, undefined, 'Bad Gateway')]) {
+      const sent = vi.spyOn(BskyAgent.prototype, call).mockReset().mockRejectedValue(trouble);
+      const { a, told } = world('bluesky', method);
+      await settle(byLikes(a));
+      expect(sent).toHaveBeenCalledTimes(1);
+      owner(told);
+    }
+  });
+
+  it('D-219 reading the likes may be repeated, and then it goes out once', async () => {
+    const read = vi.fn().mockRejectedValueOnce(dropped()).mockRejectedValueOnce(dropped()).mockResolvedValue({ meta: { result_count: 5 } });
+    const sent = vi.fn(async () => undefined);
+    const { a, told } = world('x', 'autoRepostPost', { getClient: async () => x({ tweetLikedBy: read, retweet: sent }) });
+    await settle(byLikes(a));
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(told).toEqual([]);
+  });
+
+  it('D-219 a clear refusal is none of this: nobody is told that it may be live, and a later look may try again', async () => {
+    const sent = vi.fn(() => Promise.reject(Object.assign(new Error('You are not allowed to repost this'), { code: 403 })));
+    const { a, told } = world('x', 'autoRepostPost', { getClient: async () => x({ retweet: sent }) });
+    await settle(byLikes(a));
+    expect(sent).toHaveBeenCalledTimes(3);
+    expect(told).toEqual([]);
+  });
+
+  it('D-219 a notice that cannot be stored does not send it again', async () => {
+    const sent = vi.fn(() => Promise.reject(dropped()));
+    for (const [method, start] of [['repostPostUsers', internal], ['autoRepostPost', byLikes]] as const) {
+      sent.mockClear();
+      const { a, told } = world('x', method, { getClient: async () => x({ retweet: sent }) });
+      told.push = () => {
+        throw new Error('database away');
+      };
+      await settle(start(a));
+      expect(sent).toHaveBeenCalledTimes(1);
+    }
   });
 });
