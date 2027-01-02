@@ -46,6 +46,14 @@ describe('D-215 the address of the bucket is a setting', () => {
     }
   }, 120000);
 
+  it('D-215 the region and address that Fly sets for the AWS library change nothing, whatever they say', async () => {
+    use({ ...OTHER, AWS_REGION: 'eu-west-1', AWS_ENDPOINT_URL_S3: 'https://other.example.test' });
+    for (const url of await signed()) {
+      expect(url.host).toBe('fly-bucket.storage.example.test');
+      expect(url.searchParams.get('X-Amz-Credential')).toMatch(/^fly-key\/\d+\/auto\/s3\//);
+    }
+  }, 120000);
+
   it('D-215 the public address stays the one in front of every file name', async () => {
     use(OTHER);
     const { UploadFactory } = await load('../../upload/upload.factory');

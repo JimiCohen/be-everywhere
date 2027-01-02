@@ -61,6 +61,14 @@ describe('D-212 a release that switches the bucket on needs all of its settings'
     expect(release({ ...bucket, CLOUDFLARE_BUCKET_URL: 'https://media.example.test', STORAGE_ENDPOINT: 'https://fly.storage.tigris.dev' }).said).toMatch(/Missing: AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY BUCKET_NAME\./);
   });
 
+  it('D-215 the settings in fly.toml pass it with the secrets Fly makes', () => {
+    const lines = [...read('fly.toml').matchAll(/^\s*(STORAGE_PROVIDER|STORAGE_ENDPOINT|CLOUDFLARE_BUCKET_URL) = "(.*)"$/gm)].map(([, name, value]) => [name, value]);
+    expect(lines.map(([name]) => name)).toEqual(['STORAGE_PROVIDER', 'STORAGE_ENDPOINT', 'CLOUDFLARE_BUCKET_URL']);
+    const run = release({ ...Object.fromEntries(lines), AWS_ACCESS_KEY_ID: 'made-up', AWS_SECRET_ACCESS_KEY: 'made-up', BUCKET_NAME: 'made-up' });
+    expect(run.said).toBe('');
+    expect(run.failed).toMatch(/DATABASE_URL/);
+  });
+
   it('D-215 a storage company that the privacy page does not name stops it', () => {
     for (const address of ['https://s3.example.test', 'http://fly.storage.tigris.dev', 'https://fly.storage.tigris.dev/', 'https://t3.storage.dev.example.test']) {
       expect(release({ ...bucket, STORAGE_ENDPOINT: address }).said, address).toMatch(/REFUSED\. STORAGE_ENDPOINT/);

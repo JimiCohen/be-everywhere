@@ -12,7 +12,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
-import { LegalLinks, legalPagesOn, legalPagesState } from './legal.page';
+import { LEGAL_UPDATED, LegalLinks, legalPagesOn, legalPagesState } from './legal.page';
 import { PrivacyContent } from './privacy.content';
 import { SourceContent } from './source.content';
 import { TermsContent } from './terms.content';
@@ -122,6 +122,14 @@ describe('D-167 the privacy page says what the app and its settings do today', (
     expect(file('apps/frontend/src/components/postonce/legal/privacy.content.tsx')).toContain('<LegalLink href="https://resend.com/legal/privacy-policy">Resend</LegalLink>');
     expect(privacy()).not.toMatch(/we do not send email/i);
     expect(`${privacy()} ${terms()}`).not.toMatch(/tell you by email|email alerts/i);
+  });
+
+  it('D-215 with the settings of live the page names Tigris, and its date is not older than the switch', () => {
+    for (const name of ['STORAGE_PROVIDER', 'STORAGE_ENDPOINT']) vi.stubEnv(name, new RegExp(`^\\s*${name} = "(.*)"$`, 'm').exec(fly)?.[1] ?? '');
+    expect(privacy()).toMatch(/Tigris, to store your files/);
+    expect(privacy()).not.toMatch(/your files are stored there/);
+    expect(Date.parse(`${LEGAL_UPDATED} UTC`)).toBeGreaterThanOrEqual(Date.parse('2 January 2027 UTC'));
+    vi.unstubAllEnvs();
   });
 
   it('D-167 files are said to be where they are stored', () => {

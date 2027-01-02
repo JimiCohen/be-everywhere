@@ -33,8 +33,11 @@ kill_timeout = "120s"
   POSTONCE_REGISTRATION_LOCK = "nginx"
   # The header Fly's proxy writes with the visitor's address. Sign-in limits count by it and never by X-Forwarded-For (D-191).
   POSTONCE_CLIENT_ADDRESS_HEADER = "fly-client-ip"
-  # Local storage on the web volume until R2 keys exist (SETUP.md item 4).
-  STORAGE_PROVIDER = "local"
+  # New files go to the bucket of Fly (Tigris, D-215); "cloudflare" means "a bucket". The way back is "local".
+  # Files from before stay on the web volume, and nginx goes on serving them at /uploads.
+  STORAGE_PROVIDER = "cloudflare"
+  STORAGE_ENDPOINT = "https://fly.storage.tigris.dev"
+  CLOUDFLARE_BUCKET_URL = "https://media.beeverywhere.org"
   UPLOAD_DIRECTORY = "/uploads"
   NEXT_PUBLIC_UPLOAD_DIRECTORY = "/uploads"
   ENCRYPTION_PROVIDER = "local"
