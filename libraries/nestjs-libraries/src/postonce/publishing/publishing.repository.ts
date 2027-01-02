@@ -4,7 +4,7 @@ import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/d
 import { workspaceRuns } from '../account/review-workspace';
 import type { AlertInput } from '../alerts/alerts';
 import { CLAIMABLE_STATES, FAILURE_STATES, type TargetState } from './states';
-import type { AttemptRecord, AttemptResult, PublishingStore, TargetRecord, TransitionInput } from './store';
+import type { AttemptRecord, AttemptResult, CheckedVersion, PublishingStore, TargetRecord, TransitionInput } from './store';
 
 /**
  * Postgres implementation of the publishing store (AR-2.1, AR-2.3). Every
@@ -211,6 +211,7 @@ export class PublishingRepository implements PublishingStore {
           ...(input.organizationId ? { organizationId: input.organizationId } : {}),
           ...(input.claimId !== undefined ? { claimedBy: input.claimId } : {}),
           ...(input.requireCallNotStarted ? { callStartedAt: null } : {}),
+          ...(input.checked ? { dueAt: input.checked.dueAt, approvedContentHash: input.checked.approvedContentHash } : {}),
         },
         data: {
           state: input.to,
@@ -279,10 +280,15 @@ export class PublishingRepository implements PublishingStore {
     await this._alert.model.postOnceAlert.createMany({ data: alerts.map(alertRow), skipDuplicates: true });
   }
 
-  async markPreflight(targetId: string, stage: 'day' | 'final', at: Date) {
-    await this._target.model.publishTarget.updateMany({
-      where: { id: targetId },
-      data: stage === 'day' ? { preflightDayAt: at } : { preflightFinalAt: at },
+  markPreflight({ id, dueAt, approvedContentHash }: CheckedVersion & { id: string }, stage: 'day' | 'final', at: Date, alerts: AlertInput[] = []) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const won = await tx.publishTarget.updateMany({
+        where: { id, dueAt, approvedContentHash },
+        data: stage === 'day' ? { preflightDayAt: at } : { preflightFinalAt: at },
+      });
+      if (won.count !== 1) return false;
+      if (alerts.length) await tx.postOnceAlert.createMany({ data: alerts.map(alertRow), skipDuplicates: true });
+      return true;
     });
   }
 

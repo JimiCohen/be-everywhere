@@ -2,10 +2,11 @@ import { createHash, randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { CLAIMABLE_STATES, type TargetState } from '../publishing/states';
+import { CLAIMABLE_STATES, ON_ITS_WAY, WENT_OUT, type TargetState } from '../publishing/states';
 import { MAY_BE_LIVE } from '../publishing/store';
 import type { Schedule } from '../publishing/wall-clock';
 import type { PlannedVariant, ScheduleChannel } from './schedule.plan';
+import { removeDraft } from './draft.repository';
 
 /**
  * The double-post key of a scheduled target (AR-2.3): channel, due instant and approved content.
@@ -13,6 +14,26 @@ import type { PlannedVariant, ScheduleChannel } from './schedule.plan';
  */
 export const scheduleKey = (integrationId: string, dueAt: Date, contentHash: string) =>
   createHash('sha256').update(`${integrationId}|${dueAt.toISOString()}|${contentHash}`).digest('hex');
+
+/** A post nobody has begun to send: it waits, and no try was ever made, so no answer of a platform can still come in (D-226). */
+const UNTOUCHED = { state: { in: [...CLAIMABLE_STATES] }, claimedBy: null, attemptCount: 0, attempts: { none: {} } } satisfies Prisma.PublishTargetWhereInput;
+
+/** The unique schedule key: a racing request wrote the same post first, and this transaction rolled back. */
+const isTwin = (e: unknown) => {
+  const err = e as { code?: string; meta?: { target?: unknown } };
+  return err.code === 'P2002' && String(err.meta?.target ?? '').includes('scheduleKey');
+};
+
+/** What a version stores, for a new post and for a changed one. */
+const variantData = (v: PlannedVariant) => ({
+  format: v.format,
+  fields: { caption: v.caption, mediaIds: v.mediaIds, choices: v.choices } as unknown as Prisma.InputJsonValue,
+  profileVersion: v.profileVersion,
+  locked: v.locked,
+  // `ok` is what the pre-publish check reads (D-160)
+  validation: { ok: !v.issues.some((i) => i.severity === 'block'), issues: v.issues, changes: v.changes, confirmed: v.confirmed } as unknown as Prisma.InputJsonValue,
+  costEstimateUsd: v.costUsd,
+});
 
 /** States whose platform call has happened or still may (manual and cancelled posts cost nothing). */
 const BILLABLE: TargetState[] = ['scheduled', 'preflight_passed', 'publishing', 'processing', 'published', 'verified', 'needs_attention'];
@@ -53,20 +74,97 @@ export class ScheduleRepository {
    * Creates everything for one approved post and returns the target IDs, or null when the same
    * text is already scheduled on one of these channels at that time (a double click or a client
    * retry must not post twice, AR-2.3). The read catches the usual case; the unique schedule key
-   * catches two requests that read at the same moment.
+   * catches two requests that read at the same moment. A draft it was written in goes away with it,
+   * so one draft is scheduled once: 'draft_gone' when it was saved again, scheduled or deleted since it was read (D-226).
    */
-  async create(organizationId: string, userId: string, schedule: Schedule, variants: PlannedVariant[], masterCaption?: string) {
+  async create(organizationId: string, userId: string, schedule: Schedule, variants: PlannedVariant[], masterCaption?: string, draftId?: string, draftSeen?: Date) {
     try {
-      return await this.write(organizationId, userId, schedule, variants, masterCaption);
+      return await this.write(organizationId, userId, schedule, variants, masterCaption, draftId, draftSeen);
     } catch (e) {
-      // the unique schedule key: a racing request wrote the same post first, and this transaction rolled back
-      const err = e as { code?: string; meta?: { target?: unknown } };
-      if (err.code === 'P2002' && String(err.meta?.target ?? '').includes('scheduleKey')) return null;
+      if (isTwin(e)) return null;
       throw e;
     }
   }
 
-  private write(organizationId: string, userId: string, schedule: Schedule, variants: PlannedVariant[], masterCaption?: string) {
+  /**
+   * Changes a post that still waits, in place: its text, files, choices and time (D-226). The row that sends it
+   * is written first and only while nobody has begun to send it, so the change and the claim of the worker
+   * cannot both win, and there is never a second row that could be sent.
+   */
+  async change(organizationId: string, userId: string, targetId: string, schedule: Schedule, v: PlannedVariant): Promise<'changed' | 'twin' | 'gone'> {
+    try {
+      return await this._transaction.model.$transaction(async (tx) => {
+        const where = { id: targetId, organizationId, integrationId: v.integrationId, post: { deletedAt: null }, ...UNTOUCHED };
+        const current = await tx.publishTarget.findFirst({ where, select: { state: true, variantId: true, postId: true } });
+        if (!current) return 'gone';
+        const twin = await tx.publishTarget.findFirst({
+          where: {
+            organizationId,
+            id: { not: targetId },
+            dueAt: schedule.dueAt,
+            state: { notIn: ['skipped'] },
+            integrationId: v.integrationId,
+            approvedContentHash: v.contentHash,
+          },
+          select: { id: true },
+        });
+        if (twin) return 'twin';
+        const won = await tx.publishTarget.updateMany({
+          where,
+          data: {
+            // the checks before a post run again for what it is now
+            state: 'scheduled',
+            preflightDayAt: null,
+            preflightFinalAt: null,
+            scheduleKey: scheduleKey(v.integrationId, schedule.dueAt, v.contentHash),
+            timeZone: schedule.timeZone,
+            localTime: schedule.localTime,
+            dueAt: schedule.dueAt,
+            retryAt: null,
+            approvalStatus: 'approved',
+            approvedContentHash: v.contentHash,
+          },
+        });
+        if (won.count !== 1) return 'gone';
+        await tx.postVariant.update({ where: { id: current.variantId }, data: variantData(v), select: { id: true } });
+        await tx.post.update({
+          where: { id: current.postId },
+          data: { publishDate: schedule.dueAt, content: v.caption, image: v.image, settings: v.settings },
+          select: { id: true },
+        });
+        await tx.targetTransition.create({
+          data: {
+            organizationId,
+            targetId,
+            fromState: current.state,
+            toState: 'scheduled',
+            actor: `user:${userId}`,
+            note: v.confirmed.length ? `Changed and approved, including ${v.confirmed.join(', ')}` : 'Changed and approved',
+          },
+        });
+        return 'changed';
+      });
+    } catch (e) {
+      if (isTwin(e)) return 'twin';
+      throw e;
+    }
+  }
+
+  /** A post that can still be changed, with everything needed to open it again. No credentials. */
+  changeable(organizationId: string, id: string) {
+    return this._target.model.publishTarget.findFirst({
+      where: { id, organizationId, post: { deletedAt: null }, ...UNTOUCHED },
+      select: {
+        integrationId: true,
+        timeZone: true,
+        localTime: true,
+        variant: { select: { fields: true, locked: true } },
+        post: { select: { content: true, image: true, settings: true } },
+      },
+    });
+  }
+
+  private write(organizationId: string, userId: string, schedule: Schedule, variants: PlannedVariant[], masterCaption?: string, draftId?: string, draftSeen?: Date) {
     return this._transaction.model.$transaction(async (tx) => {
       const twin = await tx.publishTarget.findFirst({
         where: {
@@ -78,6 +176,7 @@ export class ScheduleRepository {
         select: { id: true },
       });
       if (twin) return null;
+      if (draftId && !(await removeDraft(tx, organizationId, draftId, draftSeen))) return 'draft_gone' as const;
       const composed = await tx.composedPost.create({
         data: {
           organizationId,
@@ -96,13 +195,7 @@ export class ScheduleRepository {
             organizationId,
             composedPostId: composed.id,
             integrationId: v.integrationId,
-            format: v.format,
-            fields: { caption: v.caption },
-            profileVersion: v.profileVersion,
-            locked: v.locked,
-            // `ok` is what the pre-publish check reads (D-160)
-            validation: { ok: !v.issues.some((i) => i.severity === 'block'), issues: v.issues, changes: v.changes, confirmed: v.confirmed } as unknown as Prisma.InputJsonValue,
-            costEstimateUsd: v.costUsd,
+            ...variantData(v),
           },
           select: { id: true },
         });
@@ -181,6 +274,16 @@ export class ScheduleRepository {
     });
   }
 
+  /** What this workspace sent or is about to send, newest first: to see where a post already went (D-228). */
+  sent(organizationId: string, take: number) {
+    return this._target.model.publishTarget.findMany({
+      where: { organizationId, state: { in: [...CLAIMABLE_STATES, ...ON_ITS_WAY, ...WENT_OUT] }, variant: { deletedAt: null } },
+      orderBy: { dueAt: 'desc' },
+      take,
+      select: { integrationId: true, state: true, externalId: true, permalink: true, variant: { select: { composedPostId: true, fields: true } } },
+    });
+  }
+
   private rows(organizationId: string, state: Prisma.EnumPublishTargetStateFilter, take?: number) {
     return this._target.model.publishTarget.findMany({
       where: { organizationId, state, variant: { deletedAt: null } },
@@ -200,6 +303,7 @@ export class ScheduleRepository {
         integration: { select: { name: true, picture: true, providerIdentifier: true } },
         variant: { select: { fields: true, costEstimateUsd: true } },
         post: { select: { settings: true } },
+        claimedBy: true,
         attempts: { orderBy: { startedAt: 'desc' }, take: 1, select: { reason: true, userHint: true } },
         externalId: true,
         _count: { select: { attempts: { where: { outcome: { in: [...MAY_BE_LIVE] } } } } },

@@ -143,7 +143,8 @@ export class UpstreamGatewayService implements UpstreamGateway {
     }
 
     const limit = steps.resumes ? RESUME_LIMIT_MS : PREPARE_LIMIT_MS;
-    // the claim is announced once, for all pieces of one upload
+    // the claim is announced once, for all pieces of one upload, and for a provider that stopped before the call and goes again;
+    // both limits end well before the claim does
     let announced = false;
     // a publishing call was made and the platform has not said since that the post is still incomplete
     let unclear = false;
@@ -167,7 +168,7 @@ export class UpstreamGatewayService implements UpstreamGateway {
       pendingData = state.pendingData;
       if (state.status === 'ready') {
         const publishes = steps.publishes(pendingData);
-        if (publishes && !(announced && steps.resumes) && !(await steps.sending())) {
+        if (publishes && !announced && !(await steps.sending())) {
           const gone = new Error('the claim is gone');
           throw unclear ? gone : new NothingSent(gone);
         }
@@ -194,6 +195,8 @@ export class UpstreamGatewayService implements UpstreamGateway {
         }
         if (state.status === 'completed') return done(state);
         pendingData = state.pendingData;
+        // it stopped before the call that makes the post and took back that it is about to (Bluesky: a login or a picture failed)
+        if (publishes && !steps.resumes && !steps.publishes(pendingData)) unclear = false;
       }
       await wait(waitMs(asked));
     }

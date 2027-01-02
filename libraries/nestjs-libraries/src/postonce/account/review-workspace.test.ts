@@ -149,10 +149,13 @@ describe('D-208 files of the review workspace are counted and measured', () => {
     open();
     const guard = new WorkspaceUploadsGuard(service().limits);
     for (const handler of [media.uploadServer, media.uploadSimple]) expect(await said(() => guard.canActivate(context(ID, handler)))).toBe('allowed');
-    const closed = [media.generateVideo, media.generateImage, media.generateImageFromText, media.saveMedia, media.uploadFile, ours.document, ours.quoteCard, third.generate, third.importMedia];
+    const closed = [media.generateVideo, media.generateImage, media.generateImageFromText, media.saveMedia, ours.document, ours.quoteCard, third.generate, third.importMedia];
     for (const handler of closed) expect(await said(() => guard.canActivate(context(ID, handler)))).toBe(UPLOADS_OFF);
     // a version of a stored file for one platform is no new file: it works with the quota used up
     expect(await said(() => new WorkspaceUploadsGuard(service({ files: 20 }).limits).canActivate(context(ID, ours.build)))).toBe('allowed');
+    // straight to the bucket: every step is measured by DirectUploadService (D-230)
+    expect(await said(() => guard.canActivate(context(ID, media.uploadFile)))).toBe('allowed');
+    expect(await said(() => guard.canActivate(context('org_guest', media.uploadFile)))).toBe(UPLOADS_OFF);
     // the owner keeps all of them
     for (const handler of closed) expect(await said(() => guard.canActivate(context(OWNER, handler)))).toBe('allowed');
   });

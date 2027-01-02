@@ -9,6 +9,8 @@ import { PublishingRepository } from './publishing.repository';
 import { PostOnceAdapters, PostOnceSchedulerService } from './scheduler.service';
 import { UpstreamGatewayService } from './adapters/upstream.gateway';
 import { ComposeRepository } from '../composer/compose.repository';
+import { DraftRepository } from '../composer/draft.repository';
+import { DraftService } from '../composer/draft.service';
 import { ScheduleRepository } from '../composer/schedule.repository';
 import { ScheduleService } from '../composer/schedule.service';
 import { VoiceProfileRepository } from '../voice/voice-profile.repository';
@@ -35,6 +37,8 @@ import { HandleMapService } from '../handles/handle-map.service';
     ComposeRepository,
     ScheduleRepository,
     ScheduleService,
+    DraftRepository,
+    DraftService,
     VoiceProfileRepository,
     VoiceProfileService,
     HandleMapRepository,

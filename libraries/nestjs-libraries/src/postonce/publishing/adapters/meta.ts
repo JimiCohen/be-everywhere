@@ -56,6 +56,8 @@ export async function readMeta(http: Http, name: string, url: string, token: str
 
 /** How many posts of an account are shown (D-209): our choice, Meta gives more. */
 export const SHOWN = 25;
+/** How many are looked through for the best ones (D-228): our choice too. */
+export const RANKED = 50;
 
 /** The time of a post, which Meta gives with an offset without a colon. */
 export function timeOf(at?: string): string | null {

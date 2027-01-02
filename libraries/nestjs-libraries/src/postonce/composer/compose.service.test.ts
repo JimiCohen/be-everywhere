@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryBriefCache } from '../captions/brief';
 import { RecordedLlm, type Recording } from '../captions/llm/recorded.llm';
 import { jpeg } from '../validators/test-helpers';
@@ -63,11 +63,21 @@ function setup(o: Opts = {}) {
 
 const body = (channels: ComposeInput['channels'], over: Partial<ComposeInput> = {}): ComposeInput => ({ masterCaption: MASTER, channels, ...over });
 
+afterEach(() => void vi.unstubAllEnvs());
+
 describe('Compose: one master caption, a native version per channel (Phase 2b)', () => {
   it('AR-8.2 without the AI key the screen is told plainly and nothing is made up', async () => {
+    vi.stubEnv('POSTONCE_OWNER_WORKSPACE_ID', 'org_owner');
     const { s } = setup({ llm: null });
-    expect(s.status()).toEqual({ ai: false, message: expect.stringMatching(/need the AI key/), filesOff: null });
+    expect(s.status('org_owner')).toEqual({ ai: false, message: expect.stringMatching(/need the AI key/), filesOff: null });
     await expect(s.adapt('org_a', body([{ integrationId: 'x1', regenerate: true }]))).rejects.toThrow(/need the AI key/);
+  });
+
+  it('D-227 a customer whose uploads are off is told so, and is offered no picture, whatever the storage is', async () => {
+    vi.stubEnv('POSTONCE_OWNER_WORKSPACE_ID', 'org_owner');
+    const { s } = setup({ llm: null });
+    expect(s.status('org_customer').filesOff).toMatch(/text only for now/);
+    expect(s.status('org_owner').filesOff).toBeNull();
   });
 
   it('ALL-1 / AR-8.1 every selected channel gets its own generation from the workspace voice, with status, explanation and fidelity', async () => {

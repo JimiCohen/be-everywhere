@@ -1,10 +1,10 @@
-import type { CollaboratorStatus, LookupResult, PostingOptions, VerifyResult } from '../adapter';
+import type { CollaboratorStatus, LookupResult, OwnPost, PostingOptions, RankedPost, VerifyResult } from '../adapter';
 import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
 import { getProfile } from '../../profiles';
 import { collaboratorNames, collaboratorProblem } from '../../composer/collaborators';
 import type { Issue } from '../../validators/types';
-import { GRAPH, afterServerError, answerOf, errorOf, readMeta } from './meta';
-import { CLOCK_SKEW_MS, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
+import { GRAPH, RANKED, SHOWN, afterServerError, answerOf, errorOf, readMeta, timeOf } from './meta';
+import { CLOCK_SKEW_MS, numbersOf, sameText, together, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -36,6 +36,14 @@ interface Media {
   caption?: string;
   permalink?: string;
   timestamp?: string;
+  media_type?: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  like_count?: number;
+  comments_count?: number;
+  saved_count?: number;
+  shares_count?: number;
+  reposts_count?: number;
 }
 
 /** Instagram leaves the @ out of a caption it gives back to some apps. */
@@ -59,6 +67,37 @@ export function instagramChecks(http: Http): PlatformChecks {
       available: true,
       options: { username, maxCollaborators: getProfile('instagram')?.collaborators?.max.value ?? 0, used: q?.quota_usage ?? null, limit: q?.config?.quota_total ?? null },
     };
+  }
+
+  async function listed(account: AccountRef, limit: number, more = ''): Promise<Media[]> {
+    const { status, body } = await read(http, account, `${account.internalId}/media?fields=id,caption,permalink,timestamp,media_type,media_url,thumbnail_url${more}&limit=${limit}`);
+    const media = (body as { data?: Media[] } | null)?.data;
+    if (status !== 200 || !Array.isArray(media)) throw new Error(`Instagram did not list the posts (${status})`);
+    return media;
+  }
+
+  const shown = (m: Media): OwnPost => ({
+    id: m.id,
+    text: m.caption ?? '',
+    picture: m.thumbnail_url ?? (m.media_type === 'VIDEO' ? undefined : m.media_url) ?? null,
+    at: timeOf(m.timestamp),
+    permalink: m.permalink ?? null,
+  });
+
+  /** Without the numbers: no real answer has confirmed those fields yet, and this list must not hang on them. */
+  const recent = async (account: AccountRef): Promise<OwnPost[]> => (await listed(account, SHOWN)).map(shown);
+
+  /**
+   * developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media, read 2027-01-02. Saves, shares
+   * and reposts are fields of a post since 22 April 2026 "for all versions", with `instagram_basic` and
+   * `pages_read_engagement`: the insights permission is not needed. What the owner hides is left out of the answer.
+   */
+  async function posts(account: AccountRef): Promise<RankedPost[]> {
+    const media = await listed(account, RANKED, ',like_count,comments_count,saved_count,shares_count,reposts_count');
+    return media.map((m) => {
+      const numbers = numbersOf([['likes', m.like_count], ['comments', m.comments_count], ['saves', m.saved_count], ['shares', m.shares_count], ['reposts', m.reposts_count]]);
+      return { ...shown(m), files: true, numbers, rank: together(numbers) };
+    });
   }
 
   async function lookup({ account, text, since }: CheckContext): Promise<LookupResult> {
@@ -89,6 +128,8 @@ export function instagramChecks(http: Http): PlatformChecks {
     platform: 'instagram',
     displayName: 'Instagram',
     mediaFormats: ['image', 'carousel', 'reel'],
+    recent,
+    best: { by: 'likes, comments, saves, shares and reposts together', posts },
     // Meta connects only professional accounts to an app
     accountTypes: ['business', 'creator'],
     // the first step after the pictures of a carousel only makes the carousel itself

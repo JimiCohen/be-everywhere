@@ -458,6 +458,9 @@ describe('D-209 the posts that are on the account, read only', () => {
     for (const platform of [new FakeThreads(), new FakeFacebook()]) {
       const s = await setup<FakeThreads | FakeFacebook>(platform);
       platform.token = 'changed';
+      // a look that nobody asked for leaves the login alone: a failed renewal would hold the posts (D-233)
+      await expect(s.adapter.recent!(channel, false)).rejects.toMatchObject({ type: 'refresh_token' });
+      expect(s.refresh).not.toHaveBeenCalled();
       await expect(s.adapter.recent!(channel)).rejects.toMatchObject({ type: 'refresh_token' });
       expect(s.refresh).toHaveBeenCalledTimes(1);
     }

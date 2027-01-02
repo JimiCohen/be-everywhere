@@ -406,7 +406,7 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     }
 
     const post = await (
-      await this.fetch(`${pendingData.url}/api/v1/statuses`, {
+      await this.fetchPublish(`${pendingData.url}/api/v1/statuses`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${accessToken}`,

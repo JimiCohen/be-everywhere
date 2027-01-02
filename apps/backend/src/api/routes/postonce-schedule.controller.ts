@@ -37,6 +37,20 @@ export class PostOnceScheduleController {
     return { ok: true };
   }
 
+  /** A post that still waits, as it was written, to be changed (D-226). */
+  @Get('/:id/content')
+  content(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._schedule.content(org.id, id);
+  }
+
+  /** Changes a post nobody has begun to send, after the checks and the approval of a new one (D-226). */
+  @Post('/:id/change')
+  async change(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Param('id') id: string, @Body() body: ScheduleDto) {
+    const { plan, changed } = await this._schedule.change(org.id, user.id, id, body);
+    if (!changed) throw new HttpException({ message: 'Nothing was changed. Fix the items marked below, then try again.', plan }, 422);
+    return { plan };
+  }
+
   /** Who accepted the invitation to share a post that is out, asked at the platform now (D-200). */
   @Get('/:id/collaborators')
   collaborators(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {

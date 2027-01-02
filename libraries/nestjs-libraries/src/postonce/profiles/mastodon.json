@@ -11,7 +11,9 @@
     { "url": "https://docs.joinmastodon.org/api/rate-limits/", "title": "Rate limits", "read": "2026-12-16" },
     { "url": "https://docs.joinmastodon.org/api/oauth-scopes/", "title": "OAuth scopes", "read": "2026-12-16" },
     { "url": "https://docs.joinmastodon.org/entities/Error/", "title": "Error entity", "read": "2026-12-16" },
-    { "url": "https://github.com/mastodon/mastodon/blob/main/app/lib/rate_limiter.rb", "title": "Mastodon source: per-account status rate limit", "read": "2026-12-16" }
+    { "url": "https://github.com/mastodon/mastodon/blob/main/app/lib/rate_limiter.rb", "title": "Mastodon source: per-account status rate limit", "read": "2026-12-16" },
+    { "url": "https://mastodon.social/api/v2/instance", "title": "mastodon.social: its own limits (version 5.0.4)", "read": "2027-01-02" },
+    { "url": "https://docs.joinmastodon.org/methods/media/", "title": "media API (POST /api/v2/media, 202 and 206 while it works, description)", "read": "2027-01-02" }
   ],
   "caption": {
     "counting": {
@@ -52,6 +54,130 @@
         "source": "https://docs.joinmastodon.org/methods/statuses/",
         "verified": "2026-12-16",
         "status": "official"
+      }
+    },
+    "image": {
+      "kind": "images",
+      "minItems": {
+        "value": 1,
+        "source": "https://docs.joinmastodon.org/methods/statuses/",
+        "verified": "2027-01-02",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 4,
+        "source": "https://mastodon.social/api/v2/instance",
+        "verified": "2027-01-02",
+        "status": "official",
+        "note": "statuses.max_media_attachments. Read on mastodon.social, the server Be Everywhere posts to when MASTODON_URL is unset. Another server publishes its own values at /api/v2/instance."
+      },
+      "images": {
+        "mimeTypes": {
+          "value": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif"
+          ],
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.supported_mime_types, images only."
+        },
+        "maxBytes": {
+          "value": 16777216,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.image_size_limit."
+        },
+        "maxPixels": {
+          "value": 33177600,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.image_matrix_limit. The server scales pictures down to 8.3 megapixels itself."
+        },
+        "altTextMaxLength": {
+          "value": 10000,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.description_limit."
+        },
+        "aloneMimeTypes": {
+          "value": [
+            "image/gif"
+          ],
+          "source": "https://docs.joinmastodon.org/user/posting/",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "\"Only one animated GIF can be attached, per post.\" Kept alone, also next to pictures, which the page does not settle."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://docs.joinmastodon.org/methods/statuses/",
+        "verified": "2027-01-02",
+        "status": "official",
+        "note": "The text is optional when media_ids are sent."
+      }
+    },
+    "video": {
+      "kind": "video",
+      "minItems": {
+        "value": 1,
+        "source": "https://docs.joinmastodon.org/methods/statuses/",
+        "verified": "2027-01-02",
+        "status": "official"
+      },
+      "maxItems": {
+        "value": 1,
+        "source": "https://docs.joinmastodon.org/user/posting/",
+        "verified": "2027-01-02",
+        "status": "official",
+        "note": "\"Only one video can be attached, per post.\""
+      },
+      "video": {
+        "containers": {
+          "value": [
+            "video/mp4",
+            "video/quicktime",
+            "video/webm"
+          ],
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.supported_mime_types. The server makes an H.264 MP4 of at most 1300 kbps from it."
+        },
+        "maxBytes": {
+          "value": 103809024,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.video_size_limit (99 MiB; the docs say 99MB)."
+        },
+        "maxPixels": {
+          "value": 8294400,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.video_matrix_limit, width times height of a frame."
+        },
+        "maxFps": {
+          "value": 120,
+          "source": "https://mastodon.social/api/v2/instance",
+          "verified": "2027-01-02",
+          "status": "official",
+          "note": "media_attachments.video_frame_rate_limit."
+        }
+      },
+      "captionSupported": {
+        "value": true,
+        "source": "https://docs.joinmastodon.org/methods/statuses/",
+        "verified": "2027-01-02",
+        "status": "official",
+        "note": "The text is optional when media_ids are sent."
       }
     }
   },
@@ -98,5 +224,12 @@
       "status": "research",
       "note": "Any app registers on the instance with the write:statuses scope; no review is described on the pages read."
     }
+  },
+  "mixImagesAndVideo": {
+    "value": false,
+    "source": "https://docs.joinmastodon.org/user/posting/",
+    "verified": "2027-01-02",
+    "status": "research",
+    "note": "\"Up to 4 images\", \"only one video\"; the page does not say that the two can go together, so they are kept apart."
   }
 }

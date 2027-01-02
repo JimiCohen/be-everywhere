@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { NumbersNotAllowed } from '../publishing/adapter';
 import { ScheduleService } from './schedule.service';
 import { ownerVoiceProfile, type VoiceProfileInput } from '../voice/voice-profile';
 
@@ -220,9 +221,9 @@ describe('IG-9 the invitations of a post', () => {
 });
 
 describe('D-209 the posts that are on an account', () => {
-  const make = (recent?: () => Promise<unknown>) => {
+  const make = (recent?: () => Promise<unknown>, more = {}) => {
     const repo = { channels: async (org: string, ids: string[]) => (org === 'org_a' && ids[0] === 'c' ? [{ id: 'c', platform: 'threads' }] : []) };
-    const adapters = { get: () => ({ recent }), displayName: () => 'Threads' };
+    const adapters = { get: () => ({ recent, ...more }), displayName: () => 'Threads' };
     return new ScheduleService(repo as never, adapters as never, {} as never, {} as never, {} as never, {} as never);
   };
 
@@ -253,9 +254,91 @@ describe('D-209 the posts that are on an account', () => {
     }
   });
 
+  it('D-233 where all accounts share one quota, the platform says how long an answer is kept, and the answer says when it was read', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T10:00:00Z'), toFake: ['Date'] });
+    try {
+      const posts = vi.fn(async () => [{ id: '1', rank: null }, { id: '2', rank: 3 }]);
+      const service = make(undefined, { best: { by: 'views', posts }, keepPostsMs: 600_000 });
+      await service.bestPosts('org_a', 'c');
+      vi.setSystemTime(new Date('2026-12-30T10:09:59Z'));
+      expect(await service.bestPosts('org_a', 'c')).toMatchObject({ readAt: '2026-12-30T10:00:00.000Z', posts: [{ id: '2' }, { id: '1' }] });
+      expect(posts).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date('2026-12-30T10:10:00Z'));
+      await service.bestPosts('org_a', 'c');
+      expect(posts).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('D-233 a connection that may post but not read numbers is not called broken', async () => {
+    const service = make(undefined, { best: { by: '', posts: async () => Promise.reject(new NumbersNotAllowed('secret detail')) } });
+    await expect(service.bestPosts('org_a', 'c')).rejects.toMatchObject({ status: 502, message: 'This connection to Threads may post, but not read numbers. Reconnect your Threads account to see them here.' });
+  });
+
   it('AR-3.4 AR-8.5 a refused sign-in asks for a reconnect, anything else to try again, without the raw error', async () => {
     const fails = (e: Error) => make(async () => Promise.reject(e)).ownPosts('org_a', 'c');
     await expect(fails(Object.assign(new Error('secret detail'), { type: 'refresh_token' }))).rejects.toMatchObject({ status: 502, message: 'The connection to Threads needs to be renewed. Reconnect your Threads account, then try again.' });
     await expect(fails(new Error('secret detail'))).rejects.toMatchObject({ status: 502, message: 'Threads did not give the posts of this account. Try again in a minute.' });
+  });
+});
+
+describe('D-226 a post that still waits can be changed', () => {
+  const setup = (result: string, row: unknown = null, files: unknown[] = []) => {
+    const changes: { id: string; variant: Record<string, unknown> }[] = [];
+    const repo = {
+      channels: async (org: string) => (org === 'org_a' ? [channel, { ...channel, id: 'b2' }] : []),
+      change: async (_org: string, _user: string, id: string, _when: unknown, variant: Record<string, unknown>) => (changes.push({ id, variant }), result),
+      changeable: async () => row,
+    };
+    const adapters = { get: (p: string) => (p === 'bluesky' ? {} : undefined), displayName: (p: string) => p };
+    const limits = { dateProblem: () => null, postsProblem: async () => 'The cap of the day must not be asked for a change.' };
+    const s = new ScheduleService(repo as never, adapters as never, { get: async () => ownerVoiceProfile } as never, { forOrganization: async () => () => ({ handles: [], knownHandles: null }) } as never, { files: async () => files } as never, limits as never);
+    return { s, changes };
+  };
+
+  it('D-226 it goes through the checks and the approval of a new post, and the cap of the day does not count it again', async () => {
+    const { s, changes } = setup('changed');
+    await expect(s.change('org_a', 'u', 't1', body())).resolves.toMatchObject({ changed: true });
+    expect(changes).toHaveLength(1);
+    expect((await s.change('org_a', 'u', 't1', body('x'.repeat(301)))).changed).toBe(false);
+    const unapproved = body();
+    unapproved.variants[0].approvedHash = 'a'.repeat(64);
+    expect((await s.change('org_a', 'u', 't1', unapproved)).plan.variants[0].issues.some((i) => i.ruleId === 'AR-5.3')).toBe(true);
+    expect((await s.change('org_a', 'u', 't1', { ...body(), localTime: '2020-01-01T09:00' })).changed).toBe(false);
+    expect((await s.change('org_b', 'u', 't1', body())).changed).toBe(false);
+    expect(changes).toHaveLength(1);
+  });
+
+  it('D-226 one change is for one post', async () => {
+    const { s, changes } = setup('changed');
+    const two = body();
+    two.variants.push({ ...two.variants[0], integrationId: 'b2' });
+    expect(await s.change('org_a', 'u', 't1', two)).toMatchObject({ changed: false, plan: { ok: false } });
+    expect(changes).toEqual([]);
+  });
+
+  it('AR-2.3 a post that began to go out is refused, and so is a change into a post that is already there', async () => {
+    await expect(setup('gone').s.change('org_a', 'u', 't1', body())).rejects.toMatchObject({ status: 409 });
+    await expect(setup('gone').s.content('org_a', 't1')).rejects.toMatchObject({ status: 409 });
+    const twin = await setup('twin').s.change('org_a', 'u', 't1', body());
+    expect(twin).toMatchObject({ changed: false, plan: { ok: false } });
+    expect(twin.plan.problems.join(' ')).toMatch(/already scheduled/);
+  });
+
+  it('D-226 opening it says when a file or a choice is not on file any more', async () => {
+    const row = (fields: object, post: object = {}) => ({ integrationId: 'bs', timeZone: 'UTC', localTime: '2099-01-01T09:00', variant: { fields, locked: false }, post: { content: 'Hi', image: '[]', settings: '{}', ...post } });
+    const open = (r: unknown, files: unknown[] = []) => setup('changed', r, files).s.content('org_a', 't1');
+    expect(await open(row({ caption: 'Hi', mediaIds: ['f'], choices: { a: 1 } }), [{ id: 'f', path: '/f.png' }])).toMatchObject({ caption: 'Hi', settings: { a: 1 }, media: [{ id: 'f' }], incomplete: false });
+    expect((await open(row({ caption: 'Hi', mediaIds: ['f'], choices: null }))).incomplete).toBe(true);
+    // a post from before D-226
+    expect((await open(row({ caption: 'Hi' }))).incomplete).toBe(false);
+    expect((await open(row({ caption: 'Hi' }, { image: '[{"path":"/v.mp4"}]' }))).incomplete).toBe(true);
+    expect((await open(row({ caption: 'Hi' }, { settings: '{"post_type":"post"}' }))).incomplete).toBe(true);
+  });
+
+  it('D-226 a draft that was scheduled before is not scheduled again', async () => {
+    const { s } = service('draft_gone');
+    await expect(s.schedule('org_a', 'user_1', { ...body(), draftId: 'd1' })).rejects.toMatchObject({ status: 409, message: 'This draft was changed, scheduled or deleted somewhere else meanwhile.' });
   });
 });

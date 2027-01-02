@@ -19,6 +19,8 @@ import {
   Stores,
   WorkspaceUploadsGuard,
 } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
+import { DirectUploadService } from '@gitroom/nestjs-libraries/postonce/storage/direct-upload.service';
+import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization } from '@prisma/client';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
@@ -38,7 +40,9 @@ export class MediaController {
   private storage = UploadFactory.createStorage();
   constructor(
     private _mediaService: MediaService,
-    private _subscriptionService: SubscriptionService
+    private _subscriptionService: SubscriptionService,
+    private _directUploads: DirectUploadService,
+    private _storedFiles: StoredFilesService
   ) {}
 
   @Delete('/:id')
@@ -232,6 +236,7 @@ export class MediaController {
   }
 
   @UseGuards(WorkspaceUploadsGuard)
+  @Stores('direct')
   @Post('/:endpoint')
   async uploadFile(
     @GetOrgFromRequest() org: Organization,
@@ -239,25 +244,45 @@ export class MediaController {
     @Res() res: Response,
     @Param('endpoint') endpoint: string
   ) {
-    const upload = await handleR2Upload(endpoint, req, res);
-    // a rejected or failed completion has already answered with its own status
-    if (endpoint !== 'complete-multipart-upload' || res.headersSent) {
-      return upload;
-    }
+    // PostOnce (D-230): room in the workspace's quota, held during this step
+    const done = await this._directUploads.start(org.id, endpoint, req.body);
+    try {
+      const upload = await handleR2Upload(endpoint, req, res);
+      // a rejected or failed completion has already answered with its own status
+      if (endpoint !== 'complete-multipart-upload' || res.headersSent) {
+        if (
+          endpoint === 'complete-multipart-upload' &&
+          res.statusCode === 500
+        ) {
+          await this._directUploads.failed(req.body.key);
+        }
+        return upload;
+      }
 
-    // @ts-ignore
-    const name = upload.Location.split('/').pop();
-    const originalName = req.body?.file?.name;
-
-    const saveFile = await this._mediaService.saveUploadedFile(
-      org.id,
-      name,
       // @ts-ignore
-      upload.Location,
-      originalName || undefined
-    );
+      const { Location: location, size } = upload;
+      const name = location.split('/').pop();
+      const originalName = req.body?.file?.name;
 
-    res.status(200).json({ ...upload, saved: saveFile });
+      let saveFile;
+      try {
+        saveFile = await this._mediaService.saveUploadedFile(
+          org.id,
+          name,
+          location,
+          originalName || undefined,
+          size
+        );
+      } catch (err) {
+        // no row names the file, so nobody could ever find or remove it
+        await this._storedFiles.removeUnused([location]);
+        throw err;
+      }
+
+      res.status(200).json({ ...upload, saved: saveFile });
+    } finally {
+      done();
+    }
   }
 
   @Get('/:id/status')

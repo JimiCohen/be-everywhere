@@ -2,18 +2,26 @@ import {
   UploadPartCommand,
   S3Client,
   ListPartsCommand,
+  ListMultipartUploadsCommand,
   CreateMultipartUploadCommand,
   CompleteMultipartUploadCommand,
+  CompleteMultipartUploadCommandOutput,
   AbortMultipartUploadCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  ListObjectsV2Command,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Request, Response } from 'express';
 import crypto from 'crypto';
 import path from 'path';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import {
+  directName,
+  directSize,
+  partLength,
+} from '@gitroom/nestjs-libraries/postonce/storage/direct-upload';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { fileTypeFromBuffer } = require('file-type');
@@ -59,10 +67,85 @@ const R2 = new S3Client({
   requestChecksumCalculation: 'WHEN_REQUIRED',
 });
 
+// PostOnce (D-232): a bucket that never answers does not hold the next step
+const ANSWER_WITHIN_MS = 60_000;
+// S3 may need several minutes to join the parts of a long video
+// https://docs.aws.amazon.com/AmazonS3/latest/API/API_CompleteMultipartUpload.html (2027-01-02)
+const JOINED_WITHIN_MS = 10 * 60_000;
+const ask = ((command: never) =>
+  R2.send(command, {
+    abortSignal: AbortSignal.timeout(
+      (command as object) instanceof CompleteMultipartUploadCommand
+        ? JOINED_WITHIN_MS
+        : ANSWER_WITHIN_MS
+    ),
+  })) as unknown as S3Client['send'];
+
 // PostOnce (D-217): the error of the storage names the bucket and its server
 const STORAGE_FAILED = {
   message: 'The storage did not take the file. Please try again.',
 };
+
+// PostOnce (D-230): the announced length of the file, when this workspace began it
+const sizeOf = (req: Request, key: unknown) =>
+  // @ts-ignore
+  directSize(req.org?.id || '', key);
+
+// PostOnce (D-230): the uploads that were begun and not finished
+export async function openUploads() {
+  const open: { key: string; uploadId: string; startedAt?: Date }[] = [];
+  let at: { KeyMarker?: string; UploadIdMarker?: string } = {};
+  for (;;) {
+    const page = await ask(
+      new ListMultipartUploadsCommand({ Bucket: CLOUDFLARE_BUCKETNAME, ...at })
+    );
+    for (const upload of page.Uploads || []) {
+      open.push({
+        key: upload.Key!,
+        uploadId: upload.UploadId!,
+        startedAt: upload.Initiated,
+      });
+    }
+    if (!page.IsTruncated || !page.NextKeyMarker) {
+      return open;
+    }
+    at = {
+      KeyMarker: page.NextKeyMarker,
+      UploadIdMarker: page.NextUploadIdMarker,
+    };
+  }
+}
+
+export async function abortUpload(key: string, uploadId: string) {
+  await ask(
+    new AbortMultipartUploadCommand({
+      Bucket: CLOUDFLARE_BUCKETNAME,
+      Key: key,
+      UploadId: uploadId,
+    })
+  );
+}
+
+// PostOnce (D-232): the addresses of the files that came into the bucket in this time
+export async function filesSince(from: Date, until: Date) {
+  const found: string[] = [];
+  let at: string | undefined;
+  do {
+    const page = await ask(
+      new ListObjectsV2Command({
+        Bucket: CLOUDFLARE_BUCKETNAME,
+        ContinuationToken: at,
+      })
+    );
+    for (const file of page.Contents || []) {
+      if (file.LastModified! >= from && file.LastModified! < until) {
+        found.push(CLOUDFLARE_BUCKET_URL + '/' + file.Key);
+      }
+    }
+    at = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (at);
+  return found;
+}
 
 // Function to generate a random string
 function generateRandomString() {
@@ -74,6 +157,16 @@ export default async function handleR2Upload(
   req: Request,
   res: Response
 ) {
+  // PostOnce (D-230): every step after the first is for a file this workspace began
+  const key =
+    endpoint === 'prepare-upload-parts'
+      ? req.body?.partData?.key
+      : req.body?.key;
+  if (endpoint !== 'create-multipart-upload' && sizeOf(req, key) === null) {
+    return res
+      .status(403)
+      .json({ message: 'This upload was not started in this workspace.' });
+  }
   switch (endpoint) {
     case 'create-multipart-upload':
       return createMultipartUpload(req, res);
@@ -123,8 +216,15 @@ export async function createMultipartUpload(req: Request, res: Response) {
   if (!safeExt) {
     return res.status(400).json({ message: 'Unsupported file type.' });
   }
+  const size = Number(req.body.size);
+  if (!Number.isSafeInteger(size) || size < 1) {
+    return res.status(400).json({
+      message: 'The file is empty, or this page is old. Reload the page and try again.',
+    });
+  }
   const safeContentType = multipartExtToMime()[safeExt];
-  const randomFilename = generateRandomString() + safeExt;
+  // @ts-ignore
+  const randomFilename = directName(req.org.id, size) + safeExt;
 
   try {
     const params = {
@@ -137,7 +237,7 @@ export async function createMultipartUpload(req: Request, res: Response) {
     };
 
     const command = new CreateMultipartUploadCommand({ ...params });
-    const response = await R2.send(command);
+    const response = await ask(command);
     return res.status(200).json({
       uploadId: response.UploadId,
       key: response.Key,
@@ -158,12 +258,17 @@ export async function prepareUploadParts(req: Request, res: Response) {
   };
 
   for (const part of parts) {
+    const length = partLength(sizeOf(req, partData.key)!, Number(part.number));
+    if (!length) {
+      return res.status(400).json({ message: 'The file has no such part.' });
+    }
     try {
       const params = {
         Bucket: CLOUDFLARE_BUCKETNAME,
         Key: partData.key,
         PartNumber: part.number,
         UploadId: partData.uploadId,
+        ContentLength: length,
       };
       const command = new UploadPartCommand({ ...params });
       const url = await getSignedUrl(R2, command, { expiresIn: 3600 });
@@ -189,7 +294,7 @@ export async function listParts(req: Request, res: Response) {
       UploadId: uploadId,
     };
     const command = new ListPartsCommand({ ...params });
-    const response = await R2.send(command);
+    const response = await ask(command);
 
     return res.status(200).json(response['Parts']);
   } catch (err) {
@@ -208,28 +313,57 @@ export async function completeMultipartUpload(req: Request, res: Response) {
       UploadId: uploadId,
       MultipartUpload: { Parts: parts },
     });
-    const response = await R2.send(command);
+    // PostOnce (D-232): without an answer the file may be there all the same,
+    // and the check of its length below says whether it is whole
+    let unanswered: unknown;
+    const response = await ask(command).catch((err) => {
+      unanswered = err;
+      return {} as CompleteMultipartUploadCommandOutput;
+    });
 
     const safeExt = normalizeExtension(key || '');
     if (!safeExt) {
-      await R2.send(
+      await ask(
         new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
       );
       return res.status(400).json({ message: 'Unsupported file type.' });
     }
     const expectedMime = multipartExtToMime()[safeExt];
 
-    const head = await R2.send(
+    const head = await ask(
       new GetObjectCommand({
         Bucket: CLOUDFLARE_BUCKETNAME,
         Key: key,
         Range: 'bytes=0-4100',
       })
-    );
+    ).catch((err) => {
+      throw unanswered || err;
+    });
+    // PostOnce (D-230): what arrived is what was announced
+    const size = Number(head.ContentRange?.split('/').pop());
+    if (size !== sizeOf(req, key)) {
+      // @ts-ignore
+      head.Body?.destroy?.();
+      await ask(
+        new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
+      );
+      return res
+        .status(400)
+        .json({ message: 'The file did not arrive whole. Please try again.' });
+    }
     const chunks: Buffer[] = [];
-    // @ts-ignore
-    for await (const chunk of head.Body as AsyncIterable<Buffer>) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const slow = setTimeout(
+      // @ts-ignore
+      () => head.Body?.destroy?.(new Error('The bucket stopped answering')),
+      ANSWER_WITHIN_MS
+    );
+    try {
+      // @ts-ignore
+      for await (const chunk of head.Body as AsyncIterable<Buffer>) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+    } finally {
+      clearTimeout(slow);
     }
     const prefix = Buffer.concat(chunks);
     const detected = await fileTypeFromBuffer(prefix);
@@ -244,7 +378,7 @@ export async function completeMultipartUpload(req: Request, res: Response) {
         ? ['video/quicktime', 'video/mp4']
         : [expectedMime];
     if (!detected || !acceptedMimes.includes(detected.mime)) {
-      await R2.send(
+      await ask(
         new DeleteObjectCommand({ Bucket: CLOUDFLARE_BUCKETNAME, Key: key })
       );
       return res
@@ -255,9 +389,10 @@ export async function completeMultipartUpload(req: Request, res: Response) {
     // PostOnce (D-215): the name we sent, because not every bucket gives it back
     response.Location =
       process.env.CLOUDFLARE_BUCKET_URL + '/' + key.split('/').at(-1);
-    return response;
+    return { ...response, size };
   } catch (err) {
     console.log('Error', err);
+    // PostOnce (D-232): the controller removes what may have arrived
     return res.status(500).json(STORAGE_FAILED);
   }
 }
@@ -272,7 +407,7 @@ export async function abortMultipartUpload(req: Request, res: Response) {
       UploadId: uploadId,
     };
     const command = new AbortMultipartUploadCommand({ ...params });
-    const response = await R2.send(command);
+    const response = await ask(command);
 
     return res.status(200).json(response);
   } catch (err) {
@@ -284,12 +419,18 @@ export async function abortMultipartUpload(req: Request, res: Response) {
 export async function signPart(req: Request, res: Response) {
   const { key, uploadId } = req.body;
   const partNumber = parseInt(req.body.partNumber);
+  // PostOnce (D-230): the address takes a part of exactly this length
+  const length = partLength(sizeOf(req, key)!, partNumber);
+  if (!length) {
+    return res.status(400).json({ message: 'The file has no such part.' });
+  }
 
   const params = {
     Bucket: CLOUDFLARE_BUCKETNAME,
     Key: key,
     PartNumber: partNumber,
     UploadId: uploadId,
+    ContentLength: length,
     Expires: 3600,
   };
 

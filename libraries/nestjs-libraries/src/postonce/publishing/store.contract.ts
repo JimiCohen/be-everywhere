@@ -172,6 +172,22 @@ export function publishingStoreContract(setup: () => Promise<ContractFixture>) {
     expect((await f.store.get(id, f.orgId))!.state).toBe('scheduled');
   });
 
+  it('D-226 the result of a check before a post is written only for the version that was checked', async () => {
+    const f = await setup();
+    const id = await f.seed();
+    const checked = (await f.store.get(id))!;
+    const key = `contract:preflight:${Math.random()}`;
+    for (const other of [{ approvedContentHash: 'another' }, { dueAt: new Date(NOW.getTime() + 1) }]) {
+      expect(await f.store.markPreflight({ ...checked, ...other }, 'day', NOW, [alert(f.orgId, key)])).toBe(false);
+      expect(await f.store.transition({ targetId: id, from: 'scheduled', to: 'preflight_passed', actor: 'preflight', checked: { ...checked, ...other } })).toBe(false);
+    }
+    expect(await f.store.get(id)).toMatchObject({ state: 'scheduled', preflightDayAt: null });
+    expect(await f.alertCount(key)).toBe(0);
+    expect(await f.store.markPreflight(checked, 'day', NOW, [alert(f.orgId, key)])).toBe(true);
+    expect(await f.alertCount(key)).toBe(1);
+    expect(await f.store.transition({ targetId: id, from: 'scheduled', to: 'preflight_passed', actor: 'preflight', checked })).toBe(true);
+  });
+
   it('AR-2.13 expired leases are listed for recovery', async () => {
     const f = await setup();
     const id = await f.seed();

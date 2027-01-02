@@ -38,7 +38,6 @@ import { ChromeExtensionComponent } from '@gitroom/frontend/components/layout/ch
 import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
 import { OrganizationSelector } from '@gitroom/frontend/components/layout/organization.selector';
 import { StreakComponent } from '@gitroom/frontend/components/layout/streak.component';
-import { PreConditionComponent } from '@gitroom/frontend/components/layout/pre-condition.component';
 import { AttachToFeedbackIcon } from '@gitroom/frontend/components/new-layout/sentry.feedback.component';
 import { FirstBillingComponent } from '@gitroom/frontend/components/billing/first.billing.component';
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
@@ -114,7 +113,6 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
             <ShowLinkedinCompany />
             <MediaSettingsLayout />
             <ShowPostSelector />
-            <PreConditionComponent />
             <NewSubscription />
             <ContinueProvider />
             <div

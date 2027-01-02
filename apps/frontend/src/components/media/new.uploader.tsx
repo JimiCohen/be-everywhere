@@ -14,8 +14,6 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import Compressor from '@uppy/compressor';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
-import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import { uploadWay } from '@gitroom/frontend/components/postonce/media/upload-way';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
@@ -50,13 +48,11 @@ export function useUppyUploader(props: {
   const toast = useToaster();
   const t = useT();
   const {
-    storageProvider: storage,
+    storageProvider,
     backendUrl,
     disableImageCompression,
     mediaProcessing,
   } = useVariables();
-  // PostOnce (D-212)
-  const storageProvider = uploadWay(storage, !!useUser()?.guestPlatforms);
   const { onUploadSuccess, allowedFileTypes } = props;
   const fetch = useFetch();
   return useMemo(() => {

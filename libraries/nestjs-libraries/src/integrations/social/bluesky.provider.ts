@@ -34,11 +34,21 @@ import {
 import sharp from 'sharp';
 import { Plug } from '@gitroom/helpers/decorators/plug.decorator';
 import { timer } from '@gitroom/helpers/utils/timer';
+import { getProfile } from '@gitroom/nestjs-libraries/postonce/profiles';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 
-async function reduceImageBySize(url: string, maxSizeKB = 976) {
+// PostOnce (D-227): the limit comes from the platform's profile, so a picture
+// is not made smaller than it has to be
+const IMAGE_RULES = getProfile('bluesky')?.formats.image as
+  | { images?: { maxBytes?: { value: number } } }
+  | undefined;
+
+async function reduceImageBySize(
+  url: string,
+  maxSizeKB = (IMAGE_RULES?.images?.maxBytes?.value ?? 1_000_000) / 1024
+) {
   try {
     // Fetch the image from the URL
     const response = await getSsrfSafeAxios().get(url, {
@@ -140,6 +150,21 @@ async function startVideoUpload(
 
   const jobStatus = (await uploadResponse.json()) as AppBskyVideoDefs.JobStatus;
   console.log('JobId:', jobStatus.jobId);
+
+  // PostOnce (D-227): a refused upload has no job. It went on without one, and
+  // sent the video again in the middle of the publishing call
+  if (!jobStatus.jobId) {
+    const said = jobStatus.message || jobStatus.error || '';
+    if (uploadResponse.status === 429 || uploadResponse.status >= 500) {
+      throw new Error(`Bluesky could not take the video now: ${said}`);
+    }
+    throw new BadBody(
+      'bluesky',
+      JSON.stringify({ error: jobStatus.error, message: jobStatus.message }),
+      {} as any,
+      `Bluesky did not take the video${said ? `: ${said}` : ''}`
+    );
+  }
 
   if (jobStatus.state === 'JOB_STATE_FAILED') {
     throw new BadBody(
@@ -664,7 +689,13 @@ export class BlueskyProvider extends SocialAbstract implements SocialProvider {
         const reason = (err as any)?.message || String(err);
         throw new BadBody(
           'bluesky',
-          JSON.stringify({ message: reason, status: (err as any)?.status }),
+          // PostOnce (D-232): it stopped before the call that makes the post
+          JSON.stringify({
+            message: reason,
+            status: (err as any)?.status ?? (err as any)?.response?.status,
+            code: (err as any)?.code ?? (err as any)?.cause?.code,
+            prepared: false,
+          }),
           {} as any,
           `Could not prepare the post for Bluesky, nothing was published: ${reason}`
         );

@@ -1,11 +1,6 @@
-import { LifetimeDeal } from '@gitroom/frontend/components/billing/lifetime.deal';
-export const dynamic = 'force-dynamic';
-import { Metadata } from 'next';
-import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
-export const metadata: Metadata = {
-  title: `${BRAND.name} Lifetime deal`,
-  description: '',
-};
-export default async function Page() {
-  return <LifetimeDeal />;
+import { notFound } from 'next/navigation';
+
+// PostOnce (D-225): the prices and the checkout behind this page were Postiz's
+export default function Page() {
+  notFound();
 }

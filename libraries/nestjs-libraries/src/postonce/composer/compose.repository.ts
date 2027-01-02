@@ -14,6 +14,13 @@ export class ComposeRepository {
     return rows.map((r) => r.fact);
   }
 
+  /** The library's own files for these IDs, in that order; a deleted one is missing (D-226). */
+  async files(organizationId: string, ids: string[]) {
+    if (!ids.length) return [];
+    const rows = await this._media.model.media.findMany({ where: { organizationId, id: { in: ids }, deletedAt: null }, select: { id: true, path: true } });
+    return ids.flatMap((id) => rows.filter((m) => m.id === id));
+  }
+
   async media(organizationId: string, ids: string[]) {
     const rows = await this._media.model.media.findMany({
       where: { organizationId, id: { in: ids }, deletedAt: null },

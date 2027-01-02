@@ -284,12 +284,6 @@ export class UsersController {
     return subscription ? { subscription } : { subscription: undefined };
   }
 
-  @Get('/subscription/tiers')
-  @CheckPolicies([AuthorizationActions.Create, Sections.ADMIN])
-  async tiers() {
-    return this._paymentService.getDefaultProvider('web').getPackages();
-  }
-
   @Post('/join-org')
   async joinOrg(
     @GetUserFromRequest() user: User,

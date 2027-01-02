@@ -62,6 +62,7 @@ import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { AccountEraseService } from '@gitroom/nestjs-libraries/postonce/account/account-erase.service';
 import { AccountEraseRepository } from '@gitroom/nestjs-libraries/postonce/account/account-erase.repository';
+import { DirectUploadService } from '@gitroom/nestjs-libraries/postonce/storage/direct-upload.service';
 import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
 import { StoredFilesRepository } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.repository';
 import { MoveFilesService } from '@gitroom/nestjs-libraries/postonce/storage/move-files.service';
@@ -86,6 +87,7 @@ import { SuspensionRepository } from '@gitroom/nestjs-libraries/postonce/account
     AccountEraseService,
     AccountEraseRepository,
     StoredFilesService,
+    DirectUploadService,
     MoveFilesService,
     MoveFilesRepository,
     StoredFilesRepository,

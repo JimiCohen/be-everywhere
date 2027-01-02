@@ -148,6 +148,45 @@ describe('AR-2.11 preflight runs 24 h and 15 min before the scheduled time', () 
     expect(store.alerts.filter((a) => a.targetId === 't2' && a.channel === 'email')).toHaveLength(1);
   });
 
+  it.each([
+    ['the words', { approvedContentHash: 'new' }],
+    ['the time', { dueAt: new Date(DUE.getTime() + 60_000) }],
+  ])('D-226 %s of a post change during its check: the old result is not written, and the new version gets its own check and warning', async (_, change) => {
+    Object.assign(store.targets.get('t1')!, { approvedContentHash: 'old' });
+    const results: PreflightProblem[][] = [[], [{ check: 'token', reason: 'Lost.', userHint: 'Reconnect.' }]];
+    let first = true;
+    runner = new PreflightRunner({
+      store,
+      checker: {
+        check: async () => {
+          if (first) Object.assign(store.targets.get('t1')!, change);
+          first = false;
+          return results.shift() ?? [];
+        },
+      },
+      adapters: new AdapterRegistry([new RecordingPublishAdapter()]),
+      clock: clock.get,
+      baseUrl: 'https://beeverywhere.org',
+    });
+    clock.set(new Date(DUE.getTime() - PREFLIGHT_FINAL_MS + 90_000).toISOString());
+    store.targets.get('t1')!.preflightDayAt = clock.now;
+    await runner.tick();
+    expect(store.targets.get('t1')!).toMatchObject({ state: 'scheduled', preflightFinalAt: null });
+    await runner.tick();
+    expect(store.alerts.filter((a) => a.channel === 'email')).toHaveLength(1);
+    expect(store.targets.get('t1')!.preflightFinalAt).not.toBeNull();
+  });
+
+  it('D-226 a warning about the old words is not sent, and does not keep back the one about the new words', async () => {
+    Object.assign(store.targets.get('t1')!, { approvedContentHash: 'old' });
+    clock.set(new Date(DUE.getTime() - PREFLIGHT_DAY_MS + 60_000).toISOString());
+    problems = [{ check: 'token', reason: 'Lost.', userHint: 'Reconnect.' }];
+    await runner.tick();
+    Object.assign(store.targets.get('t1')!, { approvedContentHash: 'new', preflightDayAt: null });
+    await runner.tick();
+    expect(store.alerts.filter((a) => a.channel === 'email')).toHaveLength(2);
+  });
+
   it('D-023 a checker that throws counts as a failed check, not a pass', async () => {
     runner = new PreflightRunner({
       store,

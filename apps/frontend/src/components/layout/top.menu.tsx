@@ -140,6 +140,22 @@ export const useMenuItem = () => {
       ),
       path: '/postonce/schedule',
     },
+    // PostOnce: best posts (D-228)
+    {
+      name: t('postonce_best', 'Best posts'),
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="21" viewBox="0 0 20 21" fill="none">
+          <path
+            d="M3.5 17.5V11.5M10 17.5V3.5M16.5 17.5V8"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/postonce/best',
+    },
     // PostOnce: Failure centre (AR-2.8)
     {
       name: t('postonce_failures', 'Failures'),

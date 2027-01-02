@@ -86,7 +86,7 @@ describe('D-174 another website cannot use a signed-in person’s session to cha
     const module = read('apps/backend/src/api/api.module.ts');
     expect(module).toContain('consumer.apply(AuthMiddleware).forRoutes(...authenticatedController)');
     const guarded = module.slice(module.indexOf('const authenticatedController = ['), module.indexOf('@Module('));
-    for (const name of ['UsersController', 'SettingsController', 'IntegrationsController', 'PostsController', 'MediaController', 'BillingController', 'PostOnceController', 'PostOnceScheduleController']) {
+    for (const name of ['UsersController', 'SettingsController', 'IntegrationsController', 'PostsController', 'MediaController', 'PostOnceController', 'PostOnceScheduleController']) {
       expect(guarded).toContain(`  ${name},`);
     }
     // and none of them changes anything on a plain visit, which this check lets through

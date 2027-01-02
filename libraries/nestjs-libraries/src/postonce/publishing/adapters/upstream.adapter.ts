@@ -1,4 +1,4 @@
-import type { ChannelRef, CollaboratorStatus, LookupResult, OwnPost, PostCollaborators, PostingChoices, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
+import type { BestPosts, ChannelRef, CollaboratorStatus, LookupResult, OwnPost, PostCollaborators, PostingChoices, PostingOptions, PostingScreen, PostNumber, PublishAdapter, PublishRequest, PublishResult, RankedPost, VerifyResult } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
 import { classifyHttpFailure, classifyThrown, contentChanged, type PublishFailure } from '../errors';
 import type { FormatId } from '../../profiles/profile.schema';
@@ -129,6 +129,10 @@ export interface PlatformChecks {
   };
   /** the latest posts of the account (D-209) */
   recent?(account: AccountRef): Promise<OwnPost[]>;
+  /** how long a list of posts is kept, where all accounts share one quota at the platform */
+  keepPostsMs?: number;
+  /** the same with the numbers of each (D-228) */
+  best?: { by: string; posts(account: AccountRef): Promise<RankedPost[]> };
   lookup(ctx: CheckContext): Promise<LookupResult>;
   verify(ctx: CheckContext, externalId: string): Promise<VerifyResult>;
 }
@@ -141,6 +145,8 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   readonly posting?: PostingScreen;
   readonly collaborators?: PostCollaborators;
   readonly recent?: PublishAdapter['recent'];
+  readonly best?: BestPosts;
+  readonly keepPostsMs?: number;
   readonly accountTypes?: readonly string[];
   readonly preparesFirst: boolean;
 
@@ -153,9 +159,11 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     this.leaseMs = checks.leaseMs;
     this.mediaFormats = checks.mediaFormats;
     this.accountTypes = checks.accountTypes;
+    this.keepPostsMs = checks.keepPostsMs;
     this.preparesFirst = !!checks.publishes;
-    const { posting, collaborators, recent } = checks;
-    if (recent) this.recent = (channel) => this.withAccount(channel, recent);
+    const { posting, collaborators, recent, best } = checks;
+    if (recent) this.recent = (channel, renew) => this.withAccount(channel, recent, renew);
+    if (best) this.best = { by: best.by, posts: (channel) => this.withAccount(channel, best.posts) };
     if (collaborators) {
       this.collaborators = {
         names: (settings) => collaborators.names(settingsOf({ settings })),
@@ -176,12 +184,12 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   }
 
   /** Runs `use` with the stored token. One the platform rejects is renewed once, as for a post. */
-  private async withAccount<T>(channel: ChannelRef, use: (account: AccountRef) => Promise<T>): Promise<T> {
+  private async withAccount<T>(channel: ChannelRef, use: (account: AccountRef) => Promise<T>, renew = true): Promise<T> {
     const account = await this.gateway.account(channel);
     try {
       return await use(account);
     } catch (e) {
-      const renewed = e instanceof TokenRejected ? await this.gateway.renew(channel) : null;
+      const renewed = renew && e instanceof TokenRejected ? await this.gateway.renew(channel) : null;
       if (!renewed) throw e;
       return use(renewed);
     }
@@ -345,6 +353,13 @@ export async function getJson(http: Http, url: string, headers?: Record<string, 
   const retry = Number(res.headers.get('retry-after'));
   return { status: res.status, body, ...(Number.isFinite(retry) && retry > 0 ? { retryAfterSec: retry } : {}) };
 }
+
+/** The numbers a platform gave, in its order. What it left out stays out: hidden is not zero. */
+export const numbersOf = (given: [name: string, value: unknown][]): PostNumber[] =>
+  given.flatMap(([name, value]) => (value !== undefined && value !== null && Number.isFinite(Number(value)) ? [{ name, count: Number(value) }] : []));
+
+/** What people did with a post, together. Not for a platform whose rules forbid new numbers made from its own. */
+export const together = (numbers: PostNumber[]) => (numbers.length ? numbers.reduce((sum, n) => sum + n.count, 0) : null);
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 

@@ -143,7 +143,9 @@ function answerWords(answer: unknown): string | null {
   const a = answer as Record<string, unknown>;
   const inner = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
   const first = inner(Array.isArray(a.errors) ? a.errors[0] : undefined);
-  const found = [a.message, a.detail, a.error_description, inner(a.error).message, first.message, first.detail].find(
+  // `error` is often only a code; a sentence has spaces (Mastodon)
+  const sentence = typeof a.error === 'string' && a.error.trim().includes(' ') ? a.error : undefined;
+  const found = [a.message, a.detail, a.error_description, inner(a.error).message, first.message, first.detail, sentence].find(
     (v): v is string => typeof v === 'string' && !!v.trim(),
   );
   if (!found) return null;
@@ -203,7 +205,7 @@ export function classifyThrown(err: unknown, platformName: string): PublishFailu
       const logged: RawResponse = answer === null ? raw : { ...raw, body: { message: raw.body, platform: answer } };
       // A platform that was down or asked for a pause did not reject the post: its status decides, and the post is tried again (AR-2.9).
       // The real status of a 5xx comes before what its body claims.
-      const status = raw.httpStatus !== undefined && raw.httpStatus >= 500 ? raw.httpStatus : answerStatus(answer);
+      const status = raw.httpStatus !== undefined && (raw.httpStatus >= 500 || raw.httpStatus === 429) ? raw.httpStatus : answerStatus(answer);
       if (status !== undefined) {
         // upstream code may have tried the call more than once before it gave up, so the platform is asked before the next try
         return {

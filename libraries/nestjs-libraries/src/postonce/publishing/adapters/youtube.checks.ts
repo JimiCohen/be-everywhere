@@ -1,9 +1,9 @@
-import type { LookupResult, PostingOptions, VerifyResult } from '../adapter';
+import type { LookupResult, PostingOptions, RankedPost, VerifyResult } from '../adapter';
 import { classifyThrown, type PublishFailure, type RawResponse } from '../errors';
 import { getProfile } from '../../profiles';
 import { countText } from '../../validators/count';
 import type { Issue } from '../../validators/types';
-import { CLOCK_SKEW_MS, TokenRejected, getJson, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
+import { CLOCK_SKEW_MS, TokenRejected, getJson, numbersOf, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -53,6 +53,12 @@ interface GoogleError {
 interface Listed {
   snippet?: { title?: string; description?: string; publishedAt?: string };
   contentDetails?: { videoId?: string };
+}
+interface Video {
+  id: string;
+  snippet?: { title?: string; description?: string; publishedAt?: string; thumbnails?: { medium?: { url?: string } } };
+  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+  status?: Status;
 }
 interface Status {
   uploadStatus?: string;
@@ -107,10 +113,51 @@ export function youtubeChecks(http: Http): PlatformChecks {
     return { available: true, options: { channel: title } };
   }
 
+  /** The latest videos in the channel's own list of uploads. */
+  async function uploads(account: AccountRef) {
+    const channel = await read(account, `channels?part=contentDetails&id=${encodeURIComponent(account.internalId)}`);
+    const list = (channel.items?.[0] as { contentDetails?: { relatedPlaylists?: { uploads?: string } } } | undefined)?.contentDetails?.relatedPlaylists?.uploads;
+    if (!list) return { items: null, raw: channel.raw };
+    return read(account, `playlistItems?part=snippet,contentDetails&maxResults=${LIST}&playlistId=${encodeURIComponent(list)}`);
+  }
+
+  /**
+   * developers.google.com/youtube/v3/docs/videos, read 2027-01-02. Put in order by views alone: the developer policies
+   * (III.E.4.h) forbid new numbers made from YouTube's, and name a score of likes and views as one.
+   */
+  async function posts(account: AccountRef): Promise<RankedPost[]> {
+    const { items, raw } = await uploads(account);
+    if (!items) throw new Error(`YouTube did not list the videos (${raw.httpStatus})`);
+    const ids = (items as Listed[]).flatMap((i) => i.contentDetails?.videoId ?? []);
+    if (!ids.length) return [];
+    const videos = await read(account, `videos?part=snippet,statistics,status&id=${ids.map(encodeURIComponent).join(',')}`);
+    if (!videos.items) throw new Error(`YouTube did not give the videos (${videos.raw.httpStatus})`);
+    return (videos.items as Video[])
+      .filter((v) => v.status?.privacyStatus === 'public')
+      .map(({ id, snippet: s, statistics: n }) => {
+        const numbers = numbersOf([['views', n?.viewCount], ['likes', n?.likeCount], ['comments', n?.commentCount]]);
+        const at = Date.parse(s?.publishedAt ?? '');
+        return {
+          id,
+          text: [s?.title, s?.description].filter(Boolean).join('\n\n'),
+          picture: s?.thumbnails?.medium?.url ?? null,
+          at: Number.isNaN(at) ? null : new Date(at).toISOString(),
+          permalink: address(id),
+          files: true,
+          numbers,
+          rank: numbers.find((x) => x.name === 'views')?.count ?? null,
+        };
+      });
+  }
+
   return {
     platform: 'youtube',
     displayName: NAME,
     mediaFormats: ['video'],
+    recent: posts,
+    // each read is three calls of the day's quota that all channels share, and uploads are checked with it too
+    keepPostsMs: 10 * 60_000,
+    best: { by: 'views', posts },
     // every step after the start sends bytes, and the last of them makes the video
     // with an ID the video is there, and only its thumbnail is left
     publishes: (pendingData) => !(pendingData as { videoId?: string } | null)?.videoId,
@@ -149,10 +196,7 @@ export function youtubeChecks(http: Http): PlatformChecks {
     },
 
     async lookup({ account, text, since, settings }: CheckContext): Promise<LookupResult> {
-      const channel = await read(account, `channels?part=contentDetails&id=${encodeURIComponent(account.internalId)}`);
-      const uploads = (channel.items?.[0] as { contentDetails?: { relatedPlaylists?: { uploads?: string } } } | undefined)?.contentDetails?.relatedPlaylists?.uploads;
-      if (!uploads) return { kind: 'not_found', certain: false, raw: channel.raw };
-      const { items, raw } = await read(account, `playlistItems?part=snippet,contentDetails&maxResults=${LIST}&playlistId=${encodeURIComponent(uploads)}`);
+      const { items, raw } = await uploads(account);
       const after = since.getTime() - CLOCK_SKEW_MS;
       const match = ((items ?? []) as Listed[]).find(
         ({ snippet: s }) => Date.parse(s?.publishedAt ?? '') >= after && sameText(s?.title ?? '', String(settings?.title ?? '')) && sameText(s?.description ?? '', text),

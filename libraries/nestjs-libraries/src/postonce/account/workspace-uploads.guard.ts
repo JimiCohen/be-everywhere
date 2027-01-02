@@ -8,9 +8,10 @@ const FORM_ROOM = 64 * 1024;
 
 /**
  * D-208: what a guarded route stores. `measured`: one file, its size capped while it streams in. `derived`:
- * a version of a file that was counted already. A route that says nothing is shut for a workspace with a quota.
+ * a version of a file that was counted already. `direct`: a browser sends the file to the bucket, and the route asks
+ * DirectUploadService about every step (D-230). A route that says nothing is shut for a workspace with a quota.
  */
-export const Stores = (what: 'measured' | 'derived') => SetMetadata(STORES, what);
+export const Stores = (what: 'measured' | 'derived' | 'direct') => SetMetadata(STORES, what);
 
 /** Route guard for every route that stores a file for a workspace (D-193). It runs before the file is read. */
 @Injectable()
@@ -34,7 +35,7 @@ export class WorkspaceUploadsGuard implements CanActivate {
         return false;
       }
       response.once('close', done);
-    } else if (what === 'derived') this._limits.uploadsOn(org.id);
+    } else if (what === 'derived' || what === 'direct') this._limits.uploadsOn(org.id);
     else this._limits.mayStoreUnmeasured(org.id);
     return true;
   }

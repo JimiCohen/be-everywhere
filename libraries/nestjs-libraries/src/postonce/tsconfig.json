@@ -30,9 +30,13 @@
     "./publishing/adapters/upstream.gateway.ts",
     "./composer/schedule.service.ts",
     "./composer/schedule.service.test.ts",
+    "./composer/draft.service.ts",
+    "./composer/draft.service.test.ts",
     "./composer/compose.service.ts",
     "./composer/compose.service.test.ts",
     "./composer/compose.module.ts",
+    "./composer/best.service.ts",
+    "./composer/best.service.test.ts",
     "./publishing/upstream-guard.test.ts"
   ]
 }

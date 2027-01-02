@@ -10,6 +10,7 @@ import { CLAIMABLE_STATES, type TargetState } from '../states';
 import type {
   AttemptRecord,
   AttemptResult,
+  CheckedVersion,
   PublishingStore,
   TargetRecord,
   TransitionInput,
@@ -191,6 +192,7 @@ export class MemoryPublishingStore implements PublishingStore {
     if (input.organizationId && t.organizationId !== input.organizationId) return false;
     if (input.claimId !== undefined && t.claimedBy !== input.claimId) return false;
     if (input.requireCallNotStarted && t.callStartedAt) return false;
+    if (input.checked && !this.isVersion(t, input.checked)) return false;
     Object.assign(t, { state: input.to }, input.patch ?? {});
     if (input.releaseClaim) Object.assign(t, { claimedBy: null, leaseExpiresAt: null, callStartedAt: null });
     if (input.attempt) this.applyAttempt(input.attempt);
@@ -248,8 +250,15 @@ export class MemoryPublishingStore implements PublishingStore {
     }
   }
 
-  async markPreflight(targetId: string, stage: 'day' | 'final', at: Date) {
-    const t = this.targets.get(targetId);
-    if (t) t[stage === 'day' ? 'preflightDayAt' : 'preflightFinalAt'] = at;
+  async markPreflight(target: CheckedVersion & { id: string }, stage: 'day' | 'final', at: Date, alerts: AlertInput[] = []) {
+    const t = this.targets.get(target.id);
+    if (!t || !this.isVersion(t, target)) return false;
+    t[stage === 'day' ? 'preflightDayAt' : 'preflightFinalAt'] = at;
+    await this.addAlerts(alerts);
+    return true;
+  }
+
+  private isVersion(t: TargetRecord, checked: CheckedVersion) {
+    return t.dueAt?.getTime() === checked.dueAt?.getTime() && t.approvedContentHash === checked.approvedContentHash;
   }
 }

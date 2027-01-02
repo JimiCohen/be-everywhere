@@ -2,19 +2,23 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { seenByNote } from '../connections/channel-notes';
 import { getProfile } from '../profiles';
 import { PostOnceAdapters } from '../publishing/scheduler.service';
-import type { OwnPost } from '../publishing/adapter';
+import { NumbersNotAllowed, type ChannelRef, type OwnPost, type RankedPost } from '../publishing/adapter';
 import { classifyThrown } from '../publishing/errors';
 import { CLAIMABLE_STATES } from '../publishing/states';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { HandleMapService } from '../handles/handle-map.service';
 import { ComposeRepository } from './compose.repository';
 import { filesOff, pickMedia, type MediaRow } from './media.pick';
-import { planSchedule, type PlanContext, type ScheduleChannel, type ScheduleInput, type SchedulePlan } from './schedule.plan';
+import { planSchedule, POST_IMAGE, POST_SETTINGS, type PlanContext, type ScheduleChannel, type ScheduleInput, type SchedulePlan } from './schedule.plan';
 import { ScheduleRepository } from './schedule.repository';
 import { WorkspaceLimitsService } from '../account/workspace-limits.service';
 
 /** Asking costs calls of the platform's hourly limit. */
 const OWN_POSTS_MS = 30_000;
+
+const TWIN = 'This post is already scheduled on one of these channels at that time.';
+const NOT_CHANGEABLE = 'This post is going out, was tried before, or was cancelled, so it can no longer be changed.';
+export const DRAFT_GONE = 'This draft was changed, scheduled or deleted somewhere else meanwhile.';
 
 export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: string; targets: { id: string; integrationId: string }[] } | null };
 
@@ -23,7 +27,8 @@ export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: st
 export class ScheduleService {
   private readonly logger = new Logger(ScheduleService.name);
   /** By channel, whose ID belongs to one workspace. */
-  private _ownPosts = new Map<string, { until: number; posts: Promise<OwnPost[]> }>();
+  private _ownPosts = new Map<string, { at: number; until: number; posts: Promise<OwnPost[]> }>();
+  private _bestPosts = new Map<string, { at: number; until: number; posts: Promise<RankedPost[]> }>();
 
   constructor(
     private _repository: ScheduleRepository,
@@ -50,6 +55,24 @@ export class ScheduleService {
       knownHandles: ((map) => (platform: string) => map(platform).knownHandles)(await this._handles.forOrganization(organizationId)),
       requireApproval,
     });
+  }
+
+  /** The same checks for many posts of text at once, with nothing asked at a platform: the rows of a table before they become drafts (D-226). Each is checked again when it is scheduled. */
+  async checkTexts(organizationId: string, inputs: ScheduleInput[]): Promise<SchedulePlan[]> {
+    const channels = await this._repository.channels(organizationId);
+    const voice = (await this._voice.get(organizationId)).rules;
+    const handles = await this._handles.forOrganization(organizationId);
+    return inputs.map((input) =>
+      planSchedule(input, channels, {
+        now: new Date(),
+        canPublish: (platform) => !!this._adapters.get(platform),
+        mediaFormats: (platform) => this._adapters.get(platform)?.mediaFormats,
+        accountTypes: (platform) => this._adapters.get(platform)?.accountTypes,
+        filesOff: filesOff(process.env),
+        voice,
+        knownHandles: (platform) => handles(platform).knownHandles,
+      })
+    );
   }
 
   /** For each channel whose platform has a posting screen: the choices, checked with the platform as they stand now (D-183). */
@@ -84,11 +107,49 @@ export class ScheduleService {
     // the workspace's cap for the day (D-193): one post per channel this goes to
     const overCap = await this._limits.postsProblem(organizationId, plan.variants.length);
     if (overCap) return { plan: { ...plan, ok: false, problems: [overCap] }, created: null };
-    const created = await this._repository.create(organizationId, userId, plan.schedule, plan.variants, input.masterCaption);
+    const created = await this._repository.create(organizationId, userId, plan.schedule, plan.variants, input.masterCaption, input.draftId, input.draftSeen ? new Date(input.draftSeen) : undefined);
+    if (created === 'draft_gone') {
+      throw new HttpException(DRAFT_GONE, 409);
+    }
     if (!created) {
-      return { plan: { ...plan, ok: false, problems: ['This post is already scheduled on one of these channels at that time.'] }, created: null };
+      return { plan: { ...plan, ok: false, problems: [TWIN] }, created: null };
     }
     return { plan, created };
+  }
+
+  /** A post that still waits, as it was written, to be changed (D-226). */
+  async content(organizationId: string, targetId: string) {
+    const row = await this._repository.changeable(organizationId, targetId);
+    if (!row) throw new HttpException(NOT_CHANGEABLE, 409);
+    const fields = row.variant.fields as { mediaIds?: string[]; choices?: Record<string, unknown> | null };
+    const media = await this._media.files(organizationId, fields.mediaIds ?? []);
+    return {
+      integrationId: row.integrationId,
+      localTime: row.localTime,
+      timeZone: row.timeZone,
+      caption: row.post.content,
+      locked: row.variant.locked,
+      settings: fields.choices ?? null,
+      media,
+      // a post from before D-226 does not know its files and choices, and a file can be deleted since: nothing goes missing without a word
+      incomplete:
+        media.length !== (fields.mediaIds?.length ?? 0) ||
+        (!fields.mediaIds && (row.post.image ?? POST_IMAGE) !== POST_IMAGE) ||
+        (fields.choices === undefined && (row.post.settings ?? POST_SETTINGS) !== POST_SETTINGS),
+    };
+  }
+
+  /** Changes a post that still waits, after the same checks and the same approval as a new one (D-226). It is the same post, so the day's cap does not count it again. */
+  async change(organizationId: string, userId: string, targetId: string, input: ScheduleInput): Promise<{ plan: SchedulePlan; changed: boolean }> {
+    const plan = await this.check(organizationId, input, true);
+    const refuse = (problem: string) => ({ plan: { ...plan, ok: false, problems: [...plan.problems, problem] }, changed: false });
+    if (input.variants.length !== 1) return refuse('Change one post at a time.');
+    if (!plan.ok || !plan.schedule) return { plan, changed: false };
+    const tooLate = this._limits.dateProblem(organizationId, plan.schedule.dueAt);
+    if (tooLate) return refuse(tooLate);
+    const result = await this._repository.change(organizationId, userId, targetId, plan.schedule, plan.variants[0]);
+    if (result === 'gone') throw new HttpException(NOT_CHANGEABLE, 409);
+    return result === 'twin' ? refuse(TWIN) : { plan, changed: true };
   }
 
   /** Channels for the Schedule screen; `canPublish` comes from the registered adapters, so the screen keeps no platform list. */
@@ -105,6 +166,7 @@ export class ScheduleService {
       mediaFormats: this._adapters.get(c.platform)?.mediaFormats ?? [],
       posting: !!this._adapters.get(c.platform)?.posting,
       ownPosts: !!this._adapters.get(c.platform)?.recent,
+      bestPosts: !!this._adapters.get(c.platform)?.best,
       ready: !c.disabled && !c.refreshNeeded && !c.inBetweenSteps,
       seenBy: seenByNote(c.platform),
       // the fold for the preview, only where the profile has a sourced value
@@ -126,22 +188,35 @@ export class ScheduleService {
     }
   }
 
-  /** The latest posts of an account, made here or not, asked at the platform, kept in memory for 30 seconds and stored nowhere (D-209). */
-  async ownPosts(organizationId: string, integrationId: string) {
+  /** The latest posts of an account, made here or not, asked at the platform, kept in memory for a short time and stored nowhere (D-209). With `renew` false a refused login is left as it is. */
+  async ownPosts(organizationId: string, integrationId: string, renew = true) {
     const [channel] = await this._repository.channels(organizationId, [integrationId]);
     const recent = channel && this._adapters.get(channel.platform)?.recent;
-    if (!recent) throw new HttpException('This channel has no posts to show here.', 404);
+    return (await this.ask(organizationId, channel, recent && ((c) => recent(c, renew)), this._ownPosts)).posts;
+  }
+
+  /** The same with the platform's numbers, best first; a post without a number comes last (D-228). */
+  async bestPosts(organizationId: string, integrationId: string) {
+    const [channel] = await this._repository.channels(organizationId, [integrationId]);
+    const best = channel && this._adapters.get(channel.platform)?.best;
+    const { at, posts } = await this.ask(organizationId, channel, best?.posts, this._bestPosts);
+    return { by: best!.by, readAt: new Date(at).toISOString(), posts: [...posts].sort((a, b) => (b.rank ?? -1) - (a.rank ?? -1)) };
+  }
+
+  private async ask<T extends OwnPost>(organizationId: string, channel: ScheduleChannel | undefined, read: ((channel: ChannelRef) => Promise<T[]>) | undefined, kept: Map<string, { at: number; until: number; posts: Promise<T[]> }>) {
+    if (!channel || !read) throw new HttpException('This channel has no posts to show here.', 404);
     const now = Date.now();
-    for (const [key, { until }] of this._ownPosts) if (until <= now) this._ownPosts.delete(key);
+    for (const [key, { until }] of kept) if (until <= now) kept.delete(key);
     // the answer that is still on its way is shared too, so a held-down button asks the platform once
-    const asked = this._ownPosts.get(channel.id) ?? { until: now + OWN_POSTS_MS, posts: recent({ organizationId, integrationId }) };
-    this._ownPosts.set(channel.id, asked);
+    const asked = kept.get(channel.id) ?? { at: now, until: now + (this._adapters.get(channel.platform)?.keepPostsMs ?? OWN_POSTS_MS), posts: read({ organizationId, integrationId: channel.id }) };
+    kept.set(channel.id, asked);
     try {
-      return await asked.posts;
+      return { at: asked.at, posts: await asked.posts };
     } catch (e) {
-      this._ownPosts.delete(channel.id);
+      kept.delete(channel.id);
       this.logger.warn(`Reading the posts of an account failed: ${e instanceof Error ? e.message : String(e)}`);
       const name = this._adapters.displayName(channel.platform);
+      if (e instanceof NumbersNotAllowed) throw new HttpException(`This connection to ${name} may post, but not read numbers. Reconnect your ${name} account to see them here.`, 502);
       const f = classifyThrown(e, name);
       throw new HttpException(f.reconnect ? `${f.reason} Reconnect your ${name} account, then try again.` : `${name} did not give the posts of this account. Try again in a minute.`, 502);
     }
@@ -173,6 +248,8 @@ export class ScheduleService {
         reason: last?.reason ?? null,
         // an earlier try reached the platform or may have (AR-2.13)
         mayBeLive: !!r.externalId || r._count.attempts > 0,
+        // nobody has begun to send it (D-226); the server decides again
+        canChange: (CLAIMABLE_STATES as readonly string[]).includes(r.state) && !r.claimedBy && !r.attemptCount && !last,
         // by itself after an error, or now because the owner pressed retry: Retry sets the try count back to zero
         retry: waitsForRetry ? this.retryKind(r.attemptCount) : null,
       };

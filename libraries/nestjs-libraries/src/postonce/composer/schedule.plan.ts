@@ -52,6 +52,10 @@ export interface ScheduleInput {
   masterCaption?: string;
   /** media picked for the master post, in order */
   mediaIds?: string[];
+  /** the draft this post was written in: it is gone once the post is scheduled (D-226) */
+  draftId?: string;
+  /** when that draft was last saved as the person read it: one that changed since is not scheduled */
+  draftSeen?: string;
 }
 
 export interface PlannedVariant {
@@ -66,6 +70,9 @@ export interface PlannedVariant {
   /** as the upstream post row stores them */
   image: string;
   settings: string;
+  /** the files and the choices as they were picked, kept so that the post can be opened again (D-226) */
+  mediaIds: string[];
+  choices: Record<string, unknown> | null;
   locked: boolean;
   issues: Issue[];
   changes: Change[];
@@ -219,6 +226,8 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
       media: picked.preview,
       image,
       settings,
+      mediaIds: input.mediaIds ?? [],
+      choices: v.settings ?? null,
       locked: !!v.locked,
       issues,
       changes: report.changes,

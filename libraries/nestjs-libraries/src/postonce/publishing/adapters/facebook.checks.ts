@@ -1,7 +1,7 @@
-import type { LookupResult, OwnPost, VerifyResult } from '../adapter';
+import type { LookupResult, OwnPost, RankedPost, VerifyResult } from '../adapter';
 import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
-import { GRAPH, SHOWN, answerOf, errorOf, findListed, readMeta, timeOf } from './meta';
-import { SETTLE_SEC, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
+import { GRAPH, RANKED, SHOWN, answerOf, errorOf, findListed, readMeta, timeOf } from './meta';
+import { SETTLE_SEC, numbersOf, sameText, together, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -26,6 +26,9 @@ interface PagePost {
   created_time?: string;
   permalink_url?: string;
   full_picture?: string;
+  reactions?: { summary?: { total_count?: number } };
+  comments?: { summary?: { total_count?: number } };
+  shares?: { count?: number };
 }
 interface Video {
   permalink_url?: string;
@@ -34,6 +37,8 @@ interface Video {
 
 /** Facebook gives the address of a video without its own name in front. */
 const address = (url: string) => new URL(url, 'https://www.facebook.com').href;
+
+const shown = (p: PagePost): OwnPost => ({ id: p.id, text: p.message ?? '', picture: p.full_picture ?? null, at: timeOf(p.created_time), permalink: p.permalink_url ? address(p.permalink_url) : null });
 
 export function facebookChecks(http: Http): PlatformChecks {
   const read = (account: AccountRef, path: string) => readMeta(http, NAME, `${GRAPH}/${path}`, account.token);
@@ -49,11 +54,27 @@ export function facebookChecks(http: Http): PlatformChecks {
   }
 
   /** developers.facebook.com/docs/graph-api/reference/page/feed, read 2026-12-30. Reels are not in this list. */
-  async function recent(account: AccountRef): Promise<OwnPost[]> {
-    const { status, body } = await read(account, `${account.internalId}/published_posts?fields=id,message,created_time,permalink_url,full_picture&limit=${SHOWN}`);
+  const recent = async (account: AccountRef): Promise<OwnPost[]> => (await listed(account, SHOWN)).map(shown);
+
+  /**
+   * The same with reactions, comments and shares (developers.facebook.com/docs/graph-api/reference/page-post, read
+   * 2027-01-02). The page names the edges and their `total_count`, not this way to ask for them within a list, so the
+   * first real read has to confirm it. That is why the plain list does not ask for them.
+   */
+  async function posts(account: AccountRef): Promise<RankedPost[]> {
+    const found = await listed(account, RANKED, ',reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares');
+    return found.map((p) => {
+      const numbers = numbersOf([['reactions', p.reactions?.summary?.total_count], ['comments', p.comments?.summary?.total_count], ['shares', p.shares?.count]]);
+      // a link has a picture too: Facebook does not say here which of them are files
+      return { ...shown(p), files: !!p.full_picture, numbers, rank: together(numbers) };
+    });
+  }
+
+  async function listed(account: AccountRef, limit: number, more = ''): Promise<PagePost[]> {
+    const { status, body } = await read(account, `${account.internalId}/published_posts?fields=id,message,created_time,permalink_url,full_picture${more}&limit=${limit}`);
     const posts = (body as { data?: PagePost[] } | null)?.data;
     if (status !== 200 || !Array.isArray(posts)) throw new Error(`Facebook did not list the posts (${status})`);
-    return posts.map((p) => ({ id: p.id, text: p.message ?? '', picture: p.full_picture ?? null, at: timeOf(p.created_time), permalink: p.permalink_url ? address(p.permalink_url) : null }));
+    return posts;
   }
 
   return {
@@ -61,6 +82,7 @@ export function facebookChecks(http: Http): PlatformChecks {
     displayName: NAME,
     mediaFormats: ['image', 'carousel', 'video'],
     recent,
+    best: { by: 'reactions, comments and shares together', posts },
 
     failure(err: unknown): PublishFailure | null {
       const f = classifyThrown(err, NAME);

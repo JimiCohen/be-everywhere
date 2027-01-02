@@ -4,9 +4,13 @@ import { AdapterRegistry } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
 import { FakeClock, SchedulerHarness } from '../testing/harness';
 import { MemoryPublishingStore, newTarget } from '../testing/memory.store';
+import { blueskyChecks } from './bluesky.checks';
 import { linkedinChecks } from './linkedin.checks';
+import { mastodonChecks } from './mastodon.checks';
+import { FakeBluesky } from './testing/fake-bluesky';
 import { FakeLinkedIn } from './testing/fake-linkedin';
-import { FakeXReader, MEDIA_LINK } from './testing/fake-platforms';
+import { FakeMastodon } from './testing/fake-mastodon';
+import { DID, FakeXReader, MEDIA_LINK } from './testing/fake-platforms';
 import { FakeX } from './testing/fake-x';
 import { UpstreamPublishAdapter, type PlatformChecks, type UpstreamGateway } from './upstream.adapter';
 import { xChecks } from './x.checks';
@@ -28,7 +32,7 @@ async function setup(platform: string, provider: object, checks: PlatformChecks,
   const { UpstreamGatewayService } = await load('./upstream.gateway');
   Object.assign(provider, { readOrFetch: async () => png });
   const post = { id: 'post_t1', content, image: JSON.stringify(media), settings: '{}', deletedAt: null };
-  const row = { id: 'int_1', internalId: '1234', profile: 'owner', token: platform === 'x' ? 'oauth2:x-token-1' : 'li-token-1', refreshToken: 'r', providerIdentifier: platform, disabled: false, deletedAt: null };
+  const row = { id: 'int_1', internalId: platform === 'bluesky' ? DID : '1234', profile: 'owner', token: platform === 'x' ? 'oauth2:x-token-1' : 'li-token-1', refreshToken: 'r', providerIdentifier: platform, disabled: false, deletedAt: null };
   const gateway: UpstreamGateway = new UpstreamGatewayService(
     { publishSource: async () => ({ createdAt: new Date(DUE.getTime() - 3_600_000), post }) },
     { getIntegrationById: async () => ({ ...row }) },
@@ -73,6 +77,30 @@ async function x(media: object[], opts: { content?: string; renewed?: string } =
   return { x: fake, reader, ...s };
 }
 
+async function mastodon(media: object[], content?: string) {
+  const { MastodonProvider } = await load('../../../integrations/social/mastodon.provider');
+  vi.stubEnv('MASTODON_URL', 'https://mastodon.social');
+  const ma = new FakeMastodon();
+  vi.stubGlobal('fetch', ma.fetch);
+  const s = await setup('mastodon', new MastodonProvider(), mastodonChecks(ma.fetch), media, false, content);
+  ma.clock = s.clock.get;
+  ma.token = 'li-token-1';
+  return { ma, ...s };
+}
+
+async function bluesky(media: object[], content?: string) {
+  const { BlueskyProvider } = await load('../../../integrations/social/bluesky.provider');
+  const { AuthService } = await load('@gitroom/helpers/auth/auth.service');
+  const { getSsrfSafeAxios } = await load('@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher');
+  const bs = new FakeBluesky();
+  vi.stubGlobal('fetch', bs.fetch);
+  vi.spyOn(AuthService, 'fixedDecryption').mockReturnValue(JSON.stringify({ service: 'https://bsky.social', identifier: 'owner.bsky.social', password: 'p' }));
+  vi.spyOn(getSsrfSafeAxios(), 'get').mockImplementation(async () => ({ data: png }));
+  const s = await setup('bluesky', new BlueskyProvider(), blueskyChecks(bs.fetch), media, false, content);
+  bs.clock = s.clock.get;
+  return { bs, ...s };
+}
+
 beforeAll(async () => {
   await load('../../../integrations/social/linkedin.provider');
   await load('../../../integrations/social/x.provider');
@@ -84,6 +112,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -421,6 +450,279 @@ describe('D-205 X with pictures and video, against a stand-in X', () => {
     fake.platform.create(MEDIA_LINK, DUE);
     const lookup = xChecks(new FakeXReader(fake.platform)).lookup({ account: { internalId: '1', profile: 'o', token: 't' } as never, text: '', since: DUE, files: ['a'] });
     expect(await lookup).toMatchObject({ kind: 'not_found', certain: false });
+  });
+});
+
+describe('D-227 Mastodon with pictures and video, against a stand-in server', () => {
+  it('AR-2.10 pictures go out in order with their descriptions, and the post is read back', async () => {
+    const s = await mastodon([PICTURE, SECOND]);
+    await s.go();
+    await s.go();
+    expect(s.ma.uploads).toHaveLength(2);
+    expect(s.ma.uploads.filter((u) => u.includes('A mango seedling'))).toHaveLength(1);
+    expect(s.ma.statuses).toEqual([expect.objectContaining({ content: '<p>Trees in Kenya</p>', media_attachments: [{ id: expect.any(String) }, { id: expect.any(String) }] })]);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.10 a text post goes out as before', async () => {
+    const s = await mastodon([]);
+    await s.go();
+    await s.go();
+    expect(s.ma.statuses).toHaveLength(1);
+    expect(s.target()).toMatchObject({ state: 'verified', permalink: 'https://mastodon.social/@owner/100' });
+  });
+
+  it('AR-2.10 a video is attached only once the server has worked through it', async () => {
+    const s = await mastodon([VIDEO]);
+    s.ma.working = 3;
+    await s.go();
+    expect(s.ma.working).toBeLessThan(0);
+    expect(s.ma.createCalls).toBe(1);
+  });
+
+  it('AR-2.10 the server never finishes the video: nothing is posted, and it is tried again', async () => {
+    const s = await mastodon([VIDEO]);
+    s.ma.working = Infinity;
+    await s.go();
+    expect(s.ma.createCalls).toBe(0);
+    expect(s.target().state).toBe('scheduled');
+  });
+
+  it('AR-2.13 the answer is lost: the post is found, and is not sent again', async () => {
+    const s = await mastodon([PICTURE]);
+    s.ma.creates = ['drop'];
+    await s.go();
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(11 * 60_000);
+      await s.go();
+    }
+    expect(s.ma.createCalls).toBe(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.13 a post that names somebody at another server is found too, and one that names their namesake is not taken for it', async () => {
+    const ask = async (text: string, shown: string, ...accts: string[]) => {
+      const http = async () => new Response(JSON.stringify([{ id: '1', url: 'https://mastodon.social/@owner/1', content: `<p>${shown}</p>`, created_at: DUE.toISOString(), media_attachments: [], mentions: accts.map((acct) => ({ acct })) }]));
+      const r = await mastodonChecks(http).lookup({ account: { internalId: '1', profile: 'o', token: 't' }, text, since: DUE, files: [] });
+      return r.kind === 'not_found' ? r.certain : r.kind;
+    };
+    expect(await ask('Thanks @friend@fosstodon.org!', 'Thanks @friend!', 'friend@fosstodon.org')).toBe('found');
+    // the account's own capitals, its server left out at home, letters of any language
+    expect(await ask('Hi @gargron@mastodon.social', 'Hi @Gargron', 'Gargron')).toBe('found');
+    expect(await ask('Hi @bob@münchen.de', 'Hi @bob', 'bob@münchen.de')).toBe('found');
+    expect(await ask('Hi @bob', 'Hi @bob', 'bob')).toBe('found');
+    // somebody else of that name, one nobody found, and a post that is not there: never certain
+    expect(await ask('Hi @bob@other.org', 'Hi @bob', 'bob')).toBe(false);
+    expect(await ask('Hi @bob@a.org', 'Hi @bob@b.org')).toBe(false);
+    expect(await ask('Hi @bob@a.org', 'Something else')).toBe(false);
+    // an address of a mail or a profile is no mention
+    expect(await ask('Mail me@trees.org or https://a.org/@bob', 'Something else')).toBe(true);
+  });
+
+  it('AR-2.10 the server is down while a file is sent: nothing is out, so it is tried again', async () => {
+    const s = await mastodon([PICTURE]);
+    s.ma.refusesUpload = 503;
+    await s.go();
+    expect(s.target().state).toBe('scheduled');
+    s.ma.refusesUpload = 0;
+    s.clock.advance(11 * 60_000);
+    await s.go();
+    expect(s.ma.statuses).toHaveLength(1);
+  });
+
+  it('AR-2.9 a refused file or post: nothing is out, and the person reads why', async () => {
+    const file = await mastodon([PICTURE]);
+    file.ma.refusesUpload = 422;
+    await file.go();
+    expect(file.ma.createCalls).toBe(0);
+    expect(file.target().state).toBe('failed');
+    const post = await mastodon([PICTURE]);
+    post.ma.creates = [422];
+    for (let i = 0; i < 3; i++) {
+      await post.go();
+      post.clock.advance(11 * 60_000);
+    }
+    expect(post.ma.statuses).toHaveLength(0);
+    expect(post.ma.createCalls).toBe(1);
+    expect(post.target().state).toBe('failed');
+    expect(post.alert()).toMatch(/Text is not right/);
+  });
+
+  it('AR-3.4 a dead token: the person is asked to reconnect, and Retry makes exactly one post', async () => {
+    const s = await mastodon([PICTURE]);
+    s.ma.token = 'new';
+    await s.go();
+    expect(s.target().state).toBe('failed');
+    expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+    await s.reconnectAndRetry('new');
+    await s.go();
+    await s.go();
+    expect(s.ma.statuses).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.13 the same words with other files are not taken for this post, and files without words never are', async () => {
+    const ask = async (live: string, files: number, text: string, ours: string[]) => {
+      const http = async () => new Response(JSON.stringify([{ id: '1', url: 'u', content: live, created_at: DUE.toISOString(), media_attachments: Array(files).fill({}) }]));
+      const r = await mastodonChecks(http).lookup({ account: { internalId: '1', profile: 'o', token: 't' }, text, since: DUE, files: ours });
+      return r.kind === 'not_found' ? [r.certain, !!r.never] : r.kind;
+    };
+    expect(await ask('<p>Trees</p>', 1, 'Trees', ['a'])).toBe('found');
+    expect(await ask('<p>Trees</p>', 0, 'Trees', ['a'])).toEqual([false, false]);
+    expect(await ask('<p>Trees</p>', 1, 'Trees', [])).toEqual([false, false]);
+    expect(await ask('<p>Other</p>', 1, 'Trees', ['a'])).toEqual([true, false]);
+    expect(await ask('', 1, '', ['a'])).toEqual([false, true]);
+  });
+});
+
+describe('D-227 Bluesky with pictures and video, against a stand-in Bluesky', () => {
+  it('AR-2.10 pictures go out in order with description and proportions, and the post is read back', async () => {
+    const s = await bluesky([PICTURE, SECOND]);
+    await s.go();
+    await s.go();
+    expect(s.bs.posts).toHaveLength(1);
+    const ratio = { width: 3000, height: 1500 };
+    expect(s.bs.posts[0]).toMatchObject({ text: 'Trees in Kenya', embed: { $type: 'app.bsky.embed.images', images: [{ alt: 'A mango seedling', aspectRatio: ratio }, { alt: '', aspectRatio: ratio }] } });
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-4.3 a picture inside the limit is sent as it is, not made smaller', async () => {
+    const before = png;
+    const noise = (side: number) => sharp({ create: { width: side, height: side, channels: 3, background: '#888', noise: { type: 'gaussian', mean: 128, sigma: 60 } } }).png().toBuffer();
+    try {
+      png = await noise(750);
+      expect(png.length).toBeGreaterThan(1_000_000);
+      expect(png.length).toBeLessThan(2_000_000);
+      const s = await bluesky([PICTURE]);
+      await s.go();
+      expect(s.bs.pictures).toEqual([png.length]);
+    } finally {
+      png = before;
+    }
+  });
+
+  it('AR-2.10 a text post goes out as before', async () => {
+    const s = await bluesky([]);
+    await s.go();
+    await s.go();
+    expect(s.bs.posts).toEqual([expect.not.objectContaining({ embed: expect.anything() })]);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.10 a video is attached only once Bluesky has worked through it, with its description', async () => {
+    const s = await bluesky([VIDEO]);
+    await s.go();
+    await s.go();
+    expect(s.bs.videoUploads).toBe(1);
+    expect(s.bs.posts[0].embed).toMatchObject({ $type: 'app.bsky.embed.video', alt: 'People planting' });
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.10 a short trouble while the post is prepared: the same attempt goes on and makes one post', async () => {
+    const s = await bluesky([PICTURE]);
+    s.bs.refusesPicture = [502, 502];
+    await s.go();
+    expect([s.bs.createCalls, s.bs.posts.length]).toEqual([1, 1]);
+    await s.go();
+    expect(s.target().state).toBe('verified');
+  });
+
+  it.each([502, 0, 'all'] as const)('AR-2.9 trouble that stays while the post is prepared (%s): nothing was sent, and it is tried again by itself', async (trouble) => {
+    const s = await bluesky([PICTURE]);
+    // the whole line is down: the platform cannot be asked either, and does not have to be
+    if (trouble === 'all') s.bs.down = true;
+    else s.bs.refusesPicture = Array(100).fill(trouble);
+    await s.go();
+    expect(s.bs.createCalls).toBe(0);
+    expect(s.target().state).toBe('scheduled');
+    expect(JSON.stringify(s.store.attempts.at(-1))).not.toMatch(/may still appear|cannot tell/);
+    s.bs.refusesPicture = [];
+    s.bs.down = false;
+    s.clock.advance(11 * 60_000);
+    await s.go();
+    expect(s.bs.posts).toHaveLength(1);
+  });
+
+  it.each([
+    [{ message: 'Input buffer contains unsupported image format' }, 'permanent'],
+    [{ message: 'Request failed', status: 404, code: 'ERR_BAD_REQUEST' }, 'permanent'],
+    [{ message: 'fetch failed', status: 1 }, 'transient'],
+    [{ message: 'connect ECONNREFUSED', code: 'ECONNREFUSED' }, 'transient'],
+    [{ message: 'Service Unavailable', status: 503 }, 'transient'],
+    [{ message: 'Too many', status: 429 }, 'transient'],
+  ])('AR-2.9 a Bluesky post that could not be prepared (%j) was never sent: %s', async (why, kind) => {
+    const { BadBody } = await load('../../../integrations/social.abstract');
+    const err = new BadBody('bluesky', JSON.stringify({ ...why, prepared: false }), {}, 'Could not prepare the post for Bluesky');
+    expect(blueskyChecks(fetch).failure!(err, true)).toMatchObject({ class: kind, mayHavePosted: false });
+  });
+
+  it('AR-2.9 Bluesky takes no video from this account: it is sent once, nothing is posted, and the person reads why', async () => {
+    const s = await bluesky([VIDEO]);
+    s.bs.refusesVideo = { status: 400, error: 'unconfirmed_email', message: 'Please confirm your email to upload videos' };
+    await s.go();
+    expect([s.bs.videoUploads, s.bs.createCalls]).toEqual([1, 0]);
+    expect(s.target().state).toBe('failed');
+    expect(s.alert()).toMatch(/confirm your email/);
+  });
+
+  it('AR-2.10 the video service is down for a moment: nothing was sent, so it is tried again', async () => {
+    const s = await bluesky([VIDEO]);
+    s.bs.refusesVideo = { status: 503, error: 'Unavailable', message: 'Try later' };
+    await s.go();
+    expect(s.target().state).toBe('scheduled');
+    s.bs.refusesVideo = null;
+    s.clock.advance(11 * 60_000);
+    await s.go();
+    expect(s.bs.posts).toHaveLength(1);
+  });
+
+  it.each(['drop', 'page'] as const)('AR-2.13 the answer is lost (%s): the post is found, and is not sent again', async (how) => {
+    const s = await bluesky([PICTURE]);
+    s.bs.creates = [how];
+    await s.go();
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(11 * 60_000);
+      await s.go();
+    }
+    expect(s.bs.createCalls).toBe(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.9 a refused post: one call, nothing is out, and it ends as failed', async () => {
+    const s = await bluesky([PICTURE]);
+    s.bs.creates = [400];
+    for (let i = 0; i < 3; i++) {
+      await s.go();
+      s.clock.advance(11 * 60_000);
+    }
+    expect([s.bs.createCalls, s.bs.posts.length]).toEqual([1, 0]);
+    expect(s.target().state).toBe('failed');
+    expect(s.alert()).toMatch(/Record is not right/);
+  });
+
+  it('AR-3.4 the app password is gone: the person is asked to reconnect, and nothing is sent', async () => {
+    for (const media of [[VIDEO], [PICTURE]]) {
+      const s = await bluesky(media);
+      s.bs.refusesLogin = true;
+      await s.go();
+      expect(s.bs.createCalls).toBe(0);
+      expect(s.target().state).toBe('failed');
+      expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+    }
+  });
+
+  it('AR-2.13 the same words with other files are not taken for this post, and files without words never are', async () => {
+    const ask = async (text: string, embed: object | undefined, files: string[]) => {
+      const bs = new FakeBluesky();
+      bs.posts.push({ text, createdAt: DUE.toISOString(), ...(embed ? { embed } : {}) } as never);
+      const r = await blueskyChecks(bs.fetch).lookup({ account: { internalId: DID, profile: 'o', token: 't' }, text, since: DUE, files });
+      return r.kind === 'not_found' ? [r.certain, !!r.never] : r.kind;
+    };
+    expect(await ask('Trees', { images: [{}] }, ['a'])).toBe('found');
+    expect(await ask('Trees', { video: {} }, ['a'])).toBe('found');
+    expect(await ask('Trees', undefined, ['a'])).toEqual([false, false]);
+    expect(await ask('Trees', { images: [{}] }, [])).toEqual([false, false]);
+    expect(await ask('', { images: [{}] }, ['a'])).toEqual([false, true]);
   });
 });
 

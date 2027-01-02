@@ -213,6 +213,6 @@ describe('D-168 the commands that clean up can be run where the app runs', () =>
     expect(module).toContain('getTemporalModule(false)');
     for (const task of ['WipeDisconnected', 'EraseAccount', 'CleanFailures', 'SuspendWorkspace']) expect(module).toContain(`    ${task},`);
     // open connections kept a finished command running for ever
-    expect(readFileSync(join(root, 'apps/commands/src/main.ts'), 'utf8')).toContain('process.exit(0)');
+    expect(readFileSync(join(root, 'apps/commands/src/main.ts'), 'utf8')).toContain('process.exit(process.exitCode ?? 0)');
   });
 });

@@ -11,10 +11,10 @@ import { ComposeDto } from '@gitroom/nestjs-libraries/dtos/postonce/compose.dto'
 export class PostOnceComposeController {
   constructor(private _compose: ComposeService) {}
 
-  /** Whether adapted captions can be written (the AI key is set). */
+  /** Whether adapted captions can be written (the AI key is set), and whether this workspace can send files. */
   @Get('/status')
-  status() {
-    return this._compose.status();
+  status(@GetOrgFromRequest() org: Organization) {
+    return this._compose.status(org.id);
   }
 
   /** Writes the versions asked for; nothing is saved or posted. */

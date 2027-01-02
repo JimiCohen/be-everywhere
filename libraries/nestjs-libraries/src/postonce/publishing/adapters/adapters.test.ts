@@ -89,7 +89,10 @@ describe('generic upstream adapter', () => {
     const r2 = await a.publish(req());
     expect(r2.kind === 'failed' && r2.failure.mayHavePosted).toBe(true);
     g.next = async () => {
-      throw Object.assign(new Error('Bluesky rejected the post, nothing was published, please check the content and try again'), { type: 'bad_body' });
+      throw Object.assign(new Error('Bluesky rejected the post, nothing was published, please check the content and try again'), {
+        type: 'bad_body',
+        details: [{ json: JSON.stringify({ error: 'InvalidRequest', message: 'Record is not right' }) }],
+      });
     };
     const r3 = await a.publish(req());
     expect(r3.kind === 'failed' && r3.failure.class).toBe('permanent');

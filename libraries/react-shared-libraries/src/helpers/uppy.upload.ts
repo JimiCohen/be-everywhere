@@ -158,6 +158,8 @@ export const getUppyUploadPlugin = (
 
             return fetchUploadApiEndpoint(fetch, 'create-multipart-upload', {
               file,
+              // PostOnce (D-230): the length the bucket will take, after any compression
+              size: file.data.size,
               fileHash,
               contentType,
             });

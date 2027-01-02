@@ -1,10 +1,12 @@
 import { Global, Injectable, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { TemporalService } from 'nestjs-temporal-core';
+import { DirectUploadService, GIVE_UP_AFTER_MS } from '../storage/direct-upload.service';
 import { PublishingRepository } from './publishing.repository';
 import { ensureReconcilerSchedule, SchedulerWatchdog, type ScheduleClientLike } from './reconciler-schedule';
 import { appUrl } from './scheduler.service';
 
 const WATCHDOG_EVERY_MS = 60_000;
+const OLD_UPLOADS_EVERY_MS = 3600_000;
 
 /**
  * Backend side of the reconciler (AR-2.1, AR-2.2, D-013): re-creates the
@@ -15,11 +17,12 @@ const WATCHDOG_EVERY_MS = 60_000;
 @Injectable()
 export class PostOnceReconcilerRegister implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PostOnceReconcilerRegister.name);
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timers: ReturnType<typeof setInterval>[] = [];
 
   constructor(
     private _temporalService: TemporalService,
     private _publishing: PublishingRepository,
+    private _directUploads: DirectUploadService,
   ) {}
 
   private schedules(): ScheduleClientLike | null {
@@ -39,14 +42,25 @@ export class PostOnceReconcilerRegister implements OnModuleInit, OnModuleDestroy
     }
 
     const watchdog = new SchedulerWatchdog({ store: this._publishing, schedules, baseUrl: appUrl() });
-    this.timer = setInterval(() => {
+    const check = () => {
       watchdog.check().catch((e: unknown) => this.logger.error(`Scheduler watchdog failed: ${e instanceof Error ? e.message : String(e)}`));
-    }, WATCHDOG_EVERY_MS);
-    this.timer.unref?.();
+    };
+    // files a browser began to send to the bucket and never finished (D-230); the error of the storage names its server, so only its kind is logged
+    const giveUp = () => {
+      this._directUploads.giveUpOld().catch((e: unknown) => this.logger.error(`Could not remove unfinished uploads: ${e instanceof Error ? e.name : 'error'}`));
+    };
+    giveUp();
+    // files that came into the bucket and were never written down (D-232)
+    const count = () => {
+      this._directUploads.withoutRow().catch((e: unknown) => this.logger.error(`Could not count files without a row: ${e instanceof Error ? e.name : 'error'}`));
+    };
+    count();
+    this.timers = [setInterval(check, WATCHDOG_EVERY_MS), setInterval(giveUp, OLD_UPLOADS_EVERY_MS), setInterval(count, GIVE_UP_AFTER_MS)];
+    for (const timer of this.timers) timer.unref?.();
   }
 
   onModuleDestroy() {
-    if (this.timer) clearInterval(this.timer);
+    for (const timer of this.timers) clearInterval(timer);
   }
 }
 

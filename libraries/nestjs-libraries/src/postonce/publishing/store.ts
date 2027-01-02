@@ -88,6 +88,9 @@ export type TargetPatch = Partial<
   >
 >;
 
+/** What a check before a post looked at: a changed post is another version and gets its own check. */
+export type CheckedVersion = Pick<TargetRecord, 'dueAt' | 'approvedContentHash'>;
+
 export interface TransitionInput {
   targetId: string;
   /** AR-0.1: user-driven changes are scoped to the caller's organization */
@@ -101,6 +104,8 @@ export interface TransitionInput {
   claimId?: string;
   /** when true, the write only happens if the current claim never started its platform call */
   requireCallNotStarted?: boolean;
+  /** when set, the write only happens while the post is still the version that was checked (D-226) */
+  checked?: CheckedVersion;
   /** raw platform response logged with the transition (AR-2.7) */
   raw?: RawResponse;
   /** finishes this attempt in the same transaction */
@@ -145,8 +150,11 @@ export interface PublishingStore {
   lastPlatformAttempt(targetId: string): Promise<AttemptRecord | null>;
   /** Does another target of the channel already have this post, by its ID or its address on the platform? */
   heldByOther(target: { targetId: string; integrationId: string }, post: { externalId: string; permalink?: string }): Promise<boolean>;
-  /** Write alerts outside a state change (preflight, connections), ignoring duplicates. */
+  /** Write alerts outside a state change (connections), ignoring duplicates. */
   addAlerts(alerts: AlertInput[]): Promise<void>;
-  /** Mark a preflight stage as run without changing state. */
-  markPreflight(targetId: string, stage: 'day' | 'final', at: Date): Promise<void>;
+  /**
+   * Mark a preflight stage as run without changing state, and write its alerts, in one go.
+   * False, and nothing written, if the post is no longer the version that was checked.
+   */
+  markPreflight(target: CheckedVersion & { id: string }, stage: 'day' | 'final', at: Date, alerts?: AlertInput[]): Promise<boolean>;
 }

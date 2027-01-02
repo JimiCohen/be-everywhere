@@ -328,8 +328,7 @@ describe('D-218 no publishing call is repeated after a server error, wherever it
     facebook: ['postPending', 'postNonStory', 'markAsAiGenerated', 'automationDm'],
     instagram: ['postPending', 'finalizePost', 'automationDm'],
     linkedin: ['uploadPicture'],
-    // the same Idempotency-Key gives back the same post
-    mastodon: ['dynamicAuthenticate', 'finalizePost'],
+    mastodon: ['dynamicAuthenticate'],
     pinterest: ['postPending'],
     reddit: ['refreshToken', 'authenticate', 'uploadFileToReddit'],
     threads: ['createTextContent', 'createSingleMediaContent', 'createCarouselContent', 'finalizePost', 'autoPlugPost'],

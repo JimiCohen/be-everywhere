@@ -19,8 +19,8 @@ export interface PreflightChecker {
   check(target: TargetRecord): Promise<PreflightProblem[]>;
 }
 
-/** A stored post cannot be changed, only cancelled and written again (D-171). */
-export const WRITE_AGAIN = 'To change it, cancel this post in Schedule and write it again.';
+/** A post that waits and was never tried can be changed (D-226); one that was tried can only be cancelled (D-171). */
+export const WRITE_AGAIN = 'To change it, open Schedule and choose Change at this post. If Change is not there, cancel it and write it again.';
 
 export interface TokenFacts {
   disabled: boolean;
@@ -69,7 +69,7 @@ export function quotaProblem(
       return {
         check: 'quota',
         reason: `${name} allows ${l.limit} posts per ${hours} h on this account and ${n} are already used.`,
-        userHint: 'To post at another time, cancel this post in Schedule and write it again.',
+        userHint: 'To post at another time, open Schedule and choose Change at this post. If Change is not there, cancel it and write it again.',
       };
     }
   }
@@ -120,7 +120,7 @@ export class PreflightRunner {
         try {
           // too close for the 24 h check: the 15 min check covers it
           if (stage === 'day' && t.dueAt && t.dueAt.getTime() - now.getTime() <= PREFLIGHT_FINAL_MS) {
-            await store.markPreflight(t.id, 'day', now);
+            await store.markPreflight(t, 'day', now);
             continue;
           }
           result.checked++;
@@ -133,8 +133,11 @@ export class PreflightRunner {
           ]);
 
           if (problems.length) {
-            result.failed++;
-            await store.addAlerts(
+            // a post that was changed in the meantime gets its own check, so nothing is said about the old version (D-226)
+            const written = await store.markPreflight(
+              t,
+              stage,
+              now,
               preflightAlerts({
                 target: t,
                 platformName: this.deps.adapters.displayName(t.platform),
@@ -144,7 +147,7 @@ export class PreflightRunner {
                 baseUrl: this.deps.baseUrl,
               }),
             );
-            await store.markPreflight(t.id, stage, now);
+            if (written) result.failed++;
             continue;
           }
 
@@ -156,10 +159,11 @@ export class PreflightRunner {
               to: 'preflight_passed',
               actor: 'preflight',
               note: 'final preflight passed',
+              checked: t,
               patch: { preflightFinalAt: now },
             });
           } else {
-            await store.markPreflight(t.id, stage, now);
+            await store.markPreflight(t, stage, now);
           }
         } catch (e) {
           result.errors.push({ targetId: t.id, message: e instanceof Error ? e.message : String(e) });

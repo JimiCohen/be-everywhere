@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, mayBeOut, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, wentOut, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
+import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, draftRequest, draftsOf, exampleTable, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, mayBeOut, openedNote, openFirst, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, wentOut, withCaption, withSettings, type Draft, type SavedDraft, type ScheduleChannelItem, type ScheduledItem, type SchedulePlan } from './schedule';
 
 const d = (over: Partial<Draft> = {}): Draft => ({ selected: true, caption: '', confirmations: [], locked: false, approvedHash: null, generated: null, ...over });
 
@@ -272,5 +272,43 @@ describe('D-216 a failed post of the Calendar asks before it is sent again', () 
     const source = readFileSync(join(__dirname, '../..', 'new-launch/manage.modal.tsx'), 'utf8');
     expect(source).toMatch(/!!noneTicked && !ids\.length/);
     expect(source).toMatch(/type === 'draft' \|\|\s*existingPosts\.some\(\(p\) => asItIs\(p\) === 'schedule'\)\s*\? undefined\s*: t\('nothing_will_be_posted', 'Nothing will be posted\.'\)/);
+  });
+});
+
+describe('D-226 drafts on the Schedule screen', () => {
+  const version = { integrationId: 'a', name: 'grove', platformName: 'Bluesky', connected: true, caption: 'Hi', settings: null, locked: false };
+  const saved = (over: Partial<SavedDraft> = {}): SavedDraft => ({ id: 'd1', masterCaption: 'Hi', localTime: '2099-01-01T09:00', timeZone: 'UTC', media: [], missingFiles: 0, variants: [version], ...over });
+  const plan = (over: object = {}) => ({ ok: true, problems: [], variants: [{ integrationId: 'a', unconfirmed: [], issues: [], ...over }] }) as unknown as SchedulePlan;
+
+  it('D-226 a draft is saved without an approval or a yes, which belong to scheduling', () => {
+    const body = draftRequest({ a: d({ caption: 'Hi', confirmations: ['X-7'], approvedHash: 'h' }), b: d({ selected: false }) }, '2099-01-01T09:00', 'UTC', { masterCaption: 'Hi', mediaIds: ['f'] });
+    expect(body).toEqual({ localTime: '2099-01-01T09:00', timeZone: 'UTC', masterCaption: 'Hi', mediaIds: ['f'], variants: [{ integrationId: 'a', caption: 'Hi', locked: false }] });
+  });
+
+  it('D-226 an opened draft is not approved, and what is gone from it is named', () => {
+    const draft = saved({ missingFiles: 2, variants: [version, { ...version, integrationId: 'b', name: 'old', connected: false }] });
+    expect(draftsOf(draft)).toMatchObject({ a: { selected: true, caption: 'Hi', approvedHash: null } });
+    expect(Object.keys(draftsOf(draft))).toEqual(['a']);
+    expect(openedNote(draft)).toMatch(/Bluesky · old.*2 files/);
+    expect(openedNote(saved())).toBeNull();
+  });
+
+  it('AR-5.3 only a draft whose whole content is in the list can be approved there', () => {
+    expect(openFirst(saved(), undefined)).toBeNull();
+    expect(openFirst(saved(), plan())).toBeNull();
+    expect(openFirst(saved({ media: [{ id: 'f', path: '/f' }] }), plan())).toMatch(/pictures or a video/);
+    expect(openFirst(saved({ variants: [] }), undefined)).toMatch(/Pick a channel/);
+    expect(openFirst(saved(), plan({ unconfirmed: ['X-7'] }))).toMatch(/asks you a question/);
+  });
+
+  it('AR-2.3 the post says which draft it came from, and only then', () => {
+    expect(buildRequest({}, '2099-01-01T09:00', 'UTC', { masterCaption: '', mediaIds: [], draftId: 'd1' })).toHaveProperty('draftId', 'd1');
+    expect(buildRequest({}, '2099-01-01T09:00', 'UTC', { masterCaption: '', mediaIds: [] })).not.toHaveProperty('draftId');
+  });
+
+  it('D-226 the example table names a channel that takes text, quoted', () => {
+    const channel = (over: Partial<ScheduleChannelItem>) => ({ name: 'grove', platformName: 'Bluesky', canPublish: true, posting: false, ...over }) as ScheduleChannelItem;
+    const table = exampleTable([channel({ platformName: 'TikTok', posting: true }), channel({ name: 'my "grove"' })]);
+    expect(table).toMatch(/^date,time,channel,text\r\n\d{4}-\d{2}-\d{2},09:30,"Bluesky: my ""grove""",/);
   });
 });

@@ -254,6 +254,7 @@ function checkMedia(v: VariantInput, ctx: ValidationContext): Issue[] {
       if (r.minWidth && m.width < r.minWidth.value) block(i, `Video is ${m.width}px wide; minimum ${r.minWidth.value}.`);
       if (r.maxWidth && m.width > r.maxWidth.value) block(i, `Video is ${m.width}px wide; maximum ${r.maxWidth.value}.`);
       if (r.minFps && m.fps! < r.minFps.value) block(i, `Video is ${m.fps} fps; minimum ${r.minFps.value}.`);
+      if (r.maxPixels && m.width * m.height > r.maxPixels.value) block(i, `Video has more than ${r.maxPixels.value} pixels in a frame.`);
       if (r.maxFps && m.fps! > r.maxFps.value) block(i, `Video is ${m.fps} fps; maximum ${r.maxFps.value}.`);
       if (r.videoCodecs && !r.videoCodecs.value.includes(m.videoCodec as never)) block(i, `Video codec ${m.videoCodec} is not accepted.`);
       if (r.audioCodecs && !r.audioCodecs.value.includes(m.audioCodec as never)) block(i, `Audio codec ${m.audioCodec} is not accepted.`);

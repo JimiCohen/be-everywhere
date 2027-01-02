@@ -3,10 +3,11 @@ import { createServer, type Server } from 'http';
 import type { AddressInfo } from 'net';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { directName } from './direct-upload';
 
 // Loaded by name: upstream files are outside the strict PostOnce type check
 const load = (file: string) => import(/* @vite-ignore */ file);
-const R2 = { STORAGE_PROVIDER: 'cloudflare', STORAGE_ENDPOINT: '', CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_ACCESS_KEY: 'r2-key', CLOUDFLARE_SECRET_ACCESS_KEY: 'made-up', CLOUDFLARE_REGION: 'auto', CLOUDFLARE_BUCKETNAME: 'r2-bucket', CLOUDFLARE_BUCKET_URL: 'https://media.example.test' };
+const R2 = { JWT_SECRET: 'a-test-secret', STORAGE_PROVIDER: 'cloudflare', STORAGE_ENDPOINT: '', CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_ACCESS_KEY: 'r2-key', CLOUDFLARE_SECRET_ACCESS_KEY: 'made-up', CLOUDFLARE_REGION: 'auto', CLOUDFLARE_BUCKETNAME: 'r2-bucket', CLOUDFLARE_BUCKET_URL: 'https://media.example.test' };
 // the names `fly storage create` gives its secrets
 const OTHER = { ...R2, STORAGE_ENDPOINT: 'https://storage.example.test', AWS_ACCESS_KEY_ID: 'fly-key', AWS_SECRET_ACCESS_KEY: 'made-up-too', BUCKET_NAME: 'fly-bucket' };
 
@@ -24,7 +25,7 @@ describe('D-215 the address of the bucket is a setting', () => {
     const { default: upload } = await load('../../upload/r2.uploader');
     const storage = UploadFactory.createStorage();
     const res = answer();
-    await upload('sign-part', { body: { key: 'a.mp4', uploadId: 'u', partNumber: '1' } }, res);
+    await upload('sign-part', { org: { id: 'o' }, body: { key: `${directName('o', 9)}.mp4`, uploadId: 'u', partNumber: '1' } }, res);
     return [await storage.signDownloadUrl('a.mp4'), await storage.signUploadUrl('a.mp4', 'video/mp4'), res.body.url].map((url) => new URL(url));
   };
 
@@ -67,10 +68,10 @@ describe('D-215 the address of the bucket is a setting', () => {
     use({ ...OTHER, STORAGE_ENDPOINT: 'http://127.0.0.1:9' });
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const { default: upload } = await load('../../upload/r2.uploader');
-    const body = { key: 'a.mp4', uploadId: 'u', parts: [] };
+    const body = { key: `${directName('o', 9)}.mp4`, uploadId: 'u', parts: [] };
     for (const endpoint of ['list-parts', 'complete-multipart-upload', 'abort-multipart-upload']) {
       const res = answer();
-      await upload(endpoint, { body }, res);
+      await upload(endpoint, { org: { id: 'o' }, body }, res);
       expect(res, endpoint).toMatchObject({ code: 500, body: { message: 'The storage did not take the file. Please try again.' } });
       expect(Object.keys(res.body), endpoint).toEqual(['message']);
     }

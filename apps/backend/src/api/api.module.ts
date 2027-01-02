@@ -4,7 +4,6 @@ import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { UsersController } from '@gitroom/backend/api/routes/users.controller';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
 import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service';
-import { PaymentController } from '@gitroom/backend/api/routes/payment.controller';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
 import { RevenueCatProvider } from '@gitroom/nestjs-libraries/services/payment/providers/revenuecat.provider';
@@ -22,7 +21,6 @@ import { UploadWidgetAuthMiddleware } from '@gitroom/backend/services/auth/uploa
 import { ClippingWidgetController } from '@gitroom/backend/api/routes/clipping.widget.controller';
 import { ClippingWidgetAuthMiddleware } from '@gitroom/backend/services/auth/clipping.widget.auth.middleware';
 import { UploadModule } from '@gitroom/nestjs-libraries/upload/upload.module';
-import { BillingController } from '@gitroom/backend/api/routes/billing.controller';
 import { NotificationsController } from '@gitroom/backend/api/routes/notifications.controller';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 import { ExtractContentService } from '@gitroom/nestjs-libraries/openai/extract.content.service';
@@ -56,9 +54,10 @@ import { AppleProvider } from '@gitroom/backend/services/auth/providers/apple.pr
 import { FarcasterProvider } from '@gitroom/backend/services/auth/providers/farcaster.provider';
 import { WalletProvider } from '@gitroom/backend/services/auth/providers/wallet.provider';
 import { OauthProvider } from '@gitroom/backend/services/auth/providers/oauth.provider';
-import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
 import { PostOnceController, PostOnceHealthController } from '@gitroom/backend/api/routes/postonce.controller';
 import { PostOnceMediaController } from '@gitroom/backend/api/routes/postonce-media.controller';
+import { PostOnceBestController } from '@gitroom/backend/api/routes/postonce-best.controller';
+import { PostOnceDraftController } from '@gitroom/backend/api/routes/postonce-draft.controller';
 import { PostOnceScheduleController } from '@gitroom/backend/api/routes/postonce-schedule.controller';
 import { PostOnceComposeController } from '@gitroom/backend/api/routes/postonce-compose.controller';
 import { PostOnceVoiceController } from '@gitroom/backend/api/routes/postonce-voice.controller';
@@ -72,7 +71,6 @@ const authenticatedController = [
   PostsController,
   MediaController,
   ClippingController,
-  BillingController,
   NotificationsController,
   CopilotController,
   WebhookController,
@@ -89,6 +87,8 @@ const authenticatedController = [
   PostOnceController,
   PostOnceMediaController,
   PostOnceScheduleController,
+  PostOnceDraftController,
+  PostOnceBestController,
   PostOnceComposeController,
   PostOnceVoiceController,
   PostOnceGoldenController,
@@ -103,9 +103,8 @@ const authenticatedController = [
         ClippingWidgetController,
       ]
     : [
+        // PostOnce (D-225): no billing, Stripe or payment controller
         RootController,
-        PaymentController,
-        StripeController,
         AuthController,
         PublicController,
         MonitorController,

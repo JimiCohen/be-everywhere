@@ -64,16 +64,21 @@ export class StoredFilesService {
     }
   }
 
+  /** The files of our storage among these that no row of any workspace names, by every address they have. */
+  async unused(paths: string[]) {
+    const ours = [...this.files(paths).values()].flatMap((addresses) => [...addresses]);
+    if (!ours.length) return [];
+    const named = new Set((await this._repository.named({}, ours)).map(nameOf));
+    return ours.filter((path) => !named.has(nameOf(path)));
+  }
+
   /**
    * For files a row named until now: call it after the row was written. One that a row of any workspace still
    * names stays, and so does every one when that cannot be asked. Never fails the work it belongs to.
    */
   async removeUnused(paths: (string | null | undefined)[]) {
     try {
-      const ours = [...this.files(paths.filter((path): path is string => !!path)).values()].flatMap((addresses) => [...addresses]);
-      if (!ours.length) return;
-      const named = new Set((await this._repository.named({}, ours)).map(nameOf));
-      for (const path of ours.filter((path) => !named.has(nameOf(path)))) await this.remove(path);
+      for (const path of await this.unused(paths.filter((path): path is string => !!path))) await this.remove(path);
     } catch (err) {
       console.error(`Could not remove a replaced file: ${(err as { code?: string })?.code || 'error'}`);
     }

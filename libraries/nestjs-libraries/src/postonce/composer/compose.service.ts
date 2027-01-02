@@ -11,6 +11,7 @@ import { PostOnceAdapters } from '../publishing/scheduler.service';
 import type { Intent, Issue } from '../validators/types';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { ComposeRepository } from './compose.repository';
+import { limitsFor, UPLOADS_OFF } from '../account/workspace-limits';
 import { filesOff, pickMedia, type MediaPreview } from './media.pick';
 import { ScheduleRepository } from './schedule.repository';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
@@ -66,9 +67,9 @@ export class ComposeService {
     private _llm: CaptionLlm,
   ) {}
 
-  status() {
+  status(organizationId: string) {
     const ai = this._llm.available();
-    return { ai, message: ai ? '' : NO_AI, filesOff: filesOff(process.env) };
+    return { ai, message: ai ? '' : NO_AI, filesOff: filesOff(process.env) ?? (limitsFor(organizationId, process.env)?.uploads === false ? UPLOADS_OFF : null) };
   }
 
   async adapt(organizationId: string, input: ComposeInput): Promise<{ variants: ComposedVariant[] }> {

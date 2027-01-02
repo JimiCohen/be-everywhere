@@ -110,7 +110,7 @@ export function failureAlerts(input: {
 }
 
 export function preflightAlerts(input: {
-  target: TargetRef;
+  target: TargetRef & { approvedContentHash?: string | null };
   platformName: string;
   stage: 'day' | 'final';
   dueAt: Date;
@@ -140,7 +140,8 @@ export function preflightAlerts(input: {
         ],
       },
     },
-    `preflight:${input.target.id}:${input.stage}:${input.dueAt.toISOString()}`,
+    // other words are another version, with a warning of its own (D-226)
+    `preflight:${input.target.id}:${input.stage}:${input.dueAt.toISOString()}${input.target.approvedContentHash ? `:${input.target.approvedContentHash}` : ''}`,
   );
 }
 

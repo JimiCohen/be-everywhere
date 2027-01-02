@@ -85,6 +85,8 @@ const VideoRules = z
     aspectMax: num.optional(),
     minWidth: num.optional(),
     maxWidth: num.optional(),
+    /** width times height of a frame */
+    maxPixels: num.optional(),
     minFps: num.optional(),
     maxFps: num.optional(),
     minAudioKbps: num.optional(),

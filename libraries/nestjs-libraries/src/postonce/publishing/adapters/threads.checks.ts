@@ -1,8 +1,8 @@
-import type { LookupResult, OwnPost, PostingOptions, VerifyResult } from '../adapter';
+import { NumbersNotAllowed, type LookupResult, type OwnPost, type PostingOptions, type RankedPost, type VerifyResult } from '../adapter';
 import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
 import type { Issue } from '../../validators/types';
 import { SHOWN, afterServerError, answerOf, errorOf, findListed, readMeta, timeOf } from './meta';
-import { sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
+import { numbersOf, sameText, together, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
 /**
@@ -16,6 +16,8 @@ const RULE = 'TH-7';
 const LIST = 50;
 /** Meta's answers that mean "later": its own trouble (1, 2), rate limits, and a container it cannot find yet. */
 const TRY_AGAIN = { codes: [1, 2, 4, 17, 32, 613], subcodes: [4279009] };
+/** The connection was made without the permission that was asked for. */
+const NOT_ALLOWED = [10, 200];
 /** "Action is blocked": it can share a code with the rate limit, and trying again makes it worse. */
 const BLOCKED = 2207051;
 
@@ -38,6 +40,9 @@ function sameWords(thread: Thread, text: string): boolean {
   const flat = (s: string) => s.replace(/\s+/g, ' ');
   return ['', thread.topic_tag].some((left) => sameText(flat(words), flat(text.replace(`#${thread.topic_tag}`, left))));
 }
+
+/** On once the Meta app has `threads_manage_insights`: asked for too early, Meta may refuse the whole sign-in. */
+export const threadsNumbers = () => process.env.POSTONCE_THREADS_INSIGHTS === 'true';
 
 export function threadsChecks(http: Http): PlatformChecks {
   const read = (account: AccountRef, path: string) => readMeta(http, NAME, `${API}/${path}`, account.token);
@@ -69,6 +74,29 @@ export function threadsChecks(http: Http): PlatformChecks {
       }));
   }
 
+  /**
+   * developers.facebook.com/docs/threads/insights, read 2027-01-02: one question per post, with `threads_manage_insights`.
+   * An account connected before we asked for that has to be connected again; the plain list works without it.
+   */
+  async function posts(account: AccountRef): Promise<RankedPost[]> {
+    const ranked = await Promise.all(
+      (await recent(account)).map(async (post) => {
+        const { status, body } = await read(account, `${post.id}/insights?metric=views,likes,replies,reposts,quotes`);
+        if (NOT_ALLOWED.includes(errorOf(body)?.code ?? 0)) {
+          throw new NumbersNotAllowed(`${NAME} does not let this connection read numbers`);
+        }
+        const given = (body as { data?: { name: string; values?: { value?: number }[] }[] } | null)?.data;
+        const answered = status === 200 && Array.isArray(given);
+        const numbers = numbersOf(answered ? given.map((d) => [d.name, d.values?.[0]?.value]) : []);
+        // everything Threads lists with a picture is a file of the post
+        return { ...post, files: !!post.picture, numbers, rank: together(numbers.filter((n) => n.name !== 'views')), ...(answered ? {} : { unread: true }) };
+      }),
+    );
+    // no number for any post is trouble at Threads, not an account nobody looks at
+    if (ranked.length && !ranked.some((p) => p.numbers.length)) throw new Error('Threads gave no numbers');
+    return ranked;
+  }
+
   async function lookup(ctx: CheckContext): Promise<LookupResult> {
     const { status, body, more, raw } = await read(ctx.account, `${ctx.account.internalId}/threads?fields=id,text,topic_tag,permalink,timestamp&limit=${LIST}`);
     const threads = (body as { data?: Thread[] } | null)?.data;
@@ -97,6 +125,7 @@ export function threadsChecks(http: Http): PlatformChecks {
     },
 
     recent,
+    ...(threadsNumbers() ? { best: { by: 'likes, replies, reposts and quotes together', posts } } : {}),
 
     failure(err: unknown): PublishFailure | null {
       const unsure = afterServerError(err, NAME, BLOCKED);

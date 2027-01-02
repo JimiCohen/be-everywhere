@@ -89,6 +89,32 @@ export interface OwnPost {
   permalink: string | null;
 }
 
+/** One number the platform gives for a post, in the platform's own word. */
+export interface PostNumber {
+  name: string;
+  count: number;
+}
+
+/** A post with the platform's numbers (D-228). One it does not give is left out, never shown as zero. */
+export interface RankedPost extends OwnPost {
+  /** it has pictures or a video */
+  files: boolean;
+  numbers: PostNumber[];
+  /** the platform did not answer for this post now, which is not the same as having no numbers */
+  unread?: boolean;
+  /** what the posts of this account are put in order by; null = no number */
+  rank: number | null;
+}
+
+/** The connection works, but without the permission to read numbers: posts go out, and renewing its token would not help. */
+export class NumbersNotAllowed extends Error {}
+
+/** The posts of an account with their numbers, and in words what they are put in order by. */
+export interface BestPosts {
+  by: string;
+  posts(channel: ChannelRef): Promise<RankedPost[]>;
+}
+
 export interface PublishAdapter {
   /** Postiz provider identifier, e.g. "bluesky" */
   readonly platform: string;
@@ -99,8 +125,12 @@ export interface PublishAdapter {
   readonly mediaFormats?: readonly FormatId[];
   readonly posting?: PostingScreen;
   readonly collaborators?: PostCollaborators;
-  /** the latest posts of the account, where the platform lists them (D-209) */
-  readonly recent?: (channel: ChannelRef) => Promise<OwnPost[]>;
+  /** the latest posts of the account, where the platform lists them (D-209); with `renew` false a refused login is left as it is */
+  readonly recent?: (channel: ChannelRef, renew?: boolean) => Promise<OwnPost[]>;
+  /** how long a list of posts is kept, where all accounts share one quota at the platform */
+  readonly keepPostsMs?: number;
+  /** the same with the numbers the platform gives for each (D-228) */
+  readonly best?: BestPosts;
   /** the kinds of account the platform's connection lets in, when it lets in only some: then nobody has to be asked (D-200) */
   readonly accountTypes?: readonly string[];
   /**

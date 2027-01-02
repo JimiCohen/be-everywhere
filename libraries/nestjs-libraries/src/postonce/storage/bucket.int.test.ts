@@ -14,7 +14,7 @@ const MP4 = Buffer.concat([Buffer.from('000000186674797069736f6d0000020069736f6d
 
 const call = async (upload: any, endpointName: string, body: unknown) => {
   const res = { code: 0, body: undefined as any, status: (code: number) => ((res.code = code), res), json: (json: unknown) => ((res.body = json), res) };
-  const given = await upload(endpointName, { body }, res);
+  const given = await upload(endpointName, { body, org: { id: 'o' } }, res);
   return { code: res.code, body: res.body, given };
 };
 
@@ -28,7 +28,7 @@ describe.skipIf(!endpoint || !shown)('D-215 the bucket, against a local stand-in
   const look = async (url: string) => Buffer.from(await (await fetch(url)).arrayBuffer());
 
   beforeAll(async () => {
-    const env = { STORAGE_PROVIDER: 'cloudflare', STORAGE_ENDPOINT: endpoint!, AWS_ACCESS_KEY_ID: 'test', AWS_SECRET_ACCESS_KEY: 'testtest', BUCKET_NAME: 'media', CLOUDFLARE_BUCKET_URL: shown! };
+    const env = { JWT_SECRET: 'a-test-secret', STORAGE_PROVIDER: 'cloudflare', STORAGE_ENDPOINT: endpoint!, AWS_ACCESS_KEY_ID: 'test', AWS_SECRET_ACCESS_KEY: 'testtest', BUCKET_NAME: 'media', CLOUDFLARE_BUCKET_URL: shown! };
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     const { UploadFactory } = await load('../../upload/upload.factory');
     ({ default: upload } = await load('../../upload/r2.uploader'));
@@ -55,7 +55,7 @@ describe.skipIf(!endpoint || !shown)('D-215 the bucket, against a local stand-in
   }, 60000);
 
   it('D-215 a video sent straight from the browser, in two parts, ends at our public address', async () => {
-    const { body: made } = await call(upload, 'create-multipart-upload', { file: { name: 'clip.mp4' }, fileHash: 'x' });
+    const { body: made } = await call(upload, 'create-multipart-upload', { file: { name: 'clip.mp4' }, size: MP4.length, fileHash: 'x' });
     const parts = [MP4.subarray(0, 5 * 1024 * 1024), MP4.subarray(5 * 1024 * 1024)];
     const sent = [];
     for (const [at, part] of parts.entries()) {
@@ -70,8 +70,31 @@ describe.skipIf(!endpoint || !shown)('D-215 the bucket, against a local stand-in
     expect((await look(given.Location)).equals(MP4)).toBe(true);
   }, 60000);
 
+  it('D-230 the bucket refuses a part that is longer or shorter than announced, and lists and removes what is not finished', async () => {
+    const { body: made } = await call(upload, 'create-multipart-upload', { file: { name: 'clip.mp4' }, size: 11, fileHash: 'x' });
+    const { body } = await call(upload, 'sign-part', { ...made, partNumber: '1' });
+    for (const text of ['much too long a part', 'short']) expect((await fetch(body.url, { method: 'PUT', body: text })).status).toBe(403);
+    const { openUploads, abortUpload } = await load('../../upload/r2.uploader');
+    const open = (await openUploads()).find((u: { key: string }) => u.key === made.key);
+    expect(open).toMatchObject({ uploadId: made.uploadId, startedAt: expect.any(Date) });
+    await abortUpload(made.key, made.uploadId);
+    expect((await openUploads()).filter((u: { key: string }) => u.key === made.key)).toEqual([]);
+  }, 60000);
+
+  it('D-232 the operator check says so too and leaves nothing, and the files of a time are listed', async () => {
+    const { DirectUploadService } = await load('./direct-upload.service');
+    const lines: string[] = [];
+    expect(await new DirectUploadService({}, {}).checkLength((line: string) => lines.push(line))).toBe(true);
+    expect(lines.at(-1)).toBe('The made-up upload is removed. No file was made.');
+    const { path } = await storage.uploadFile({ buffer: PNG, mimetype: 'image/png', size: PNG.length });
+    const { filesSince } = await load('../../upload/r2.uploader');
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+    expect(await filesSince(at(-5), at(5))).toContain(path);
+    expect(await filesSince(at(5), at(9))).toEqual([]);
+  }, 60000);
+
   it('D-215 a file that is not what it says is refused and not kept', async () => {
-    const { body: made } = await call(upload, 'create-multipart-upload', { file: { name: 'clip.mp4' }, fileHash: 'x' });
+    const { body: made } = await call(upload, 'create-multipart-upload', { file: { name: 'clip.mp4' }, size: 11, fileHash: 'x' });
     const { body } = await call(upload, 'sign-part', { ...made, partNumber: '1' });
     const res = await fetch(body.url, { method: 'PUT', body: 'not a video' });
     const { code } = await call(upload, 'complete-multipart-upload', { ...made, parts: [{ PartNumber: 1, ETag: res.headers.get('etag') }] });

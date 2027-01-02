@@ -19,6 +19,8 @@ export interface ScheduleChannelItem {
   posting: boolean;
   /** the platform lists the posts of the account (D-209) */
   ownPosts: boolean;
+  /** and their numbers (D-228) */
+  bestPosts: boolean;
 }
 
 export interface Fold {
@@ -79,6 +81,57 @@ export interface ScheduledItem {
   retry: 'automatic' | 'now' | null;
   /** an earlier try reached the platform or may have, whatever happens now */
   mayBeLive: boolean;
+  /** nobody has begun to send it, so it can still be changed (D-226) */
+  canChange: boolean;
+}
+
+export interface PickedFile {
+  id: string;
+  path: string;
+}
+
+/** A waiting post as it was written, opened to be changed (D-226). */
+export interface PostContent {
+  integrationId: string;
+  localTime: string | null;
+  timeZone: string | null;
+  caption: string;
+  locked: boolean;
+  settings: Record<string, unknown> | null;
+  media: PickedFile[];
+  /** a file or a choice of it is not on file any more */
+  incomplete: boolean;
+}
+
+/** A post that is written and not scheduled (D-226). */
+export interface SavedDraft {
+  id: string;
+  /** when it was last saved */
+  savedAt: string;
+  masterCaption: string;
+  localTime: string;
+  timeZone: string;
+  media: PickedFile[];
+  missingFiles: number;
+  variants: {
+    integrationId: string;
+    name: string;
+    platformName: string;
+    connected: boolean;
+    caption: string;
+    settings: Record<string, unknown> | null;
+    locked: boolean;
+  }[];
+}
+
+/** One row of a table of posts, as the server read it (D-226). */
+export interface TableRow {
+  row: number;
+  when: string;
+  channels: string[];
+  caption: string;
+  errors: string[];
+  notes: string[];
 }
 
 /** As the server passes on the platform's answer about one invitation. */
@@ -297,6 +350,15 @@ export function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
+/** A table to start from, with the person's own first channel that takes text. */
+export function exampleTable(channels: ScheduleChannelItem[]): string {
+  const channel = channels.find((c) => c.canPublish && !c.posting) ?? channels[0];
+  const name = channel ? `${channel.platformName}: ${channel.name}` : 'Mastodon: your account';
+  const day = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const cell = (text: string) => `"${text.replace(/"/g, '""')}"`;
+  return `date,time,channel,text\r\n${day},09:30,${cell(name)},${cell('Write your text here, commas included.')}\r\n`;
+}
+
 /** The next full hour in `timeZone`, as the wall-clock value a datetime-local input takes. */
 export function defaultLocalTime(now: Date, timeZone: string): string {
   const next = new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000 + 3_600_000);
@@ -321,13 +383,14 @@ export function buildRequest(
   drafts: Record<string, Draft>,
   localTime: string,
   timeZone: string,
-  master: { masterCaption: string; mediaIds: string[] }
+  master: { masterCaption: string; mediaIds: string[]; draftId?: string; draftSeen?: string }
 ) {
   return {
     localTime,
     timeZone,
     masterCaption: master.masterCaption,
     mediaIds: master.mediaIds,
+    ...(master.draftId ? { draftId: master.draftId, draftSeen: master.draftSeen } : {}),
     variants: Object.entries(drafts)
       .filter(([, d]) => d.selected)
       .map(([integrationId, d]) => ({
@@ -339,6 +402,45 @@ export function buildRequest(
         locked: d.locked,
       })),
   };
+}
+
+/** The body that saves a draft: what is typed, without a yes or an approval, which are given when it is scheduled (D-226). */
+export const draftRequest = (drafts: Record<string, Draft>, localTime: string, timeZone: string, master: { masterCaption: string; mediaIds: string[]; seen?: string }) => ({
+  localTime,
+  timeZone,
+  ...master,
+  variants: Object.entries(drafts)
+    .filter(([, d]) => d.selected)
+    .map(([integrationId, d]) => ({ integrationId, caption: d.caption, ...(d.settings ? { settings: d.settings } : {}), locked: d.locked })),
+});
+
+/** The versions of a saved draft as the screen edits them; a channel that is not connected any more is left out, and `openedNote` says so. */
+export const draftsOf = (saved: SavedDraft): Record<string, Draft> =>
+  Object.fromEntries(
+    saved.variants
+      .filter((v) => v.connected)
+      .map((v) => [v.integrationId, { ...emptyDraft(), selected: true, caption: v.caption, locked: v.locked, ...(v.settings ? { settings: v.settings } : {}) }])
+  );
+
+/** What is missing from a draft that is opened, or null. */
+export function openedNote(saved: SavedDraft): string | null {
+  const gone = saved.variants.filter((v) => !v.connected).map((v) => `${v.platformName} · ${v.name}`);
+  const notes = [
+    ...(gone.length ? [`Not connected any more, so left out: ${gone.join(', ')}.`] : []),
+    ...(saved.missingFiles ? [`${saved.missingFiles === 1 ? 'A file' : `${saved.missingFiles} files`} of this draft ${saved.missingFiles === 1 ? 'is' : 'are'} not in your library any more.`] : []),
+  ];
+  return notes.length ? notes.join(' ') : null;
+}
+
+/** Why a draft has to be opened before it can be scheduled, or null when its text can be approved in the list (D-226). */
+export function openFirst(saved: SavedDraft, plan: SchedulePlan | undefined): string | null {
+  const note = openedNote(saved);
+  if (note) return `${note} Open it to fix that.`;
+  if (!saved.variants.length) return 'Pick a channel for it first. Open it to do that.';
+  if (saved.media.length) return 'It has pictures or a video. Open it to see them before you approve.';
+  if (!plan) return null;
+  if (plan.variants.some((v) => v.unconfirmed.length)) return 'It asks you a question first. Open it, press Check and answer there.';
+  return plan.ok ? null : 'Open it to fix that.';
 }
 
 export const totalUsd = (plan: SchedulePlan | null) =>

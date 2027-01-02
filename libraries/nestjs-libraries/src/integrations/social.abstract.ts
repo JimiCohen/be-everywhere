@@ -636,7 +636,9 @@ export abstract class SocialAbstract {
         identifier,
         json,
         '{}',
-        handleError?.value || 'Unknown Error'
+        handleError?.value || 'Unknown Error',
+        // PostOnce (D-227): a server that is down did not refuse the file
+        status === 429 || status >= 500 ? status : undefined
       );
     }
   }

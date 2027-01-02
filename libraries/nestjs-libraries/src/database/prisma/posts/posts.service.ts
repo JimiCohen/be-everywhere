@@ -1345,7 +1345,7 @@ export class PostsService {
   ) {
     if (await this._postRepository.countOfSchedule(orgId, { ids, groups })) {
       throw new ConflictException(
-        'This post was made in Schedule and cannot be changed here. To change it, cancel it in Schedule and write it again.'
+        'This post was made in Schedule and cannot be changed here. While it waits, change it in Schedule. After that, write it again there.'
       );
     }
   }

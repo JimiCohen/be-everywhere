@@ -8,7 +8,7 @@ import { WorkspaceLimitsRepository } from './workspace-limits.repository';
 @Injectable()
 export class WorkspaceLimitsService {
   /** Uploads running now, for the workspaces with a quota of files. */
-  private _running = new Map<string, number>();
+  private _running = new Map<string, { bytes: number }[]>();
 
   constructor(private _repository: WorkspaceLimitsRepository) {}
 
@@ -39,28 +39,42 @@ export class WorkspaceLimitsService {
     return { versions: limits.versions - stored.versions, bytes: limits.storage - stored.bytes };
   }
 
-  /** D-208: takes a place in the quota for an upload that starts now, so uploads at the same moment cannot pass it together. The caller gives it back. */
-  async startUpload(organizationId: string): Promise<() => void> {
-    const running = this._running.get(organizationId) ?? 0;
-    this._running.set(organizationId, running + 1);
-    let open = true;
+  /**
+   * D-208: takes a place in the quota for an upload that starts now, so uploads at the same moment cannot pass it together.
+   * The caller gives it back. Without `announced`, its size is known only at the end, so it counts as the largest file
+   * allowed. `others` gives the sizes of uploads that are open elsewhere (D-230), and is asked after the place is taken.
+   */
+  async startUpload(organizationId: string, announced?: number, others?: () => Promise<number[]>): Promise<() => void> {
+    const limits = limitsFor(organizationId, process.env);
+    const before = this._running.get(organizationId) ?? [];
+    const place = { bytes: announced ?? limits?.fileSize ?? 0 };
+    this._running.set(organizationId, [...before, place]);
     const done = () => {
-      if (!open) return;
-      open = false;
-      const left = (this._running.get(organizationId) ?? 1) - 1;
-      if (left) this._running.set(organizationId, left);
+      const left = (this._running.get(organizationId) ?? []).filter((p) => p !== place);
+      if (left.length) this._running.set(organizationId, left);
       else this._running.delete(organizationId);
     };
     try {
-      await this.mayUpload(organizationId, running);
-      const { fileSize, storage } = limitsFor(organizationId, process.env) ?? {};
-      // the size is known only at the end, so every upload that runs counts as the largest one allowed
-      if (fileSize && storage && (await this._repository.stored(organizationId)).bytes + (running + 1) * fileSize > storage) throw new HttpException(STORAGE_FULL, 403);
+      this.uploadsOn(organizationId);
+      const open = [...before.map((p) => p.bytes), ...(limits?.files !== undefined && others ? await others() : [])];
+      await this.mayUpload(organizationId, open.length);
+      const taken = open.reduce((all, bytes) => all + bytes, place.bytes);
+      if (limits?.fileSize && limits.storage && (await this._repository.stored(organizationId)).bytes + taken > limits.storage) throw new HttpException(STORAGE_FULL, 403);
     } catch (err) {
       done();
       throw err;
     }
     return done;
+  }
+
+  /** D-232: true when this workspace has a quota, so its uploads are counted. */
+  hasQuota(organizationId: string): boolean {
+    return limitsFor(organizationId, process.env)?.files !== undefined;
+  }
+
+  /** D-232: true while an upload of this workspace is running. */
+  isUploading(organizationId: string): boolean {
+    return this._running.has(organizationId);
   }
 
   /** D-208: the sentence for a time after a review workspace's last day, or null. */

@@ -13,7 +13,7 @@ async function bootstrap() {
     await app.close();
     // PostOnce (D-168): the Redis and Temporal connections stay open, and the
     // command would never return
-    process.exit(0);
+    process.exit(process.exitCode ?? 0);
   } catch (error) {
     console.error(error);
     await app.close();

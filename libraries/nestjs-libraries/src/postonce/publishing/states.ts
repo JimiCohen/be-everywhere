@@ -47,6 +47,12 @@ export const TERMINAL_STATES: readonly TargetState[] = TARGET_STATES.filter(
 /** States the reconciler may claim from. */
 export const CLAIMABLE_STATES: readonly TargetState[] = ['scheduled', 'preflight_passed'];
 
+/** Being sent, or taken by the platform and not out yet. */
+export const ON_ITS_WAY: readonly TargetState[] = ['publishing', 'processing'];
+
+/** The post is at the platform. */
+export const WENT_OUT: readonly TargetState[] = ['published', 'verified', 'done_manually'];
+
 /** States the Failure centre lists. */
 export const FAILURE_STATES: readonly TargetState[] = ['failed', 'needs_attention'];
 

@@ -11,6 +11,7 @@ import { InvitationLinks } from './tasks/invitation.links';
 import { ReviewAccount } from './tasks/review.account';
 import { ResetLink } from './tasks/reset.link';
 import { MoveFiles } from './tasks/move.files';
+import { CheckUploadLength } from './tasks/check.upload.length';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.m
     ResetLink,
     ReviewAccount,
     MoveFiles,
+    CheckUploadLength,
   ],
   get exports() {
     return [...this.imports, ...this.providers];
