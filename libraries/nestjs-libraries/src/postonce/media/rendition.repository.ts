@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { NO_REMAKE } from '../account/workspace-limits';
 
 export interface RenditionKey {
   mediaId: string;
@@ -60,7 +61,8 @@ export class RenditionRepository {
     organizationId: string,
     key: RenditionKey,
     extra: { requestKey: string; edit?: unknown; burnedCaptions?: boolean },
-    opts: { replace?: boolean } = {},
+    /** `once`: a finished version is never made again (a workspace with a quota, D-208) */
+    opts: { replace?: boolean; once?: boolean } = {},
   ): Promise<RenditionClaim | { id: string; existing: NonNullable<Awaited<ReturnType<RenditionRepository['find']>>> }> {
     const media = await this._media.model.media.findFirst({
       where: { id: key.mediaId, organizationId, deletedAt: null },
@@ -90,6 +92,10 @@ export class RenditionRepository {
     }
     const finished = found.status === 'completed' && !!found.publicUrl;
     if (finished && !opts.replace && found.requestKey === extra.requestKey) return { id: found.id, existing: found };
+    if (finished && opts.once) {
+      await this._rendition.model.rendition.updateMany({ where: { id: found.id, organizationId }, data: { error: NO_REMAKE } });
+      throw new Error(NO_REMAKE);
+    }
     if (found.status === 'running' && Date.now() - found.updatedAt.getTime() < RENDITION_LEASE_MS) throw new Error(BUSY);
     // claim only if nobody changed the row since it was read
     const claimed = await this._rendition.model.rendition.updateMany({

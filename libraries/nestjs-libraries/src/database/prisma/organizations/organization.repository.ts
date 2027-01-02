@@ -1,3 +1,7 @@
+import {
+  isReviewWorkspace,
+  REVIEW_PREFIX,
+} from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Role, ShortLinkPreference, SubscriptionTier } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
@@ -463,10 +467,20 @@ export class OrganizationRepository {
 
     // PostOnce (D-194): nobody joins a suspended workspace, and the owner of
     // one joins no other
+    // PostOnce (D-208): the same for a platform reviewer's workspace
+    if (isReviewWorkspace(orgId)) {
+      return false;
+    }
+
     const suspended = await this._userOrg.model.userOrganization.findFirst({
       where: {
         OR: [{ organizationId: orgId }, { userId, role: 'SUPERADMIN' }],
-        organization: { suspendedAt: { not: null } },
+        organization: {
+          OR: [
+            { suspendedAt: { not: null } },
+            { id: { startsWith: REVIEW_PREFIX } },
+          ],
+        },
       },
       select: { id: true },
     });

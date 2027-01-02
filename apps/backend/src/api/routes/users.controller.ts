@@ -1,3 +1,4 @@
+import { reviewOnly } from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import {
   Body,
@@ -315,7 +316,8 @@ export class UsersController {
 
   @Get('/organizations')
   async getOrgs(@GetUserFromRequest() user: User) {
-    return (await this._orgService.getOrgsByUserId(user.id))
+    // PostOnce (D-208): a reviewer sees no other workspace
+    return reviewOnly(await this._orgService.getOrgsByUserId(user.id))
       .filter((f) => !f.users[0].disabled)
       .map((p) => ({
         id: p.id,

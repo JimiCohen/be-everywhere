@@ -295,6 +295,29 @@ describe('TikTok publisher, against a stand-in TikTok', () => {
       expect(s.store.alerts).toHaveLength(0);
     });
 
+    it('AR-3.4 a 5xx after the last bytes and a token that is really dead: the person gets the reconnect button, and Retry finds the video', async () => {
+      const s = await setup({ settings: PUBLIC, audited: true });
+      s.refresh.mockResolvedValue(false as never);
+      s.tiktok.afterUpload = 'gateway_error';
+      const send = s.tiktok.fetch;
+      vi.stubGlobal('fetch', async (...args: Parameters<typeof send>) => {
+        const answer = await send(...args);
+        if (args[1]?.method === 'PUT') s.tiktok.token = 'tt-token-2';
+        return answer;
+      });
+      await s.h.tick();
+      s.clock.advance(31 * 60_000);
+      await s.h.tick();
+      expect(s.target().state).toBe('needs_attention');
+      expect(s.store.alerts.at(-1)!.payload.actions.map((a) => a.kind)).toContain('reconnect');
+      s.row.token = 'tt-token-2';
+      await s.h.engine.retry('org_1', 't1', 'user:u1');
+      await s.h.tick();
+      await s.h.tick();
+      expect(s.tiktok.inits()).toBe(1);
+      expect(s.target().state).toBe('verified');
+    });
+
     it('AR-2.13 the worker dies after the upload: the owner is asked, and a retry does not send it again', async () => {
       const s = await setup();
       s.tiktok.afterUpload = 'hang';

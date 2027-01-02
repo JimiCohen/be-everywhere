@@ -25,7 +25,7 @@ export const WrittenInSchedule: FC = () => {
         <div>Write it once there and each platform gets its own version.</div>
         <div className="flex gap-[12px] justify-center">
           <Button onClick={open}>Open Schedule</Button>
-          <Button secondary={true} onClick={close}>
+          <Button secondary={true} className="border border-textItemBlur" onClick={close}>
             Close
           </Button>
         </div>

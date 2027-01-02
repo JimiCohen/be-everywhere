@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { approvalHash, approvedContentOf } from '../publishing/approval';
 import { getProfile } from '../profiles';
 import type { MediaRow } from './media.pick';
+import { filesOff } from './media.pick';
 import { planSchedule, POST_IMAGE, POST_SETTINGS, type PlanContext, type ScheduleChannel, type ScheduleInput } from './schedule.plan';
 
 const now = new Date('2026-12-16T10:00:00Z');
@@ -233,6 +234,19 @@ describe('D-182 a post with a finished video', () => {
     expect(refused([clip({}, { status: 'running' })])).toMatch(/Make the TikTok version of your media first/);
     expect(refused([clip({ renditions: [] })])).toMatch(/Make the TikTok version of your media first/);
     expect(refused([])).toMatch(/One of the media files is not in your library/);
+  });
+
+  it('D-210 where files cannot be sent from here, that is said, not "make the version first"', () => {
+    const off = filesOff({ STORAGE_PROVIDER: 'local', FLY_PROCESS_GROUP: 'web' });
+    const said = ['tiktok account: Pictures and video cannot be sent from Schedule yet.'];
+    expect(planSchedule(post(), all, { ...tt, filesOff: off }).problems).toEqual(said);
+    expect(planSchedule({ ...post(), mediaIds: [] }, all, { ...tt, media: [], filesOff: off }).problems).toEqual(said);
+  });
+
+  it('D-210 a bucket, or one machine for everything, can send files', () => {
+    expect(filesOff({ STORAGE_PROVIDER: 'cloudflare', FLY_PROCESS_GROUP: 'web' })).toBeNull();
+    expect(filesOff({ STORAGE_PROVIDER: 'local' })).toBeNull();
+    expect(filesOff({ FLY_PROCESS_GROUP: 'worker' })).toMatch(/cannot be sent from Schedule yet/);
   });
 
   it('TT-1 two videos in one post are refused', () => {

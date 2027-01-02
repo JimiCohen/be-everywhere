@@ -15,7 +15,10 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
+import {
+  Stores,
+  WorkspaceUploadsGuard,
+} from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization } from '@prisma/client';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
@@ -125,6 +128,7 @@ export class MediaController {
   }
 
   @UseGuards(WorkspaceUploadsGuard)
+  @Stores('measured')
   @Post('/upload-server')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadServer(
@@ -138,7 +142,8 @@ export class MediaController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      file.size
     );
   }
 
@@ -183,6 +188,7 @@ export class MediaController {
   }
 
   @UseGuards(WorkspaceUploadsGuard)
+  @Stores('measured')
   @Post('/upload-simple')
   @UseInterceptors(FileInterceptor('file', streamUploadOptions()))
   async uploadSimple(
@@ -196,7 +202,12 @@ export class MediaController {
     }
 
     if (preventSave === 'true') {
-      await this._mediaService.saveHiddenFile(org.id, file.filename, file.path);
+      await this._mediaService.saveHiddenFile(
+        org.id,
+        file.filename,
+        file.path,
+        file.size
+      );
       return { path: file.path };
     }
 
@@ -204,7 +215,8 @@ export class MediaController {
       org.id,
       file.filename,
       file.path,
-      file.originalname
+      file.originalname,
+      file.size
     );
 
     // the AI images the design editor generated and kept in this design

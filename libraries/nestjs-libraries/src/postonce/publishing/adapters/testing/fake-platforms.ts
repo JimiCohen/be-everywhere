@@ -3,6 +3,7 @@
  * each platform's read endpoints, and a fake upstream gateway that "posts" into
  * the same in-memory platforms. Never imported by production code.
  */
+import twitterText from 'twitter-text';
 import type { PublishRequest } from '../../adapter';
 import type { AccountRef, Http, PublishSource, UpstreamGateway } from '../upstream.adapter';
 import type { XReader } from '../x.checks';
@@ -140,19 +141,37 @@ export class FakeGateway implements UpstreamGateway {
   }
 }
 
+const UNAUTHORIZED = { status: 401, body: { title: 'Unauthorized', type: 'about:blank', status: 401, detail: 'Unauthorized' } };
+
 /** X reads backed by a FakePlatform, in the GET /2/users/:id/tweets and /2/tweets/:id shapes */
 export class FakeXReader implements XReader {
   readonly calls: string[] = [];
   status = 200;
   nextToken?: string;
+  /** the token X takes; without it any */
+  token?: () => string;
+  /** an address X takes for a link and our list of endings does not have */
+  alsoLinks?: RegExp;
   constructor(private readonly platform: FakePlatform) {}
+
+  private refuses(a: AccountRef) {
+    return !!this.token && a.token !== `oauth2:${this.token()}`;
+  }
+
+  /** X puts a t.co address in place of every link, also of a bare domain, and escapes &, < and > */
+  private shown(text: string) {
+    const links = twitterText.extractUrlsWithIndices(text).reverse();
+    const wrapped = links.reduce((t, { indices: [from, to] }) => `${t.slice(0, from)}https://t.co/AbC123xyz${t.slice(to)}`, text);
+    return (this.alsoLinks ? wrapped.replace(this.alsoLinks, 'https://t.co/AbC123xyz') : wrapped).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
 
   async timeline(_a: AccountRef, startTime: Date, max: number) {
     this.calls.push(`timeline since ${startTime.toISOString()} max ${max}`);
+    if (this.refuses(_a)) return UNAUTHORIZED;
     if (this.status !== 200) return { status: this.status, body: { title: 'Too Many Requests', detail: 'Too Many Requests', type: 'about:blank', status: this.status } };
     const data = this.platform.posts
       .filter((p) => Date.parse(p.createdAt) >= startTime.getTime())
-      .map((p) => ({ id: p.id, text: p.text.replace(/https?:\/\/\S+/g, 'https://t.co/AbC123xyz').replace(/&/g, '&amp;'), edit_history_tweet_ids: [p.id] }));
+      .map((p) => ({ id: p.id, text: this.shown(p.text), edit_history_tweet_ids: [p.id] }));
     return {
       status: 200,
       body: data.length
@@ -163,6 +182,7 @@ export class FakeXReader implements XReader {
 
   async tweet(_a: AccountRef, id: string) {
     this.calls.push(`tweet ${id}`);
+    if (this.refuses(_a)) return UNAUTHORIZED;
     const p = this.platform.posts.find((x) => x.id === id);
     if (!p) return { status: 200, body: { errors: [{ value: id, detail: `Could not find tweet with id: [${id}].`, title: 'Not Found Error', resource_type: 'tweet', parameter: 'id', resource_id: id, type: 'https://api.twitter.com/2/problems/resource-not-found' }] } };
     return { status: 200, body: { data: { id: p.id, text: p.text, edit_history_tweet_ids: [p.id] } } };

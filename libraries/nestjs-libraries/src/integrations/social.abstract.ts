@@ -66,7 +66,14 @@ export function truncateForTemporal(value: any, max: number): string {
 }
 
 export class RefreshToken extends ApplicationFailure {
-  constructor(identifier: string, json: string, body: BodyInit, message = '') {
+  constructor(
+    identifier: string,
+    json: string,
+    body: BodyInit,
+    message = '',
+    // PostOnce (D-205): as on BadBody
+    status?: number
+  ) {
     super(
       truncateForTemporal(message, MAX_FAILURE_MESSAGE),
       'refresh_token',
@@ -76,6 +83,7 @@ export class RefreshToken extends ApplicationFailure {
           identifier,
           json: truncateForTemporal(json, MAX_FAILURE_FIELD),
           body: truncateForTemporal(body, MAX_FAILURE_FIELD),
+          ...(status ? { status } : {}),
         },
       ]
     );
@@ -87,7 +95,14 @@ export class RefreshToken extends ApplicationFailure {
 // user cap): the channel must be disconnected so the user re-connects it,
 // possibly through another provider (see MIGRATE_PROVIDERS).
 export class Disconnect extends ApplicationFailure {
-  constructor(identifier: string, json: string, body: BodyInit, message = '') {
+  constructor(
+    identifier: string,
+    json: string,
+    body: BodyInit,
+    message = '',
+    // PostOnce (D-205): as on BadBody
+    status?: number
+  ) {
     super(
       truncateForTemporal(message, MAX_FAILURE_MESSAGE),
       'disconnect',
@@ -97,6 +112,7 @@ export class Disconnect extends ApplicationFailure {
           identifier,
           json: truncateForTemporal(json, MAX_FAILURE_FIELD),
           body: truncateForTemporal(body, MAX_FAILURE_FIELD),
+          ...(status ? { status } : {}),
         },
       ]
     );
@@ -138,12 +154,20 @@ export function rangeReadFailure(response: {
 }
 
 export class BadBody extends ApplicationFailure {
-  constructor(identifier: string, json: string, body: BodyInit, message = '') {
+  constructor(
+    identifier: string,
+    json: string,
+    body: BodyInit,
+    message = '',
+    // PostOnce (D-205): the HTTP status, known for the call that publishes
+    status?: number
+  ) {
     super(truncateForTemporal(message, MAX_FAILURE_MESSAGE), 'bad_body', true, [
       {
         identifier,
         json: truncateForTemporal(json, MAX_FAILURE_FIELD),
         body: truncateForTemporal(body, MAX_FAILURE_FIELD),
+        ...(status ? { status } : {}),
       },
     ]);
   }
@@ -671,7 +695,10 @@ export abstract class SocialAbstract {
     ignoreConcurrency = false,
     message = '',
     // PostOnce: no repeats, see fetchOnce
-    once = false
+    once = false,
+    // PostOnce: the failure carries its HTTP status, see fetchPublish. A number is the server error
+    // an earlier try got: it stays with the failure, whatever the repeat is answered
+    withStatus: boolean | number = once
   ): Promise<Response> {
     // A platform that accepts the connection and then goes silent leaves the
     // activity with nothing logged until startToCloseTimeout. Record the call
@@ -696,10 +723,21 @@ export abstract class SocialAbstract {
       json = '{}';
     }
 
+    const status = withStatus
+      ? Math.max(request.status, Number(withStatus))
+      : undefined;
+    const carried = status && status >= 500 ? status : withStatus;
+
     if (totalRetries > 2) {
       // Include the platform's actual response body so the failure is
       // diagnosable, instead of an empty '{}'.
-      throw new BadBody(identifier, json, options.body || '{}', message);
+      throw new BadBody(
+        identifier,
+        json,
+        options.body || '{}',
+        message,
+        status
+      );
     }
 
     const handleError = this.handleErrors(json || '{}', request.status);
@@ -718,7 +756,9 @@ export abstract class SocialAbstract {
         identifier,
         totalRetries + 1,
         ignoreConcurrency,
-        handleError?.value || 'Unknown Error'
+        handleError?.value || 'Unknown Error',
+        once,
+        carried
       );
     }
 
@@ -730,7 +770,24 @@ export abstract class SocialAbstract {
         identifier,
         totalRetries + 1,
         ignoreConcurrency,
-        handleError?.value || 'Unknown Error'
+        handleError?.value || 'Unknown Error',
+        once,
+        carried
+      );
+    }
+
+    // PostOnce (D-205): the platform can have made the post before it failed,
+    // whatever else it says, a refused token included
+    if (once && request.status >= 500) {
+      const said =
+        handleError?.value ||
+        `The platform had a problem (error ${request.status})`;
+      throw new BadBody(
+        identifier,
+        json,
+        options.body!,
+        `${said.replace(/[.\s]+$/, '')}. The post may be live all the same, so look there before you post again.`,
+        request.status
       );
     }
 
@@ -739,7 +796,8 @@ export abstract class SocialAbstract {
         identifier,
         json,
         options.body!,
-        handleError?.value
+        handleError?.value,
+        status
       );
     }
 
@@ -752,17 +810,8 @@ export abstract class SocialAbstract {
         identifier,
         json,
         options.body!,
-        handleError?.value
-      );
-    }
-
-    // PostOnce (D-205): the platform can have made the post before it failed
-    if (once && request.status >= 500) {
-      throw new BadBody(
-        identifier,
-        json,
-        options.body!,
-        `The platform had a problem (error ${request.status}). The post may be live all the same, so look there before you post again.`
+        handleError?.value,
+        status
       );
     }
 
@@ -770,7 +819,8 @@ export abstract class SocialAbstract {
       identifier,
       json,
       options.body!,
-      handleError?.value || 'Unknown Error'
+      handleError?.value || 'Unknown Error',
+      status
     );
   }
 
@@ -779,6 +829,14 @@ export abstract class SocialAbstract {
   // that would be a second post. The error is read the same way, only the repeat is left out.
   protected fetchOnce(url: string, options: RequestInit, identifier: string) {
     return this.fetch(url, options, identifier, 0, false, '', true);
+  }
+
+  // PostOnce (D-205): a publishing call the platform lets repeat (Meta publishes a container once).
+  // Everything stays as with `fetch`, the words a provider looks for included; only the HTTP status
+  // goes with the failure, because after a 5xx the post can be there whatever the answer says,
+  // the answer to the repeat included.
+  protected fetchPublish(url: string, options: RequestInit) {
+    return this.fetch(url, options, '', 0, false, '', false, true);
   }
 
   checkScopes(required: string[], got: string | string[]) {

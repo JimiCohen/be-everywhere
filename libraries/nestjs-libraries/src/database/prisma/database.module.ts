@@ -64,8 +64,12 @@ import { AccountEraseService } from '@gitroom/nestjs-libraries/postonce/account/
 import { AccountEraseRepository } from '@gitroom/nestjs-libraries/postonce/account/account-erase.repository';
 import { StoredFilesService } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.service';
 import { StoredFilesRepository } from '@gitroom/nestjs-libraries/postonce/storage/stored-files.repository';
+import { MoveFilesService } from '@gitroom/nestjs-libraries/postonce/storage/move-files.service';
+import { MoveFilesRepository } from '@gitroom/nestjs-libraries/postonce/storage/move-files.repository';
 import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import { WorkspaceLimitsRepository } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.repository';
+import { ReviewAccountService } from '@gitroom/nestjs-libraries/postonce/account/review-account.service';
+import { ReviewAccountRepository } from '@gitroom/nestjs-libraries/postonce/account/review-account.repository';
 import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
 import { SuspensionRepository } from '@gitroom/nestjs-libraries/postonce/account/suspension.repository';
 
@@ -82,9 +86,13 @@ import { SuspensionRepository } from '@gitroom/nestjs-libraries/postonce/account
     AccountEraseService,
     AccountEraseRepository,
     StoredFilesService,
+    MoveFilesService,
+    MoveFilesRepository,
     StoredFilesRepository,
     WorkspaceLimitsService,
     WorkspaceLimitsRepository,
+    ReviewAccountService,
+    ReviewAccountRepository,
     SuspensionService,
     SuspensionRepository,
     OrganizationService,

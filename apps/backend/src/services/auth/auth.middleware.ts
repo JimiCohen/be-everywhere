@@ -4,6 +4,11 @@ import {
   SUSPENDED,
   usableWorkspaces,
 } from '@gitroom/nestjs-libraries/postonce/account/suspension';
+import {
+  REVIEW_CLOSED,
+  reviewClosed,
+  reviewOnly,
+} from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
@@ -166,7 +171,12 @@ export class AuthMiddleware implements NestMiddleware {
         res.status(403).json({ message: SUSPENDED });
         return;
       }
-      const organization = usableWorkspaces(memberOf);
+      // PostOnce (D-208): a reviewer's sign-in ends with their workspace
+      if (reviewClosed(memberOf, process.env)) {
+        res.status(403).json({ message: REVIEW_CLOSED });
+        return;
+      }
+      const organization = usableWorkspaces(reviewOnly(memberOf));
       const selectedOrg = orgHeader
         ? organization.find((org) => org.id === orgHeader)
         : undefined;

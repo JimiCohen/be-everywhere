@@ -73,7 +73,7 @@ export const startMcp = async (app: INestApplication) => {
     return organizationService.getOrgByApiKey(token);
   };
 
-  // PostOnce (D-196): MCP is off where the public API is off
+  // PostOnce (D-196): MCP is off where the public API is off. Every address asks this, the ones with the key in them too
   const resolveAuth = async (token: string) => {
     const organization = await resolveAnyAuth(token);
     return organization && publicApiOn(organization.id, process.env)
@@ -555,7 +555,7 @@ export const startMcp = async (app: INestApplication) => {
     }
 
     // @ts-ignore
-    req.auth = await organizationService.getOrgByApiKey(req.params.id);
+    req.auth = await resolveAuth(req.params.id);
     // @ts-ignore
     if (!req.auth) {
       res.status(400).send('Invalid API Key');
@@ -599,7 +599,7 @@ export const startMcp = async (app: INestApplication) => {
     }
 
     // @ts-ignore
-    req.auth = await organizationService.getOrgByApiKey(req.params.id);
+    req.auth = await resolveAuth(req.params.id);
     // @ts-ignore
     if (!req.auth) {
       res.status(400).send('Invalid API Key');

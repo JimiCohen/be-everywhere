@@ -636,7 +636,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     }
 
     const { id: threadId } = await (
-      await this.fetch(
+      await this.fetchPublish(
         `https://graph.threads.net/v1.0/${integration.internalId}/threads_publish?creation_id=${pendingData.containerId}&access_token=${accessToken}`,
         {
           method: 'POST',

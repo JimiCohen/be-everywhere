@@ -138,7 +138,7 @@ describe('D-194 a suspended account’s scheduled post does not go out', () => {
       ['libraries/nestjs-libraries/src/postonce/alerts/alerts.repository.ts', 'async listPending('],
     ]) {
       const source = read(file);
-      expect(source.slice(source.indexOf(method), source.indexOf(method) + 700), `${file} ${method}`).toContain('organization: { suspendedAt: null }');
+      expect(source.slice(source.indexOf(method), source.indexOf(method) + 700), `${file} ${method}`).toMatch(/organization: (\{ suspendedAt: null \}|workspaceRuns\(process\.env\))/);
     }
   });
 });
@@ -275,10 +275,10 @@ describe('D-194 the release adds two columns and nothing else', () => {
 
 describe('D-194 the public pages of a suspended workspace’s post', () => {
   it('D-194 the preview and its comments answer 404, like a post that is not there', async () => {
-    const post = { findUnique: vi.fn(async () => ({ organization: { suspendedAt: at } })) };
+    const post = { findUnique: vi.fn(async () => ({ organization: { id: 'org_1', suspendedAt: at } })) };
     const repository = new SuspensionRepository({} as never, {} as never, { model: { post } } as never, {} as never);
     expect(await repository.postIsOfSuspended('p1')).toBe(true);
-    post.findUnique.mockResolvedValueOnce({ organization: { suspendedAt: null } } as never);
+    post.findUnique.mockResolvedValueOnce({ organization: { id: 'org_1', suspendedAt: null } } as never);
     expect(await repository.postIsOfSuspended('p1')).toBe(false);
     post.findUnique.mockResolvedValueOnce(null as never);
     expect(await repository.postIsOfSuspended('gone')).toBe(false);

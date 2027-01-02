@@ -3,7 +3,7 @@ import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawRespo
 import { getProfile } from '../../profiles';
 import { collaboratorNames, collaboratorProblem } from '../../composer/collaborators';
 import type { Issue } from '../../validators/types';
-import { GRAPH, answerOf, errorOf, readMeta } from './meta';
+import { GRAPH, afterServerError, answerOf, errorOf, readMeta } from './meta';
 import { CLOCK_SKEW_MS, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -19,6 +19,8 @@ import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 const RULE = 'IG-9';
 /** Meta's answers that mean "later": its own trouble (1, 2), rate limits (4, 17, 32, 613), and media it could not fetch or finish yet. */
 const TRY_AGAIN = { codes: [1, 2, 4, 17, 32, 613], subcodes: [2207001, 2207003, 2207008, 2207027, 2207032, 2207052] };
+/** "Action is blocked": it shares code 4 with the rate limit, and trying again makes it worse. */
+const BLOCKED = 2207051;
 const RECENT = 50;
 
 /** Upstream stores the Page's token and the user's in one field. Reads use the user's, as upstream's own do. */
@@ -119,6 +121,8 @@ export function instagramChecks(http: Http): PlatformChecks {
     },
 
     failure(err: unknown): PublishFailure | null {
+      const unsure = afterServerError(err, 'Instagram', BLOCKED);
+      if (unsure) return unsure;
       const f = classifyThrown(err, 'Instagram');
       const { answered, body } = answerOf(err);
       const e = errorOf(body);
@@ -139,8 +143,7 @@ export function instagramChecks(http: Http): PlatformChecks {
       if (e?.code === 190) return classifyHttpFailure({ ...raw, httpStatus: 401 }, 'Instagram');
       const unanswered = answered && !e && !(body as { status_code?: string } | null)?.status_code;
       if (unanswered || e?.is_transient || TRY_AGAIN.codes.includes(e?.code ?? 0) || TRY_AGAIN.subcodes.includes(e?.error_subcode ?? 0)) {
-        // 2207051 is Meta's "action is blocked": it shares code 4 with the rate limit, and trying again makes it worse
-        if (e?.error_subcode === 2207051) return null;
+        if (e?.error_subcode === BLOCKED) return null;
         return { class: 'transient', mayHavePosted: true, reconnect: false, reason: 'Instagram had a problem on its side.', userHint: `${BRAND.name} checks whether Instagram got the post before it tries again.`, raw };
       }
       return null;

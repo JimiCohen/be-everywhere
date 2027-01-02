@@ -42,6 +42,29 @@ if [ "${POSTONCE_OPEN_REGISTRATION:-}" = "true" ] && [ -n "$MAIL_MISSING" ]; the
   exit 1
 fi
 
+# PostOnce (D-212): with the bucket switched on, every upload fails unless all
+# of its settings are there. The address goes in front of every file name.
+if [ "${STORAGE_PROVIDER:-local}" = "cloudflare" ]; then
+  BUCKET_MISSING=""
+  for KEY in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ACCESS_KEY CLOUDFLARE_SECRET_ACCESS_KEY CLOUDFLARE_BUCKETNAME CLOUDFLARE_BUCKET_URL CLOUDFLARE_REGION; do
+    eval "VALUE=\${$KEY:-}"
+    if [ -z "$VALUE" ]; then BUCKET_MISSING="$BUCKET_MISSING $KEY"; fi
+  done
+  if [ -n "$BUCKET_MISSING" ]; then
+    echo "Release: REFUSED. Files go to the bucket (STORAGE_PROVIDER) but its settings are not all there. Missing:$BUCKET_MISSING. Set them, then release again."
+    exit 1
+  fi
+  case "$CLOUDFLARE_BUCKET_URL" in
+    https://*/|https://*.r2.dev|https://*.r2.dev/*) BUCKET_URL_OK="" ;;
+    https://*) BUCKET_URL_OK="yes" ;;
+    *) BUCKET_URL_OK="" ;;
+  esac
+  if [ -z "$BUCKET_URL_OK" ]; then
+    echo "Release: REFUSED. CLOUDFLARE_BUCKET_URL must start with https://, end without a slash, and not be an r2.dev address, which Cloudflare limits."
+    exit 1
+  fi
+fi
+
 SCHEMA=./libraries/nestjs-libraries/src/database/prisma/schema.prisma
 SQL=$(pnpm dlx prisma@6.5.0 migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel "$SCHEMA" --script)
 

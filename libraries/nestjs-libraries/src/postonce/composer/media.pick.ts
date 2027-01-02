@@ -7,6 +7,15 @@ export type MediaRow = Awaited<ReturnType<ComposeRepository['media']>>[number];
 export type MediaPreview = { mediaId: string; kind: MediaInfo['kind']; url: string };
 export type MediaPick = { format: FormatId; info: MediaInfo[]; preview: MediaPreview[] } | { format: string; problem: string };
 
+export const FILES_OFF = 'Pictures and video cannot be sent from Schedule yet.';
+
+/**
+ * D-210: the versions are made by the worker. With local storage on Fly the files are on the web machine's
+ * disk, which the worker cannot read, so no version can be made. One machine for both, or a bucket, is fine.
+ */
+export const filesOff = (env: Record<string, string | undefined>): string | null =>
+  (env.STORAGE_PROVIDER || 'local') === 'local' && env.FLY_PROCESS_GROUP ? FILES_OFF : null;
+
 /** Used by the browser too, so this file imports nothing from the server. What a post with this media is on a platform: `has` says which formats it takes there. */
 export function formatFor(kind: MediaInfo['kind'], count: number, has: (format: FormatId) => boolean): FormatId {
   if (kind === 'video') return !has('video') && has('reel') ? 'reel' : 'video';

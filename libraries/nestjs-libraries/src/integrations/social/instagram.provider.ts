@@ -1095,7 +1095,7 @@ export class InstagramProvider
         let mediaId = '';
         try {
           ({ id: mediaId } = await (
-            await this.fetch(
+            await this.fetchPublish(
               `https://${pendingData.type}/${META_GRAPH_API_VERSION}/${igId}/media_publish?creation_id=${mediaCreationId}&access_token=${accessToken}&field=id`,
               {
                 method: 'POST',
@@ -1175,7 +1175,7 @@ export class InstagramProvider
     let mediaId: string;
     try {
       ({ id: mediaId } = await (
-        await this.fetch(
+        await this.fetchPublish(
           `https://${pendingData.type}/${META_GRAPH_API_VERSION}/${igId}/media_publish?creation_id=${creationId}&access_token=${accessToken}&field=id`,
           {
             method: 'POST',

@@ -120,9 +120,8 @@ describe('text matching', () => {
     expect(sameText('Café', 'Café')).toBe(true);
     expect(sameText('Hello', 'Hello!')).toBe(false);
   });
-  it('treats links as equal only when asked (X t.co)', () => {
+  it('two links are two texts: only the X check takes them for the same', () => {
     expect(sameText('Read https://example.com/a', 'Read https://t.co/xyz')).toBe(false);
-    expect(sameText('Read https://example.com/a', 'Read https://t.co/xyz', { ignoreUrls: true })).toBe(true);
   });
   it('turns Mastodon status HTML back into the text that was sent', () => {
     expect(htmlToText('<p>Tom &amp; Jerry</p><p>Second<br />line <a href="https://e.com"><span class="invisible">https://</span>e.com</a></p>')).toBe(

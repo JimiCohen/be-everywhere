@@ -4,7 +4,7 @@ import { Organization } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { RenditionJobsService } from '@gitroom/nestjs-libraries/postonce/media/rendition.jobs';
 import { RenditionService } from '@gitroom/nestjs-libraries/postonce/media/rendition.service';
-import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
+import { Stores, WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { BuildRenditionsDto, DocumentDto, QuoteCardDto } from '@gitroom/nestjs-libraries/dtos/postonce/media.dto';
 
 /** PostOnce media engine: renditions per platform, quote cards and document carousels. Every call is scoped to the caller's organization (AR-0.1). */
@@ -24,6 +24,7 @@ export class PostOnceMediaController {
 
   /** Starts building renditions in the background; progress shows on the rendition rows. */
   @UseGuards(WorkspaceUploadsGuard)
+  @Stores('derived')
   @Post('/:id/renditions')
   async build(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: BuildRenditionsDto) {
     return this._jobs.renditions(org.id, id, body.targets);

@@ -65,8 +65,8 @@ export type PublishResult =
 
 export type LookupResult =
   | { kind: 'found'; externalId: string; permalink?: string; raw: RawResponse }
-  /** certain = the platform can prove absence (idempotency key or a complete recent-posts list); never = it cannot say later either */
-  | { kind: 'not_found'; certain: boolean; never?: boolean; raw: RawResponse };
+  /** certain = the platform can prove absence (idempotency key or a complete recent-posts list); never = it cannot say later either; reconnect = it refused the token */
+  | { kind: 'not_found'; certain: boolean; never?: boolean; reconnect?: boolean; raw: RawResponse };
 
 export type VerifyResult =
   | { kind: 'live'; permalink: string; raw: RawResponse }
@@ -79,6 +79,16 @@ export type VerifyResult =
   | { kind: 'unverifiable'; permalink?: string; reason: string; userHint: string; raw: RawResponse }
   | { kind: 'failed'; failure: PublishFailure };
 
+/** A post that is on the account now, made here or not, as the platform lists it (D-209). */
+export interface OwnPost {
+  id: string;
+  text: string;
+  /** a picture of it at the platform; the address stops working after a while */
+  picture: string | null;
+  at: string | null;
+  permalink: string | null;
+}
+
 export interface PublishAdapter {
   /** Postiz provider identifier, e.g. "bluesky" */
   readonly platform: string;
@@ -89,6 +99,8 @@ export interface PublishAdapter {
   readonly mediaFormats?: readonly FormatId[];
   readonly posting?: PostingScreen;
   readonly collaborators?: PostCollaborators;
+  /** the latest posts of the account, where the platform lists them (D-209) */
+  readonly recent?: (channel: ChannelRef) => Promise<OwnPost[]>;
   /** the kinds of account the platform's connection lets in, when it lets in only some: then nobody has to be asked (D-200) */
   readonly accountTypes?: readonly string[];
   /**

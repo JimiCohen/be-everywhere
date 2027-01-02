@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { workspaceRuns } from '../account/review-workspace';
 import type { ConnectionFacts, HealthUpdate } from './token-plan';
 
 /**
@@ -17,7 +18,7 @@ export class ConnectionsRepository {
   /** One connection by ID, or every live social connection. */
   async listConnections(integrationId?: string): Promise<ConnectionFacts[]> {
     const rows = await this._integration.model.integration.findMany({
-      where: { ...(integrationId ? { id: integrationId } : {}), deletedAt: null, disabled: false, type: 'social', inBetweenSteps: false, organization: { suspendedAt: null } },
+      where: { ...(integrationId ? { id: integrationId } : {}), deletedAt: null, disabled: false, type: 'social', inBetweenSteps: false, organization: workspaceRuns(process.env) },
       select: {
         id: true,
         organizationId: true,

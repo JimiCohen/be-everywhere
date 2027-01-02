@@ -39,11 +39,11 @@ export const InstagramPosting: FC<PostingScreenProps> = ({ options, choices, onC
         />
       </label>
       {names.length > o.maxCollaborators ? (
-        <div className="text-red-400">
+        <div className="text-red-700 dark:text-red-400">
           Instagram takes at most {o.maxCollaborators} on a post. You named {names.length}.
         </div>
       ) : problem ? (
-        <div className="text-red-400">{problem}</div>
+        <div className="text-red-700 dark:text-red-400">{problem}</div>
       ) : names.length ? (
         <div>Will be invited: {names.map((name) => `@${name}`).join(', ')}</div>
       ) : null}

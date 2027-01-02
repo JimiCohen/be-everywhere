@@ -16,6 +16,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
+import { WorkspaceLimitsService } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits.service';
 import { OpenaiService } from '@gitroom/nestjs-libraries/openai/openai.service';
 
 const tools = !process.env.TAVILY_API_KEY
@@ -105,7 +106,8 @@ export class AgentGraphService {
   constructor(
     private _postsService: PostsService,
     private _mediaService: MediaService,
-    private _openaiService: OpenaiService
+    private _openaiService: OpenaiService,
+    private _workspaceLimits: WorkspaceLimitsService
   ) {}
   static state = () =>
     new StateGraph<WorkflowChannelsState>({
@@ -377,6 +379,11 @@ export class AgentGraphService {
   }
 
   start(orgId: string, body: GeneratorDto) {
+    // PostOnce (D-193, D-208): asked before anything is spent, the pictures are stored for the workspace
+    if (body.isPicture) {
+      this._workspaceLimits.mayStoreUnmeasured(orgId);
+    }
+
     const state = AgentGraphService.state();
     const workflow = state
       .addNode('agent', this.startCall.bind(this))

@@ -1,13 +1,15 @@
+import twitterText from 'twitter-text';
+import { stripLinks } from '@gitroom/helpers/utils/strip.links';
 import type { LookupResult, VerifyResult } from '../adapter';
 import { classifyThrown, type PublishFailure } from '../errors';
-import { CLOCK_SKEW_MS, isArmed, sameText, type AccountRef, type CheckContext, type PlatformChecks } from './upstream.adapter';
+import { CLOCK_SKEW_MS, TokenRejected, isArmed, sameText, type AccountRef, type CheckContext, type PlatformChecks } from './upstream.adapter';
 
 /**
  * X API v2. Lookup reads the account's own posts since the target was
  * scheduled (GET /2/users/:id/tweets with start_time), verification reads the
  * post by ID (GET /2/tweets/:id). Both are paid reads (profile pricingUsd.read),
- * so each is one bounded request. X wraps links in t.co, so links are compared
- * as equal. Sources: docs.x.com/x-api/users/get-posts, /posts/get-post-by-id.
+ * so each is one bounded request. X puts a t.co address in place of every link,
+ * also of a bare domain, so links are compared as equal. Sources: docs.x.com/x-api/users/get-posts, /posts/get-post-by-id.
  */
 
 /** Signed reads with the account's own token (OAuth 2 bearer or OAuth 1.0a, as upstream stores it). */
@@ -20,6 +22,27 @@ export interface XReader {
 const PAGE = 20;
 
 const MEDIA_LINK = /\s*https:\/\/t\.co\/\w+$/;
+
+/** The words the provider really sends: with this setting it takes the links out. */
+const sentText = (text: string) => (process.env.STRIP_LINKS_FROM_X_POSTS ? stripLinks(text) : text);
+
+/** Every link as the same word, found the way X finds them. */
+const linksAlike = (text: string) =>
+  twitterText
+    .extractUrlsWithIndices(text)
+    .reverse()
+    .reduce((t, { indices: [from, to] }) => `${t.slice(0, from)}URL${t.slice(to)}`, text);
+
+/**
+ * Only the letters and digits, without anything that could be a link. X's list of domain endings is newer than ours, so
+ * two texts that are the same in this form may be the same post: too little to say it is ours, enough to not send again.
+ */
+const bareWords = (text: string) =>
+  text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\S*[^\s.]\.[^\s.]\S*/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
 
 export const xPermalink = (account: AccountRef, id: string) =>
   account.profile ? `https://x.com/${account.profile}/status/${id}` : `https://x.com/i/web/status/${id}`;
@@ -51,24 +74,28 @@ export function xChecks(reader: XReader): PlatformChecks {
 
     async lookup({ account, text, since, files }: CheckContext): Promise<LookupResult> {
       const res = await reader.timeline(account, new Date(since.getTime() - CLOCK_SKEW_MS), PAGE);
+      if (res.status === 401) throw new TokenRejected('X rejected the access token');
       const raw = { httpStatus: res.status, body: res.body };
       if (res.status !== 200) return { kind: 'not_found', certain: false, raw };
       const body = res.body as { data?: { id: string; text?: string }[]; meta?: { next_token?: string } };
-      const match = (body.data ?? []).find((t) => {
-        const said = decode(t.text ?? '');
+      const sent = sentText(text);
+      const posts = (body.data ?? []).map((t) => ({ id: t.id, said: decode(t.text ?? '') }));
+      const match = posts.find(({ said }) => {
         // X ends the text of a post that has media with a link to that media: without one it is another post
         if (files?.length && !MEDIA_LINK.test(said)) return false;
-        return sameText(files?.length ? said.replace(MEDIA_LINK, '') : said, text, { ignoreUrls: true });
+        return sameText(linksAlike(files?.length ? said.replace(MEDIA_LINK, '') : said), linksAlike(sent));
       });
       // pictures without words: nothing tells two of them apart
-      if (match && !text.trim()) return { kind: 'not_found', certain: false, never: true, raw };
+      if (match && !sent.trim()) return { kind: 'not_found', certain: false, never: true, raw };
       if (match) return { kind: 'found', externalId: match.id, permalink: xPermalink(account, match.id), raw };
       // start_time bounds the list to posts made since the target was scheduled: no next page means it is complete
-      return { kind: 'not_found', certain: !body.meta?.next_token, raw };
+      const close = posts.some(({ said }) => bareWords(said) === bareWords(sent));
+      return { kind: 'not_found', certain: !close && !body.meta?.next_token, raw };
     },
 
     async verify({ account }: CheckContext, id: string): Promise<VerifyResult> {
       const res = await reader.tweet(account, id);
+      if (res.status === 401) throw new TokenRejected('X rejected the access token');
       const raw = { httpStatus: res.status, body: res.body };
       const data = (res.body as { data?: { id?: string } })?.data;
       if (res.status === 200 && data?.id === id) return { kind: 'live', permalink: xPermalink(account, id), raw };

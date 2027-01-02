@@ -8,7 +8,9 @@ import { CleanFailures } from './tasks/clean.failures';
 import { EraseAccount } from './tasks/erase.account';
 import { SuspendWorkspace } from './tasks/suspend.workspace';
 import { InvitationLinks } from './tasks/invitation.links';
+import { ReviewAccount } from './tasks/review.account';
 import { ResetLink } from './tasks/reset.link';
+import { MoveFiles } from './tasks/move.files';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 
 @Module({
@@ -24,6 +26,8 @@ import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.m
     SuspendWorkspace,
     InvitationLinks,
     ResetLink,
+    ReviewAccount,
+    MoveFiles,
   ],
   get exports() {
     return [...this.imports, ...this.providers];

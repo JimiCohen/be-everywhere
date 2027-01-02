@@ -1,3 +1,4 @@
+import { workspaceRuns } from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
@@ -691,8 +692,8 @@ export class IntegrationRepository {
         inBetweenSteps: false,
         deletedAt: null,
         refreshNeeded: false,
-        // PostOnce (D-194)
-        organization: { suspendedAt: null },
+        // PostOnce (D-194, D-208)
+        organization: workspaceRuns(process.env),
       },
     });
 

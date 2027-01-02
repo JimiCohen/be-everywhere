@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { workspaceRuns } from '../account/review-workspace';
 import type { AlertInput } from '../alerts/alerts';
 import { CLAIMABLE_STATES, FAILURE_STATES, type TargetState } from './states';
 import type { AttemptRecord, AttemptResult, PublishingStore, TargetRecord, TransitionInput } from './store';
@@ -52,13 +53,11 @@ function toRecord(row: TargetRow): TargetRecord {
 
 const json = (v: unknown) => (v === undefined || v === null ? Prisma.JsonNull : (v as Prisma.InputJsonValue));
 
-// D-194: nothing of a suspended workspace is found, claimed or sent
-const NOT_SUSPENDED = { organization: { suspendedAt: null } } as const;
-
 const dueWhere = (now: Date): Prisma.PublishTargetWhereInput => ({
   state: { in: [...CLAIMABLE_STATES] },
   OR: [{ retryAt: null, dueAt: { lte: now } }, { retryAt: { lte: now } }],
-  ...NOT_SUSPENDED,
+  // D-194, D-208: nothing of a suspended or shut workspace is found, claimed or sent
+  organization: workspaceRuns(process.env, now),
 });
 
 @Injectable()
@@ -179,7 +178,7 @@ export class PublishingRepository implements PublishingStore {
       const won = await tx.publishTarget.updateMany({
         // asked again here, the last step before the platform: a post claimed a moment before the suspension stops too.
         // If this cannot be read the write fails and nothing is sent
-        where: { id: targetId, state: 'publishing', claimedBy: claimId, callStartedAt: null, leaseExpiresAt: { gt: now }, ...NOT_SUSPENDED },
+        where: { id: targetId, state: 'publishing', claimedBy: claimId, callStartedAt: null, leaseExpiresAt: { gt: now }, organization: workspaceRuns(process.env, now) },
         data: { callStartedAt: now },
       });
       if (won.count !== 1) return false;

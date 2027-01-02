@@ -1691,14 +1691,18 @@ export class XProvider extends SocialAbstract implements SocialProvider {
       ),
     };
 
-    const tweetResponse = await this.fetch(tweetUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: this.authorization('POST', tweetUrl, accessToken),
-        'Content-Type': 'application/json',
+    const tweetResponse = await this.fetchOnce(
+      tweetUrl,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: this.authorization('POST', tweetUrl, accessToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(tweetBody),
       },
-      body: JSON.stringify(tweetBody),
-    });
+      this.identifier
+    );
     const { data } = (await tweetResponse.json()) as {
       data: { id: string };
     };

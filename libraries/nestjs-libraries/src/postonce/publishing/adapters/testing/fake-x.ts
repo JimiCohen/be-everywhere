@@ -7,6 +7,8 @@ import { FakePlatform } from './fake-platforms';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
+const textOf = (body: unknown) => (typeof body === 'string' ? body : JSON.stringify(body));
+
 export class FakeX {
   token = 'x-token-1';
   readonly platform = new FakePlatform();
@@ -19,7 +21,8 @@ export class FakeX {
   segments = 0;
   /** states a video goes through, the last one stays */
   video = ['in_progress', 'succeeded'];
-  creates: ('drop' | number)[] = [];
+  /** what the next posting calls do: the answer is lost, a status, or a status with this answer (`made`: the post was made all the same) */
+  creates: ('drop' | number | { status: number; body: unknown; made?: boolean })[] = [];
   /** the upload is refused with this status, as twitter-api-v2 reports it */
   refusesUpload = 0;
   /** the line drops during the next upload */
@@ -73,10 +76,12 @@ export class FakeX {
       this.createCalls++;
       const next = this.creates.shift();
       if (typeof next === 'number') return json(next, { title: 'Service trouble', status: next });
+      if (typeof next === 'object' && !next.made) return new Response(textOf(next.body), { status: next.status });
       this.tweets.push(body);
       // X ends the text of a post that has media with a link to that media
       const made = this.platform.create(`${body.text}${body.media ? ' https://t.co/Media12345' : ''}`, this.clock());
       if (next === 'drop') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+      if (typeof next === 'object') return new Response(textOf(next.body), { status: next.status });
       return json(201, { data: { id: made.id, text: body.text } });
     }
     return json(404, { title: 'Not Found' });

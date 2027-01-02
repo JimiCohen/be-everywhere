@@ -95,6 +95,8 @@ export interface PlanContext {
   mediaFormats?: (platform: string) => readonly FormatId[] | undefined;
   /** the kinds of account its connection lets in, when that is settled (D-200) */
   accountTypes?: (platform: string) => readonly string[] | undefined;
+  /** why no file can be sent from here now, when that is so (D-210) */
+  filesOff?: string | null;
   /** the picked media, in order, as far as the workspace has them */
   media?: MediaRow[];
   /** per channel ID: what the platform's posting screen makes of the choices (D-183) */
@@ -148,6 +150,10 @@ export function planSchedule(input: ScheduleInput, channels: ScheduleChannel[], 
     }
     if (channel.disabled) problems.push(`${channel.name} is turned off. Turn it on first.`);
     else if (channel.refreshNeeded || channel.inBetweenSteps) problems.push(`${channel.name} needs you to sign in again. Reconnect it first.`);
+    if (ctx.filesOff && (input.mediaIds?.length || !profile.formats.text)) {
+      problems.push(`${channel.name}: ${ctx.filesOff}`);
+      continue;
+    }
     if (input.mediaIds?.length && !takes.length) {
       problems.push(`${BRAND.name} cannot post pictures or video to ${channel.name} yet. Take it out of this post, or remove the media.`);
       continue;

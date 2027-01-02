@@ -1,23 +1,79 @@
 import { SUSPENDED } from '@gitroom/nestjs-libraries/postonce/account/suspension';
 import { HttpException, Injectable } from '@nestjs/common';
-import { AUTOPOST_OFF, COMPOSER_OFF, platformsFor, limitsFor, platformOff, tooManyChannels, tooManyPosts, UPLOADS_OFF } from './workspace-limits';
+import { afterReview, isReviewWorkspace, openReview, REVIEW_CLOSED, reviewClosed } from './review-workspace';
+import { AUTOPOST_OFF, COMPOSER_OFF, platformsFor, limitsFor, platformOff, tooManyChannels, tooManyFiles, tooManyPosts, STORAGE_FULL, UPLOADS_OFF } from './workspace-limits';
 import { WorkspaceLimitsRepository } from './workspace-limits.repository';
 
 /** Enforces the workspace caps on the server (D-193). The owner's workspace has none. */
 @Injectable()
 export class WorkspaceLimitsService {
+  /** Uploads running now, for the workspaces with a quota of files. */
+  private _running = new Map<string, number>();
+
   constructor(private _repository: WorkspaceLimitsRepository) {}
 
-  /** Refuses an upload where uploads are off. */
-  mayUpload(organizationId: string): void {
+  /** Refuses an upload where uploads are off or the quota of files is used up. */
+  async mayUpload(organizationId: string, running = 0): Promise<void> {
+    this.uploadsOn(organizationId);
+    const files = limitsFor(organizationId, process.env)?.files;
+    if (files !== undefined && (await this._repository.files(organizationId)) + running >= files) throw new HttpException(tooManyFiles(files), 403);
+  }
+
+  /** Refuses where uploads are off; asks nothing about the quota. */
+  uploadsOn(organizationId: string): void {
+    if (limitsFor(organizationId, process.env)?.uploads === false) throw new HttpException(UPLOADS_OFF, 403);
+  }
+
+  /** D-208: a workspace with a quota stores files only where they are measured, and has none made or fetched for it. */
+  mayStoreUnmeasured(organizationId: string): void {
+    this.uploadsOn(organizationId);
+    if (limitsFor(organizationId, process.env)?.files !== undefined) throw new HttpException(UPLOADS_OFF, 403);
+  }
+
+  /** D-208: what is left for versions of files: how many and how many bytes. Null for a workspace without a quota. */
+  async roomForVersions(organizationId: string): Promise<{ versions: number; bytes: number } | null> {
     const limits = limitsFor(organizationId, process.env);
-    if (limits && !limits.uploads) throw new HttpException(UPLOADS_OFF, 403);
+    if (!limits) return null;
+    if (limits.storage === undefined || limits.versions === undefined) return { versions: 0, bytes: 0 };
+    const stored = await this._repository.stored(organizationId);
+    return { versions: limits.versions - stored.versions, bytes: limits.storage - stored.bytes };
+  }
+
+  /** D-208: takes a place in the quota for an upload that starts now, so uploads at the same moment cannot pass it together. The caller gives it back. */
+  async startUpload(organizationId: string): Promise<() => void> {
+    const running = this._running.get(organizationId) ?? 0;
+    this._running.set(organizationId, running + 1);
+    let open = true;
+    const done = () => {
+      if (!open) return;
+      open = false;
+      const left = (this._running.get(organizationId) ?? 1) - 1;
+      if (left) this._running.set(organizationId, left);
+      else this._running.delete(organizationId);
+    };
+    try {
+      await this.mayUpload(organizationId, running);
+      const { fileSize, storage } = limitsFor(organizationId, process.env) ?? {};
+      // the size is known only at the end, so every upload that runs counts as the largest one allowed
+      if (fileSize && storage && (await this._repository.stored(organizationId)).bytes + (running + 1) * fileSize > storage) throw new HttpException(STORAGE_FULL, 403);
+    } catch (err) {
+      done();
+      throw err;
+    }
+    return done;
+  }
+
+  /** D-208: the sentence for a time after a review workspace's last day, or null. */
+  dateProblem(organizationId: string, dueAt: Date): string | null {
+    return afterReview(organizationId, dueAt, process.env);
   }
 
   /** Refuses a new channel on a platform that is off or beyond the cap. A channel the workspace already has passes, so a token renewal is never refused. */
   async mayConnect(organizationId: string, provider: string, internalId: string, displayName = provider): Promise<void> {
     // D-194: a suspended workspace stores no channel and no new token, the owner's own included
     if (await this._repository.suspended(organizationId)) throw new HttpException(SUSPENDED, 403);
+    // D-208: a review workspace that is shut renews none either
+    if (reviewClosed([{ id: organizationId }], process.env)) throw new HttpException(REVIEW_CLOSED, 403);
     const limits = limitsFor(organizationId, process.env);
     if (!limits) return;
     if (await this._repository.hasChannel(organizationId, provider, internalId)) return;
@@ -56,6 +112,7 @@ export class WorkspaceLimitsService {
   async postsProblem(organizationId: string, posts: number, now = new Date()): Promise<string | null> {
     const limits = limitsFor(organizationId, process.env);
     if (!limits) return null;
+    if (isReviewWorkspace(organizationId) && !openReview(organizationId, process.env)) return REVIEW_CLOSED;
     const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const already = await this._repository.postsScheduledSince(organizationId, dayStart);
     return already + posts > limits.postsPerDay ? tooManyPosts(limits.postsPerDay, already) : null;

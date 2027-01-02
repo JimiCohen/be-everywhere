@@ -11,7 +11,7 @@ import { PostOnceAdapters } from '../publishing/scheduler.service';
 import type { Intent, Issue } from '../validators/types';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { ComposeRepository } from './compose.repository';
-import { pickMedia, type MediaPreview } from './media.pick';
+import { filesOff, pickMedia, type MediaPreview } from './media.pick';
 import { ScheduleRepository } from './schedule.repository';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -68,7 +68,7 @@ export class ComposeService {
 
   status() {
     const ai = this._llm.available();
-    return { ai, message: ai ? '' : NO_AI };
+    return { ai, message: ai ? '' : NO_AI, filesOff: filesOff(process.env) };
   }
 
   async adapt(organizationId: string, input: ComposeInput): Promise<{ variants: ComposedVariant[] }> {
@@ -127,6 +127,11 @@ export class ComposeService {
         playbook = loadPlaybook(channel.platform);
       } catch {
         out.push(this.notWritten(base, 'text', `${BRAND.name} has no playbook for ${profile.displayName} yet, so it cannot adapt the caption. Write this version yourself.`));
+        continue;
+      }
+      const off = filesOff(process.env);
+      if (off && (ordered.length || !profile.formats.text)) {
+        out.push(this.notWritten(base, 'text', off));
         continue;
       }
       const picked = pickMedia(ordered, channel.platform, profile, this._adapters.get(channel.platform)?.mediaFormats);

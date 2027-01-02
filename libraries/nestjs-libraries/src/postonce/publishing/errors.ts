@@ -151,6 +151,15 @@ function answerWords(answer: unknown): string | null {
   return line.length > MAX_ANSWER_CHARS ? `${line.slice(0, MAX_ANSWER_CHARS)}...` : line;
 }
 
+/** What a platform said in an upstream failure, in its own words, also when it did not say it in JSON. Null for a page or for nothing. */
+export function platformWords(err: unknown): string | null {
+  const { details } = (err ?? {}) as { details?: { json?: unknown }[] };
+  const answer = platformAnswer(details);
+  if (answer && typeof answer === 'object') return answerWords(answer);
+  const text = details?.[0]?.json;
+  return typeof text === 'string' && !text.includes('<') ? answerWords({ message: text }) : null;
+}
+
 /** The HTTP status inside a platform's answer, when it is one that means "try later" (the platform was down, or asked for a pause). */
 function answerStatus(answer: unknown): number | undefined {
   const status = answer && typeof answer === 'object' ? (answer as { status?: unknown }).status : undefined;
@@ -169,7 +178,8 @@ export function classifyThrown(err: unknown, platformName: string): PublishFailu
     details?: unknown;
   };
   const raw: RawResponse = {
-    httpStatus: e.status ?? e.response?.status,
+    // a bad_body failure of the publishing call carries the status it was answered with
+    httpStatus: e.status ?? e.response?.status ?? (e.details as { status?: number }[] | undefined)?.[0]?.status,
     // Node's fetch reports network errors as "fetch failed" with the socket code on `cause`
     code: e.code ?? e.cause?.code ?? e.type,
     body: typeof e.message === 'string' ? e.message : undefined,
@@ -192,7 +202,8 @@ export function classifyThrown(err: unknown, platformName: string): PublishFailu
       // AR-2.7: the platform's answer is logged with the attempt, not only the upstream message
       const logged: RawResponse = answer === null ? raw : { ...raw, body: { message: raw.body, platform: answer } };
       // A platform that was down or asked for a pause did not reject the post: its status decides, and the post is tried again (AR-2.9).
-      const status = answerStatus(answer);
+      // The real status of a 5xx comes before what its body claims.
+      const status = raw.httpStatus !== undefined && raw.httpStatus >= 500 ? raw.httpStatus : answerStatus(answer);
       if (status !== undefined) {
         // upstream code may have tried the call more than once before it gave up, so the platform is asked before the next try
         return {

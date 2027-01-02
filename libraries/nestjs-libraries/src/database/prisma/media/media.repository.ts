@@ -11,7 +11,8 @@ export class MediaRepository {
     fileName: string,
     filePath: string,
     originalName?: string,
-    deletedAt?: Date
+    deletedAt?: Date,
+    fileSize?: number
   ) {
     return this._media.model.media.create({
       data: {
@@ -24,6 +25,7 @@ export class MediaRepository {
         path: filePath,
         originalName: originalName || null,
         deletedAt,
+        ...(fileSize ? { fileSize } : {}),
       },
       select: {
         id: true,

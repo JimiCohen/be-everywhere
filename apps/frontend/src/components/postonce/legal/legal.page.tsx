@@ -150,7 +150,7 @@ export const LegalPage: FC<{
   return (
     <PublicFrame draft={draft}>
       {draft && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-[10px] p-[16px] text-amber-400 text-[14px] leading-[1.6]">
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-[10px] p-[16px] text-amber-800 dark:text-amber-400 text-[14px] leading-[1.6]">
           <strong>Draft.</strong> This text is waiting for review by{' '}
           {BRAND.operator} and is not in force yet.
         </div>

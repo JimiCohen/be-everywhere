@@ -5,6 +5,10 @@ declare module 'twitter-text' {
     valid: boolean;
     permillage: number;
   }
-  const twitterText: { parseTweet(text: string): ParsedTweet };
+  interface FoundUrl {
+    url: string;
+    indices: [number, number];
+  }
+  const twitterText: { parseTweet(text: string): ParsedTweet; extractUrlsWithIndices(text: string): FoundUrl[] };
   export default twitterText;
 }

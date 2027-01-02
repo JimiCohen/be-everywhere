@@ -15,6 +15,7 @@ import type { Schedule } from './wall-clock';
 import { PublishingEngine } from './engine';
 import { PreflightRunner } from './preflight';
 import { PreflightChecksService } from './preflight-checks.service';
+import { afterReview } from '../account/review-workspace';
 import { PublishingRepository } from './publishing.repository';
 import { RECONCILER_RUN, schedulerHealth } from './reconciler-schedule';
 import { taskQueueFor, type PostOnceReconcileActivityResult, type PostOnceTickResult } from './workflow-args';
@@ -124,6 +125,8 @@ export class PostOnceSchedulerService {
       // no free posting time in the search window
       return null;
     }
+    // D-208: no free time before a review account's last day
+    if (afterReview(organizationId, slot.dueAt, process.env)) return null;
     const ok = await this.engine.reschedule(organizationId, targetId, slot, `user:${userId}`);
     return ok ? { localTime: slot.localTime, timeZone: slot.timeZone, dueAt: slot.dueAt.toISOString() } : null;
   }

@@ -110,7 +110,7 @@ export class MediaService {
     generatePromptFirst?: boolean
   ) {
     // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
-    this._workspaceLimits.mayUpload(org.id);
+    this._workspaceLimits.mayStoreUnmeasured(org.id);
     try {
       const generating = await this._subscriptionService.useCredit(
         org,
@@ -139,7 +139,7 @@ export class MediaService {
   // 1 GB of heap
   async uploadFromUrl(org: string, url: string, adjust?: boolean) {
     // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
-    this._workspaceLimits.mayUpload(org);
+    this._workspaceLimits.mayStoreUnmeasured(org);
     let response: globalThis.Response;
     try {
       response = await fetch(url, {
@@ -175,33 +175,42 @@ export class MediaService {
       : this.saveFile(org, uploaded.originalname, uploaded.path);
   }
 
-  saveFile(
+  async saveFile(
     org: string,
     fileName: string,
     filePath: string,
-    originalName?: string
+    originalName?: string,
+    fileSize?: number
   ) {
     // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
-    this._workspaceLimits.mayUpload(org);
+    await this._workspaceLimits.mayUpload(org);
     return this._mediaRepository.saveFile(
       org,
       fileName,
       filePath,
-      originalName
+      originalName,
+      undefined,
+      fileSize
     );
   }
 
   // PostOnce (D-176): a video cover is not shown in the library, and once it is
   // replaced nothing names it. Its own row finds it when the account is deleted
-  saveHiddenFile(org: string, fileName: string, filePath: string) {
+  async saveHiddenFile(
+    org: string,
+    fileName: string,
+    filePath: string,
+    fileSize?: number
+  ) {
     // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
-    this._workspaceLimits.mayUpload(org);
+    await this._workspaceLimits.mayUpload(org);
     return this._mediaRepository.saveFile(
       org,
       fileName,
       filePath,
       undefined,
-      new Date()
+      new Date(),
+      fileSize
     );
   }
 
@@ -575,6 +584,8 @@ export class MediaService {
   }
 
   async generateVideo(org: Organization, body: VideoDto) {
+    // PostOnce (D-193): the workspace's cap, also for callers that are not a guarded route
+    this._workspaceLimits.mayStoreUnmeasured(org.id);
     try {
       const video = await this.validateVideoRequest(org, body);
 

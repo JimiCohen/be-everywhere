@@ -17,6 +17,8 @@ export interface ScheduleChannelItem {
   mediaFormats: string[];
   /** the platform asks for choices on a posting screen of its own (D-183) */
   posting: boolean;
+  /** the platform lists the posts of the account (D-209) */
+  ownPosts: boolean;
 }
 
 export interface Fold {

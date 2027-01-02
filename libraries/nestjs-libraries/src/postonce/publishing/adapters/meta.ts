@@ -1,6 +1,6 @@
 import type { LookupResult } from '../adapter';
-import type { RawResponse } from '../errors';
-import { CLOCK_SKEW_MS, TokenRejected, getJson, type CheckContext, type Http } from './upstream.adapter';
+import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
+import { CLOCK_SKEW_MS, SETTLE_SEC, TokenRejected, getJson, type CheckContext, type Http } from './upstream.adapter';
 
 /** What Instagram, Facebook Pages and Threads have in common: the shape of Meta's errors, and how a list of posts is read. */
 
@@ -31,6 +31,20 @@ export function answerOf(err: unknown): { answered: boolean; call?: string; body
   return { answered: !!detail && (type === 'bad_body' || !!detail.json), call: detail?.identifier, body };
 }
 
+/**
+ * A 5xx on the call that publishes (only that call carries its status): the post can be there whatever the answer says, a
+ * dead token or a refusal included. `blocked` is Meta's "action is blocked", where trying again makes it worse: a person decides.
+ */
+export function afterServerError(err: unknown, name: string, blocked: number): PublishFailure | null {
+  const f = classifyThrown(err, name);
+  if ((f.raw.httpStatus ?? 0) < 500) return null;
+  const { body } = answerOf(err);
+  const raw: RawResponse = body ? { ...f.raw, body } : f.raw;
+  const trouble = { ...classifyHttpFailure(raw, name), retryAfterSec: SETTLE_SEC };
+  if (errorOf(body)?.error_subcode !== blocked) return trouble;
+  return { ...trouble, class: 'permanent', reason: `${name} says that it blocked this post.` };
+}
+
 export async function readMeta(http: Http, name: string, url: string, token: string) {
   const res = await getJson(http, url, { Authorization: `Bearer ${token}` });
   if (errorOf(res.body)?.code === 190) throw new TokenRejected(`${name} rejected the access token`);
@@ -38,6 +52,15 @@ export async function readMeta(http: Http, name: string, url: string, token: str
   const { paging, ...rest } = (res.body ?? {}) as { paging?: { next?: string } };
   const body: unknown = paging ? rest : res.body;
   return { status: res.status, body, more: !!paging?.next, raw: { httpStatus: res.status, body, retryAfterSec: res.retryAfterSec } as RawResponse };
+}
+
+/** How many posts of an account are shown (D-209): our choice, Meta gives more. */
+export const SHOWN = 25;
+
+/** The time of a post, which Meta gives with an offset without a colon. */
+export function timeOf(at?: string): string | null {
+  const ms = Date.parse(at ?? '');
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
 export interface ListedPost {
@@ -55,8 +78,8 @@ export interface ListedPost {
 export function findListed(posts: ListedPost[], whole: boolean, { text, since }: CheckContext, raw: RawResponse): LookupResult {
   const after = since.getTime() - CLOCK_SKEW_MS;
   const match = posts.find((p) => p.time >= after && p.same);
-  // a post without words looks like any other one without words
-  if (match && !text.trim()) return { kind: 'not_found', certain: false, raw };
+  // a post without words looks like any other one without words, and will later too
+  if (match && !text.trim()) return { kind: 'not_found', certain: false, never: true, raw };
   if (match) return { kind: 'found', externalId: match.id, ...(match.permalink ? { permalink: match.permalink } : {}), raw };
   const newestFirst = posts.every((p, i) => !i || p.time <= posts[i - 1].time);
   return { kind: 'not_found', certain: whole || (newestFirst && posts[posts.length - 1]?.time < after), raw };

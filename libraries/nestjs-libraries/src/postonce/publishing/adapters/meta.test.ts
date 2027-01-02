@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdapterRegistry } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
+import { classifyThrown } from '../errors';
 import { FakeClock, SchedulerHarness } from '../testing/harness';
 import { MemoryPublishingStore, newTarget } from '../testing/memory.store';
 import { facebookChecks } from './facebook.checks';
@@ -50,7 +51,28 @@ async function setup<T extends FakeFacebook | FakeThreads>(platform: T, opts: { 
     await h.tick();
     await vi.waitFor(() => expect(h.running.size).toBe(0));
   };
-  return { platform, adapter, store, clock, h, go, refresh, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
+  return { platform, row, adapter, store, clock, h, go, refresh, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
+}
+
+/** The platform makes the post, answers 500 ("token expired", unless told otherwise) and takes the token no more. */
+async function deadToken<T extends FakeFacebook | FakeThreads>(platform: T, count: (p: T) => number, after: FakeThreads['after'] = ['Error validating access token: Session has expired', 190, 463]) {
+  const s = await setup(platform);
+  platform.publish = 'error_after';
+  platform.after = after;
+  platform.diesAfter = true;
+  await s.go();
+  expect(count(platform)).toBe(1);
+  expect(s.target().state).toBe('needs_attention');
+  expect(s.store.attempts[0].outcome).toBe('unknown');
+  expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+  platform.publish = 'answer';
+  s.row.token = platform.token;
+  s.clock.advance(60_000);
+  await s.h.engine.retry('org_1', 't1', 'owner');
+  await s.go();
+  await s.h.tick();
+  expect(count(platform)).toBe(1);
+  expect(s.target().state).toBe('verified');
 }
 
 beforeAll(async () => {
@@ -109,6 +131,62 @@ describe('D-203 Facebook Page publisher, against a stand-in Facebook', () => {
     expect(s.platform.count(FEED)).toBe(1);
     expect(s.platform.posts).toHaveLength(1);
     expect(s.target().state).toBe('verified');
+  });
+
+  it.each([
+    ['a code that is a refusal elsewhere', ['Invalid parameter', 100]],
+    ['a video code', ['There was a problem uploading your video file', 6000, 1363047]],
+    ['a refused token', ['Error validating access token', 190]],
+  ] as [string, [string, number, number?]][])('AR-2.13 Facebook makes the post and answers 500 with %s: Retry gives still one post', async (_name, after) => {
+    const s = await setup(new FakeFacebook());
+    s.platform.publish = 'error_after';
+    s.platform.after = after;
+    s.platform.hidden = true;
+    await s.go();
+    expect(s.target().state).not.toBe('failed');
+    s.platform.publish = 'answer';
+    s.platform.hidden = false;
+    await s.h.engine.retry('org_1', 't1', 'owner');
+    s.clock.advance(10 * 60_000);
+    await s.go();
+    await s.h.tick();
+    expect(s.platform.count(FEED)).toBe(1);
+    expect(s.platform.posts).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-3.4 a 5xx and a token that is really dead: the person gets the reconnect button, and Retry finds the post', () => deadToken(new FakeFacebook(), (p) => p.posts.length));
+
+  it('AR-2.13 a 500 that names the background is no reason to send the post again without it', async () => {
+    const platform = new FakeFacebook();
+    vi.stubGlobal('fetch', platform.fetch);
+    const { FacebookProvider } = await load('../../../integrations/social/facebook.provider');
+    platform.publish = 'error_after';
+    platform.after = ['Invalid text_format_preset_id', 100];
+    await expect(new FacebookProvider().post(PAGE_ID, 'page-token-1', [{ id: 'p', message: 'Hi', settings: { text_format_preset_id: '1' }, media: [] }])).rejects.toThrow();
+    expect(platform.posts).toHaveLength(1);
+  });
+
+  it('AR-2.13 a 5xx keeps the sentence for its code and adds that the post may be live', async () => {
+    const platform = new FakeFacebook();
+    vi.stubGlobal('fetch', platform.fetch);
+    const { FacebookProvider } = await load('../../../integrations/social/facebook.provider');
+    const provider = new FacebookProvider();
+    platform.publish = 'error_after';
+    platform.after = ['Video too long', 6000, 1363047];
+    const { value } = provider.handleErrors(JSON.stringify({ error: { error_subcode: 1363047 } }), 500);
+    const said = await provider.post(PAGE_ID, 'page-token-1', [{ id: 'p', message: 'Hi', settings: {}, media: [] }]).catch((e: Error) => e.message);
+    expect(said).toContain(value);
+    expect(said).toMatch(/may be live.*before you post again/);
+  });
+
+  it('AR-2.13 pictures without words cannot be told apart later either, so Retry is not offered as a way out', async () => {
+    const s = await setup(new FakeFacebook(), { files: [PICTURE], caption: '' });
+    s.platform.publish = 'drop';
+    await s.go();
+    expect(s.target().state).toBe('needs_attention');
+    expect(s.alert()).toMatch(/skip this post and write it again/);
+    expect(s.alert()).not.toMatch(/if not, retry/);
   });
 
   it('AR-2.13 published, an error for an answer, and not to be seen at first: found before the next try, never sent twice', async () => {
@@ -272,6 +350,13 @@ describe('D-203 Threads publisher, against a stand-in Threads', () => {
     expect(s.target().state).toBe('verified');
   });
 
+  it('AR-2.13 a picture without words is never matched with another one, now or later', async () => {
+    const s = await setup(new FakeThreads(), { files: [PICTURE], caption: '' });
+    s.platform.threads.push({ id: '551', text: '', timestamp: DUE.toISOString(), permalink: 'https://www.threads.com/@owner.handle/post/T1', container: {} });
+    const found = await s.adapter.lookup({ targetId: 't1', postId: 'post_t1', idempotencyKey: 'k', approvedContentHash: null, ...channel });
+    expect(found).toMatchObject({ kind: 'not_found', certain: false, never: true });
+  });
+
   it('AR-2.9 trouble before the publish call is tried again and posts once', async () => {
     const s = await setup(new FakeThreads());
     s.platform.creationErrors = 1;
@@ -281,6 +366,45 @@ describe('D-203 Threads publisher, against a stand-in Threads', () => {
     s.clock.advance(5 * 60_000);
     await s.go();
     expect(s.platform.threads).toHaveLength(1);
+  });
+
+  it('AR-3.4 a 5xx and a token that is really dead: the person gets the reconnect button, and Retry finds the post', () => deadToken(new FakeThreads(), (p) => p.threads.length));
+
+  it('AR-2.13 a 500 that says nothing, and the repeated call is refused for its token: the first answer counts, one post', async () => {
+    const platform = new FakeThreads();
+    await deadToken(platform, (p) => p.threads.length, ['An unknown error occurred', 1]);
+    expect(platform.calls.filter((c) => c.path.endsWith('/threads_publish'))).toHaveLength(2);
+  }, 20_000);
+
+  it('AR-2.13 only a server error stays with the failure of a repeated call: after a rate limit the refusal is told with its own status', async () => {
+    const { ThreadsProvider } = await load('../../../integrations/social/threads.provider');
+    const statusAfter = async (first: number) => {
+      const answers = [new Response('{}', { status: first }), Response.json({ error: { message: 'Invalid parameter', code: 100 } }, { status: 400 })];
+      vi.stubGlobal('fetch', async () => answers.shift());
+      const failed = await new ThreadsProvider().fetchPublish('https://graph.threads.net/v1.0/1/threads_publish', { method: 'POST' }).catch((e: unknown) => e);
+      expect(answers).toHaveLength(0);
+      return classifyThrown(failed, 'Threads').raw.httpStatus;
+    };
+    expect(await statusAfter(429)).toBe(400);
+    expect(await statusAfter(500)).toBe(500);
+  });
+
+  it('AR-2.13 a plain refusal, with or without a rate limit before it, ends the same way', async () => {
+    const end = async (limited: boolean) => {
+      const platform = new FakeThreads();
+      const s = await setup(platform);
+      platform.publish = 'refused';
+      vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+        const answer = await platform.fetch(input, init);
+        if (!limited || !String(input).includes('/threads_publish')) return answer;
+        limited = false;
+        return new Response('{}', { status: 429 });
+      });
+      await s.go();
+      expect(platform.threads).toHaveLength(0);
+      return [s.target().state, s.store.attempts[0].outcome];
+    };
+    expect(await end(true)).toEqual(await end(false));
   });
 
   it('AR-3.4 a refused token asks for a reconnect', async () => {
@@ -298,5 +422,44 @@ describe('D-203 Threads publisher, against a stand-in Threads', () => {
     expect((await posting.check(channel, {}, [])).issues).toEqual([]);
     s.platform.used = 250;
     expect((await posting.check(channel, {}, [])).issues).toEqual([expect.objectContaining({ severity: 'warn', message: expect.stringContaining('all 250 posts') })]);
+  });
+});
+
+describe('D-209 the posts that are on the account, read only', () => {
+  it('Threads: words, picture, time and link, newest first as Threads lists them; reposts are not own posts', async () => {
+    const s = await setup(new FakeThreads());
+    const at = '2027-01-14T09:00:00+0000';
+    s.platform.threads.push(
+      { id: '1', text: 'Words', timestamp: at, permalink: 'https://www.threads.com/@owner.handle/post/A', container: {}, media_type: 'TEXT_POST' },
+      { id: '2', text: '', timestamp: at, permalink: 'https://www.threads.com/@owner.handle/post/B', container: {}, media_type: 'VIDEO', media_url: 'https://cdn.example/v.mp4', thumbnail_url: 'https://cdn.example/v.jpg' },
+      { id: '3', text: 'Picture', timestamp: at, permalink: 'https://www.threads.com/@owner.handle/post/C', container: {}, media_type: 'IMAGE', media_url: 'https://cdn.example/p.jpg' },
+      { id: '4', text: 'Theirs', timestamp: at, permalink: 'https://www.threads.com/@other/post/D', container: {}, media_type: 'REPOST_FACADE' },
+    );
+    expect(await s.adapter.recent!(channel)).toEqual([
+      { id: '3', text: 'Picture', picture: 'https://cdn.example/p.jpg', at: '2027-01-14T09:00:00.000Z', permalink: 'https://www.threads.com/@owner.handle/post/C' },
+      { id: '2', text: '', picture: 'https://cdn.example/v.jpg', at: '2027-01-14T09:00:00.000Z', permalink: 'https://www.threads.com/@owner.handle/post/B' },
+      { id: '1', text: 'Words', picture: null, at: '2027-01-14T09:00:00.000Z', permalink: 'https://www.threads.com/@owner.handle/post/A' },
+    ]);
+    expect(s.platform.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('Facebook: the posts of the Page, with the picture Facebook shows for each', async () => {
+    const s = await setup(new FakeFacebook());
+    s.platform.posts.push({ id: `${PAGE_ID}_1`, message: 'Words', created_time: '2027-01-14T09:00:00+0000', permalink_url: 'https://www.facebook.com/1', photos: [], full_picture: 'https://cdn.example/p.jpg' });
+    s.platform.posts.push({ id: `${PAGE_ID}_2`, created_time: '2027-01-14T10:00:00+0000', permalink_url: '/2', photos: [] });
+    expect(await s.adapter.recent!(channel)).toEqual([
+      { id: `${PAGE_ID}_2`, text: '', picture: null, at: '2027-01-14T10:00:00.000Z', permalink: 'https://www.facebook.com/2' },
+      { id: `${PAGE_ID}_1`, text: 'Words', picture: 'https://cdn.example/p.jpg', at: '2027-01-14T09:00:00.000Z', permalink: 'https://www.facebook.com/1' },
+    ]);
+    expect(s.platform.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('AR-3.4 a refused token is renewed once, and else asks for a reconnect', async () => {
+    for (const platform of [new FakeThreads(), new FakeFacebook()]) {
+      const s = await setup<FakeThreads | FakeFacebook>(platform);
+      platform.token = 'changed';
+      await expect(s.adapter.recent!(channel)).rejects.toMatchObject({ type: 'refresh_token' });
+      expect(s.refresh).toHaveBeenCalledTimes(1);
+    }
   });
 });

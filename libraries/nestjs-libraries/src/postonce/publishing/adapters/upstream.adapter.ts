@@ -1,4 +1,4 @@
-import type { ChannelRef, CollaboratorStatus, LookupResult, PostCollaborators, PostingChoices, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
+import type { ChannelRef, CollaboratorStatus, LookupResult, OwnPost, PostCollaborators, PostingChoices, PostingOptions, PostingScreen, PublishAdapter, PublishRequest, PublishResult, VerifyResult } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
 import { classifyHttpFailure, classifyThrown, contentChanged, type PublishFailure } from '../errors';
 import type { FormatId } from '../../profiles/profile.schema';
@@ -127,6 +127,8 @@ export interface PlatformChecks {
     names(settings: Record<string, unknown>): string[];
     statuses(ctx: CheckContext, externalId: string): Promise<CollaboratorStatus[]>;
   };
+  /** the latest posts of the account (D-209) */
+  recent?(account: AccountRef): Promise<OwnPost[]>;
   lookup(ctx: CheckContext): Promise<LookupResult>;
   verify(ctx: CheckContext, externalId: string): Promise<VerifyResult>;
 }
@@ -138,6 +140,7 @@ export class UpstreamPublishAdapter implements PublishAdapter {
   readonly mediaFormats?: readonly FormatId[];
   readonly posting?: PostingScreen;
   readonly collaborators?: PostCollaborators;
+  readonly recent?: PublishAdapter['recent'];
   readonly accountTypes?: readonly string[];
   readonly preparesFirst: boolean;
 
@@ -151,7 +154,8 @@ export class UpstreamPublishAdapter implements PublishAdapter {
     this.mediaFormats = checks.mediaFormats;
     this.accountTypes = checks.accountTypes;
     this.preparesFirst = !!checks.publishes;
-    const { posting, collaborators } = checks;
+    const { posting, collaborators, recent } = checks;
+    if (recent) this.recent = (channel) => this.withAccount(channel, recent);
     if (collaborators) {
       this.collaborators = {
         names: (settings) => collaborators.names(settingsOf({ settings })),
@@ -359,19 +363,12 @@ export function htmlToText(html: string): string {
     });
 }
 
-const URL_RE = /https?:\/\/\S+/gi;
-
 /**
  * Same post text? Compared after Unicode normalisation with all whitespace runs
- * folded, because platforms re-render line breaks. `ignoreUrls` treats every
- * link as equal, for platforms that rewrite links (X wraps them in t.co).
+ * folded, because platforms re-render line breaks.
  */
-export function sameText(a: string, b: string, opts: { ignoreUrls?: boolean } = {}): boolean {
-  const norm = (s: string) => {
-    let t = s.normalize('NFC');
-    if (opts.ignoreUrls) t = t.replace(URL_RE, 'URL');
-    return t.replace(/\s+/g, ' ').trim();
-  };
+export function sameText(a: string, b: string): boolean {
+  const norm = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
   return norm(a) === norm(b);
 }
 

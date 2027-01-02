@@ -55,6 +55,12 @@ export class PostOnceScheduleController {
     return this._schedule.posting(org.id, id);
   }
 
+  /** The latest posts that are on this channel's account, read live and stored nowhere (D-209). */
+  @Get('/channels/:id/posts')
+  ownPosts(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._schedule.ownPosts(org.id, id);
+  }
+
   @Get('/')
   list(@GetOrgFromRequest() org: Organization) {
     return this._schedule.list(org.id);

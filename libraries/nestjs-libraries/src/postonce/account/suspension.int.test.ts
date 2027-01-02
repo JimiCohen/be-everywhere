@@ -138,7 +138,7 @@ describe.skipIf(!url)('D-193 requests at the cap in Postgres', () => {
   beforeAll(async () => {
     prisma = new PrismaClient({ datasources: { db: { url } } });
     const holder = { model: prisma } as never;
-    limits = new WorkspaceLimitsService(new WorkspaceLimitsRepository(holder, holder, holder));
+    limits = new WorkspaceLimitsService(new WorkspaceLimitsRepository(holder, holder, holder, holder, holder));
   });
   afterEach(() => vi.unstubAllEnvs());
   afterAll(async () => {

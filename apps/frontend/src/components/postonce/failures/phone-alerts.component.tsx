@@ -91,7 +91,7 @@ export const PhoneAlertsComponent: FC = () => {
 
   if (!supported || !data?.publicKey) return null;
   return subscribed ? (
-    <Button secondary loading={busy} onClick={turnOff}>
+    <Button secondary className="border border-textItemBlur" loading={busy} onClick={turnOff}>
       Turn off alerts on this device
     </Button>
   ) : (

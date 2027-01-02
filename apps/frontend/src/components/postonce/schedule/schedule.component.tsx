@@ -31,6 +31,7 @@ import {
   type ScheduledItem,
   type SchedulePlan,
 } from './schedule';
+import { OwnPosts } from './own-posts.component';
 import { Collaborators } from './collaborators.component';
 import { ChannelCard } from './channel-card.component';
 import { useScheduledPosts } from './calendar-state.component';
@@ -229,7 +230,7 @@ export const ScheduleComponent: FC = () => {
       {channels.isLoading ? (
         <LoadingComponent />
       ) : channels.error ? (
-        <div className="text-red-400">Could not load your channels. Refresh the page to try again.</div>
+        <div className="text-red-700 dark:text-red-400">Could not load your channels. Refresh the page to try again.</div>
       ) : !channels.data?.length ? (
         <div className="opacity-70">
           Connect a channel first.{' '}
@@ -306,14 +307,14 @@ export const ScheduleComponent: FC = () => {
       </div>
 
       {plan?.problems.map((p, n) => (
-        <div key={n} className="text-[13px] text-red-400">
+        <div key={n} className="text-[13px] text-red-700 dark:text-red-400">
           {p}
         </div>
       ))}
-      {textOnly && !plan ? <div className="text-[13px] text-yellow-400">{textOnly}</div> : null}
+      {textOnly && !plan ? <div className="text-[13px] text-yellow-800 dark:text-yellow-400">{textOnly}</div> : null}
 
       <div className="flex flex-wrap items-center gap-[12px]">
-        <Button secondary disabled={!picked.length || !!busy} loading={busy === 'check'} onClick={() => send('check')}>
+        <Button secondary className="border border-textItemBlur" disabled={!picked.length || !!busy} loading={busy === 'check'} onClick={() => send('check')}>
           Check
         </Button>
         <span title={missing ?? undefined}>
@@ -333,13 +334,15 @@ export const ScheduleComponent: FC = () => {
         {scheduled.isLoading ? (
           <LoadingComponent />
         ) : scheduled.error ? (
-          <div className="text-red-400">Could not load your posts. Refresh the page to try again.</div>
+          <div className="text-red-700 dark:text-red-400">Could not load your posts. Refresh the page to try again.</div>
         ) : !scheduled.data?.length ? (
           <div className="opacity-70 text-[13px]">Nothing scheduled yet.</div>
         ) : (
           scheduled.data.map((item) => <ScheduledRow key={item.id} item={item} onChanged={scheduled.mutate} />)
         )}
       </div>
+
+      <OwnPosts channels={channels.data ?? []} />
     </div>
   );
 };

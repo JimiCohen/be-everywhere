@@ -46,7 +46,7 @@ describe('D-193 the caps come from one settings file and spare only the owner’
 });
 
 describe('D-193 uploads are off for every workspace but the owner’s, on the server', () => {
-  const request = (org: unknown) => ({ switchToHttp: () => ({ getRequest: () => ({ org }) }) }) as never;
+  const request = (org: unknown) => ({ getHandler: () => () => undefined, switchToHttp: () => ({ getRequest: () => ({ org }) }) }) as never;
 
   it('D-193 the guard refuses a guest workspace and lets the owner’s through', async () => {
     const guard = new WorkspaceUploadsGuard(limits().service);

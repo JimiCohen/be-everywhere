@@ -3,6 +3,7 @@ import { StorageEngine } from 'multer';
 import { Readable } from 'stream';
 import { IUploadProvider } from './upload.interface';
 import { UploadFactory } from './upload.factory';
+import { fileSizeCap } from '@gitroom/nestjs-libraries/postonce/account/workspace-limits';
 import { getMaxSize, uploadStreamToStorage } from './custom.upload.validation';
 
 // Multer storage engine that streams each incoming file straight into
@@ -19,7 +20,10 @@ export class MulterStreamEngine implements StorageEngine {
   ) {
     uploadStreamToStorage(
       this.storage,
-      Readable.toWeb(file.stream) as any
+      Readable.toWeb(file.stream) as any,
+      0,
+      // PostOnce (D-208): the workspace, set by the sign-in check
+      fileSizeCap((req as any).org?.id, process.env)
     ).then(
       (uploaded) => {
         const safeBase =
@@ -31,6 +35,7 @@ export class MulterStreamEngine implements StorageEngine {
           filename: uploaded.filename,
           path: uploaded.path,
           mimetype: uploaded.mimetype,
+          size: uploaded.size,
           originalname: `${safeBase}.${uploaded.ext}`,
         });
       },

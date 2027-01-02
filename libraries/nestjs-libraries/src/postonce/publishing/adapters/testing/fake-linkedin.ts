@@ -22,7 +22,7 @@ export class FakeLinkedIn {
   /** statuses the video goes through, the last one stays */
   video = ['PROCESSING', 'AVAILABLE'];
   /** the next create calls: `drop` makes the post and loses the answer, a number answers with that status and makes nothing, other words are a 400 that is not LinkedIn's own JSON */
-  creates: (string | number)[] = [];
+  creates: (number | string | { http: number; body: unknown })[] = [];
 
   readonly fetch = async (input: string | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input));
@@ -59,6 +59,7 @@ export class FakeLinkedIn {
       this.createCalls++;
       const next = this.creates.shift();
       if (typeof next === 'number') return json(next, { status: next, message: next === 422 ? 'Content is a duplicate' : 'Internal error' });
+      if (next && typeof next === 'object') return json(next.http, next.body);
       if (next && next !== 'drop') return new Response(next, { status: 400 });
       this.posts.push(JSON.parse(String(init.body)));
       if (next === 'drop') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });

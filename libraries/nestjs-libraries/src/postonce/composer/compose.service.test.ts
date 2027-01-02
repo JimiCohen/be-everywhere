@@ -66,7 +66,7 @@ const body = (channels: ComposeInput['channels'], over: Partial<ComposeInput> = 
 describe('Compose: one master caption, a native version per channel (Phase 2b)', () => {
   it('AR-8.2 without the AI key the screen is told plainly and nothing is made up', async () => {
     const { s } = setup({ llm: null });
-    expect(s.status()).toEqual({ ai: false, message: expect.stringMatching(/need the AI key/) });
+    expect(s.status()).toEqual({ ai: false, message: expect.stringMatching(/need the AI key/), filesOff: null });
     await expect(s.adapt('org_a', body([{ integrationId: 'x1', regenerate: true }]))).rejects.toThrow(/need the AI key/);
   });
 

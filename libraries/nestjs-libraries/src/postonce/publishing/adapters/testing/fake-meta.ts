@@ -22,6 +22,10 @@ abstract class FakeMeta {
   token = 'page-token-1';
   clock: () => Date = () => new Date();
   publish: Publish = 'answer';
+  /** what `error_after` says: Meta's message, code and subcode */
+  after: [string, number, number?] = ['An unknown error occurred', 1];
+  /** the token stops working with the publishing call */
+  diesAfter = false;
   /** what was published is not in the lists yet */
   hidden = false;
   readonly calls: Call[] = [];
@@ -51,8 +55,9 @@ abstract class FakeMeta {
     if (this.publish === 'blocked') return error(400, 'The action attempted has been deemed abusive or is otherwise disallowed', 368);
     if (this.publish === 'duplicate') return error(400, 'Duplicate status message', 506);
     const made = make();
+    if (this.diesAfter) this.token = 'page-token-2';
     if (this.publish === 'drop') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
-    if (this.publish === 'error_after') return error(500, 'An unknown error occurred', 1);
+    if (this.publish === 'error_after') return error(500, ...this.after);
     if (this.publish === 'silent_after') return json(502, '');
     return json(200, made);
   }
@@ -65,6 +70,7 @@ export interface FakePagePost {
   permalink_url: string;
   photos: string[];
   video?: string;
+  full_picture?: string;
 }
 
 export class FakeFacebook extends FakeMeta {
@@ -122,6 +128,9 @@ export interface FakeThread {
   timestamp: string;
   permalink: string;
   container: Record<string, unknown>;
+  media_type?: string;
+  media_url?: string;
+  thumbnail_url?: string;
 }
 
 export class FakeThreads extends FakeMeta {

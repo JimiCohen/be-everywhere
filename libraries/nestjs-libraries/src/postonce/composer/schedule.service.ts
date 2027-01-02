@@ -2,14 +2,19 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { seenByNote } from '../connections/channel-notes';
 import { getProfile } from '../profiles';
 import { PostOnceAdapters } from '../publishing/scheduler.service';
+import type { OwnPost } from '../publishing/adapter';
+import { classifyThrown } from '../publishing/errors';
 import { CLAIMABLE_STATES } from '../publishing/states';
 import { VoiceProfileService } from '../voice/voice-profile.service';
 import { HandleMapService } from '../handles/handle-map.service';
 import { ComposeRepository } from './compose.repository';
-import { pickMedia, type MediaRow } from './media.pick';
+import { filesOff, pickMedia, type MediaRow } from './media.pick';
 import { planSchedule, type PlanContext, type ScheduleChannel, type ScheduleInput, type SchedulePlan } from './schedule.plan';
 import { ScheduleRepository } from './schedule.repository';
 import { WorkspaceLimitsService } from '../account/workspace-limits.service';
+
+/** Asking costs calls of the platform's hourly limit. */
+const OWN_POSTS_MS = 30_000;
 
 export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: string; targets: { id: string; integrationId: string }[] } | null };
 
@@ -17,6 +22,8 @@ export type ScheduleResult = { plan: SchedulePlan; created: { composedPostId: st
 @Injectable()
 export class ScheduleService {
   private readonly logger = new Logger(ScheduleService.name);
+  /** By channel, whose ID belongs to one workspace. */
+  private _ownPosts = new Map<string, { until: number; posts: Promise<OwnPost[]> }>();
 
   constructor(
     private _repository: ScheduleRepository,
@@ -36,6 +43,7 @@ export class ScheduleService {
       canPublish: (platform) => !!this._adapters.get(platform),
       mediaFormats: (platform) => this._adapters.get(platform)?.mediaFormats,
       accountTypes: (platform) => this._adapters.get(platform)?.accountTypes,
+      filesOff: filesOff(process.env),
       media,
       posting: await this.choices(organizationId, input, channels, media),
       voice: (await this._voice.get(organizationId)).rules,
@@ -71,6 +79,8 @@ export class ScheduleService {
   async schedule(organizationId: string, userId: string, input: ScheduleInput): Promise<ScheduleResult> {
     const plan = await this.check(organizationId, input, true);
     if (!plan.ok || !plan.schedule) return { plan, created: null };
+    const tooLate = this._limits.dateProblem(organizationId, plan.schedule.dueAt);
+    if (tooLate) return { plan: { ...plan, ok: false, problems: [tooLate] }, created: null };
     // the workspace's cap for the day (D-193): one post per channel this goes to
     const overCap = await this._limits.postsProblem(organizationId, plan.variants.length);
     if (overCap) return { plan: { ...plan, ok: false, problems: [overCap] }, created: null };
@@ -94,6 +104,7 @@ export class ScheduleService {
       // the formats with media its publisher takes, and whether the platform has a posting screen of its own
       mediaFormats: this._adapters.get(c.platform)?.mediaFormats ?? [],
       posting: !!this._adapters.get(c.platform)?.posting,
+      ownPosts: !!this._adapters.get(c.platform)?.recent,
       ready: !c.disabled && !c.refreshNeeded && !c.inBetweenSteps,
       seenBy: seenByNote(c.platform),
       // the fold for the preview, only where the profile has a sourced value
@@ -112,6 +123,27 @@ export class ScheduleService {
     } catch (e) {
       this.logger.warn(`Reading the invitations failed: ${e instanceof Error ? e.message : String(e)}`);
       throw new HttpException(`${this._adapters.displayName(target.integration.providerIdentifier)} did not say what became of the invitations. Try again in a minute.`, 502);
+    }
+  }
+
+  /** The latest posts of an account, made here or not, asked at the platform, kept in memory for 30 seconds and stored nowhere (D-209). */
+  async ownPosts(organizationId: string, integrationId: string) {
+    const [channel] = await this._repository.channels(organizationId, [integrationId]);
+    const recent = channel && this._adapters.get(channel.platform)?.recent;
+    if (!recent) throw new HttpException('This channel has no posts to show here.', 404);
+    const now = Date.now();
+    for (const [key, { until }] of this._ownPosts) if (until <= now) this._ownPosts.delete(key);
+    // the answer that is still on its way is shared too, so a held-down button asks the platform once
+    const asked = this._ownPosts.get(channel.id) ?? { until: now + OWN_POSTS_MS, posts: recent({ organizationId, integrationId }) };
+    this._ownPosts.set(channel.id, asked);
+    try {
+      return await asked.posts;
+    } catch (e) {
+      this._ownPosts.delete(channel.id);
+      this.logger.warn(`Reading the posts of an account failed: ${e instanceof Error ? e.message : String(e)}`);
+      const name = this._adapters.displayName(channel.platform);
+      const f = classifyThrown(e, name);
+      throw new HttpException(f.reconnect ? `${f.reason} Reconnect your ${name} account, then try again.` : `${name} did not give the posts of this account. Try again in a minute.`, 502);
     }
   }
 

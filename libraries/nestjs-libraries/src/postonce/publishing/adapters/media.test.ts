@@ -24,10 +24,10 @@ const VIDEO = { path: 'https://files.example/v.mp4', alt: 'People planting' };
 let png: Buffer;
 
 /** The real provider and the real gateway, with rows in memory. */
-async function setup(platform: string, provider: object, checks: PlatformChecks, media: object[], renewed: string | false = false) {
+async function setup(platform: string, provider: object, checks: PlatformChecks, media: object[], renewed: string | false = false, content = 'Trees in Kenya') {
   const { UpstreamGatewayService } = await load('./upstream.gateway');
   Object.assign(provider, { readOrFetch: async () => png });
-  const post = { id: 'post_t1', content: 'Trees in Kenya', image: JSON.stringify(media), settings: '{}', deletedAt: null };
+  const post = { id: 'post_t1', content, image: JSON.stringify(media), settings: '{}', deletedAt: null };
   const row = { id: 'int_1', internalId: '1234', profile: 'owner', token: platform === 'x' ? 'oauth2:x-token-1' : 'li-token-1', refreshToken: 'r', providerIdentifier: platform, disabled: false, deletedAt: null };
   const gateway: UpstreamGateway = new UpstreamGatewayService(
     { publishSource: async () => ({ createdAt: new Date(DUE.getTime() - 3_600_000), post }) },
@@ -46,11 +46,14 @@ async function setup(platform: string, provider: object, checks: PlatformChecks,
     clock.advance(60_000);
     await h.engine.retry('org_1', 't1', 'owner');
   };
+  const renewTo = (token: string) => {
+    renewed = token;
+  };
   const go = async () => {
     await h.tick();
     await vi.waitFor(() => expect(h.running.size).toBe(0));
   };
-  return { store, clock, go, reconnectAndRetry, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
+  return { store, clock, go, reconnectAndRetry, renewTo, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
 }
 
 async function linkedin(media: object[], renewed: string | false = false) {
@@ -60,13 +63,14 @@ async function linkedin(media: object[], renewed: string | false = false) {
   return { li, ...(await setup('linkedin', new LinkedinProvider(), linkedinChecks(), media, renewed)) };
 }
 
-async function x(media: object[]) {
+async function x(media: object[], opts: { content?: string; renewed?: string } = {}) {
   const { XProvider } = await load('../../../integrations/social/x.provider');
   const fake = new FakeX();
   vi.stubGlobal('fetch', fake.fetch);
-  const s = await setup('x', Object.assign(new XProvider(), { getClient: async () => fake.client }), xChecks(new FakeXReader(fake.platform)), media);
+  const reader = Object.assign(new FakeXReader(fake.platform), { token: () => fake.token });
+  const s = await setup('x', Object.assign(new XProvider(), { getClient: async () => fake.client }), xChecks(reader), media, opts.renewed, opts.content);
   fake.clock = s.clock.get;
-  return { x: fake, ...s };
+  return { x: fake, reader, ...s };
 }
 
 beforeAll(async () => {
@@ -140,13 +144,42 @@ describe('D-205 LinkedIn with pictures and video, against a stand-in LinkedIn', 
       s.li.creates = [answer];
       await s.go();
       expect(s.target().state).toBe('needs_attention');
-      expect(s.alert()).toMatch(/cannot tell whether LinkedIn published this post/);
+      expect(s.alert()).toMatch(/cannot tell whether LinkedIn published (this post|it all the same)/);
       expect(s.alert()).not.toMatch(/rejected|if not, retry|retry later/i);
       expect(s.alert()).toMatch(/skip this post and write it again/);
       await s.reconnectAndRetry('li-token-1');
       await s.go();
       expect(s.li.createCalls).toBe(1);
     }
+  });
+
+  it('AR-2.7 an unclear answer still shows what LinkedIn said', async () => {
+    const body = (status: number) => ({ status, message: 'Version 202401 is not active' });
+    for (const [answer, said] of [
+      [{ http: 404, body: body(404) }, /LinkedIn answered: \\"Version 202401 is not active\\"/],
+      [{ http: 409, body: body(409) }, /Version 202401 is not active/],
+      [{ http: 426, body: body(426) }, /Version 202401 is not active/],
+      ['Request body too odd', /LinkedIn answered: \\"Request body too odd\\"/],
+      ['<html>Bad request</html>', /LinkedIn answered with error 400/],
+    ] as const) {
+      const s = await linkedin([]);
+      s.li.creates = [answer];
+      await s.go();
+      expect(s.target().state).toBe('needs_attention');
+      expect(s.alert()).toMatch(said);
+      expect(s.alert()).toMatch(/cannot tell whether LinkedIn published it all the same/);
+      expect(s.alert()).not.toMatch(/rejected|<html/);
+    }
+  });
+
+  it('AR-2.13 a 5xx is never believed, whatever status its body claims', async () => {
+    const s = await linkedin([]);
+    s.li.creates = [{ http: 502, body: { status: 400, message: 'Bad' } }];
+    await s.go();
+    expect(s.target().state).toBe('needs_attention');
+    await s.reconnectAndRetry('li-token-1');
+    await s.go();
+    expect(s.li.createCalls).toBe(1);
   });
 
   it('AR-3.4 a text post meets a token that ran out: the person is asked to reconnect, and Retry makes exactly one post', async () => {
@@ -188,6 +221,18 @@ describe('D-205 LinkedIn with pictures and video, against a stand-in LinkedIn', 
     s.li.token = 'li-token-2';
     await s.go();
     expect(s.li.posts).toHaveLength(1);
+  });
+
+  it('AR-3.4 a 5xx that names a dead token: a person looks, and nothing is sent again', async () => {
+    const s = await linkedin([]);
+    s.li.creates = [{ http: 500, body: { status: 401, message: 'The token used in the request has expired' } }];
+    await s.go();
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(6 * 60_000);
+      await s.go();
+    }
+    expect(s.li.createCalls).toBe(1);
+    expect(s.target().state).toBe('needs_attention');
   });
 });
 
@@ -243,6 +288,78 @@ describe('D-205 X with pictures and video, against a stand-in X', () => {
     expect(s.x.createCalls).toBe(1);
     expect(s.target().state).toBe('scheduled');
     s.clock.advance(11 * 60_000);
+    await s.go();
+    await s.go();
+    expect(s.x.tweets).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  const HTML = { status: 503, body: '<html>Service Unavailable</html>', made: true };
+  const JSON_503 = { status: 503, body: { title: 'Service Unavailable', status: 503, detail: 'Service Unavailable' }, made: true };
+  it.each([
+    ['a bare domain, an HTML 503', 'Visit treegens.org today', HTML],
+    ['a bare domain, X\'s own 503', 'Visit treegens.org today', JSON_503],
+    ['a bare domain, an empty 503', 'Visit treegens.org today', { ...HTML, body: '' }],
+    ['a domain with a path and a full address', 'See beeverywhere.org/blog, or https://treegens.org/a?b=1&c=2.', HTML],
+  ])('AR-2.13 X makes the post and answers an error (%s): the post is found, and there is one', async (_name, content, answer) => {
+    const s = await x([], { content });
+    s.x.creates = [answer];
+    await s.go();
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(6 * 60_000);
+      await s.go();
+    }
+    expect(s.x.tweets).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-2.13 X shortens something our list does not know as a link: a person looks, and nothing is sent again', async () => {
+    const s = await x([], { content: 'Visit treegens.newending today' });
+    s.reader.alsoLinks = /treegens\.newending/;
+    s.x.creates = [HTML];
+    await s.go();
+    for (let i = 0; i < 3; i++) {
+      s.clock.advance(6 * 60_000);
+      await s.go();
+    }
+    expect(s.x.tweets).toHaveLength(1);
+    expect(s.target().state).toBe('needs_attention');
+  });
+
+  it('AR-2.13 links are taken out before sending: the words that were really sent are compared', async () => {
+    vi.stubEnv('STRIP_LINKS_FROM_X_POSTS', 'true');
+    try {
+      const s = await x([], { content: 'Visit treegens.org today' });
+      s.x.creates = [HTML];
+      await s.go();
+      await s.go();
+      expect(s.x.tweets).toEqual([expect.objectContaining({ text: 'Visit today' })]);
+      expect(s.target().state).toBe('verified');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('AR-3.4 the token ran out before the post is looked up and read back: it is renewed, and the post is found', async () => {
+    const s = await x([], { renewed: 'x-token-1' });
+    s.x.creates = [HTML];
+    s.reader.token = () => 'x-token-2';
+    s.renewTo('oauth2:x-token-2');
+    await s.go();
+    await s.go();
+    expect(s.x.tweets).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-3.4 a 5xx and a token that is really dead: the person gets the reconnect button, and Retry finds the post', async () => {
+    const s = await x([]);
+    s.x.creates = [HTML];
+    s.reader.token = () => 'x-token-2';
+    await s.go();
+    expect(s.target().state).toBe('needs_attention');
+    expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+    s.x.token = 'x-token-2';
+    await s.reconnectAndRetry('oauth2:x-token-2');
     await s.go();
     await s.go();
     expect(s.x.tweets).toHaveLength(1);
@@ -315,6 +432,18 @@ describe('D-205 the Calendar composer, for LinkedIn and X', () => {
     const s = await x([{ path: PICTURE.path, alt: long }]);
     await s.go();
     expect(s.x.descriptions.m1).toBe('word '.repeat(200).trim());
+  });
+
+  it('AR-2.13 a comment is sent once, whatever the platform answers', async () => {
+    const p = await providers();
+    const { FacebookProvider } = await load('../../../integrations/social/facebook.provider');
+    const post = [{ id: 'c', message: 'Hi', settings: {}, media: [] }];
+    for (const provider of [Object.assign(p.x, { getClient: async () => ({}) }), p.linkedin, new FacebookProvider()]) {
+      const calls = vi.fn(async () => new Response('', { status: 500 }));
+      vi.stubGlobal('fetch', calls);
+      await expect(provider.comment('1', '2', undefined, 'oauth2:token', post, { profile: 'owner' })).rejects.toThrow(/may be live/);
+      expect(calls).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('AR-2.13 a 5xx on the publishing call says that the post may be live', async () => {

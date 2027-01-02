@@ -566,13 +566,17 @@ export class MastodonProvider extends SocialAbstract implements SocialProvider {
     }
 
     const post = await (
-      await this.fetch(`${url}/api/v1/statuses`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+      await this.fetchOnce(
+        `${url}/api/v1/statuses`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: form,
         },
-        body: form,
-      })
+        this.identifier
+      )
     ).json();
 
     return [

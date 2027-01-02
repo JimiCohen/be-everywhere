@@ -37,13 +37,17 @@ export class FakeInstagram {
   /** how many status questions a container answers with IN_PROGRESS; Infinity never finishes */
   slowness = 0;
   /** media_publish: works; publishes and the answer is lost; the connection breaks before; publishes and answers an error; the worker dies after; refuses; publishes and names the daily limit to a second call */
-  publish: 'answer' | 'drop' | 'break' | 'create_failed' | 'blocked' | 'hang' | 'refused' | 'limit_after' = 'answer';
+  publish: 'answer' | 'drop' | 'break' | 'create_failed' | 'blocked' | 'hang' | 'refused' | 'limit_after' | 'error_after' = 'answer';
+  /** what `error_after` says, with a 500: message, code and subcode */
+  after: [string, number, number?] = ['An unknown error occurred', 1];
   /** container creation is answered by a gateway in front of Instagram */
   creationErrors = 0;
   /** this many container creations are refused because of too many calls */
   creationLimits = 0;
   /** the next creation of a carousel itself is answered by a gateway */
   carouselErrors = 0;
+  /** both tokens stop working with the publishing call */
+  diesAfter = false;
   /** what was published cannot be seen yet: not in the list, and its container does not say so */
   hidden = false;
   /** questions about a container get no answer */
@@ -117,10 +121,12 @@ export class FakeInstagram {
       collaborators: JSON.parse(container.params.collaborators ?? '[]') as string[],
     };
     this.media.push(media);
+    if (this.diesAfter) [this.pageToken, this.userToken] = ['page-token-2', 'user-token-2'];
     if (this.publish === 'drop') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
     if (this.publish === 'create_failed') return error(400, 'Please try creating the container again', -1, 2207032);
     if (this.publish === 'blocked') return error(400, 'Action is blocked', 4, 2207051);
     if (this.publish === 'limit_after') return error(400, 'You reached maximum number of posts', -1, 2207042);
+    if (this.publish === 'error_after') return error(500, ...this.after);
     if (this.publish === 'hang') return new Promise<Response>(() => undefined);
     return json(200, { id: media.id });
   }

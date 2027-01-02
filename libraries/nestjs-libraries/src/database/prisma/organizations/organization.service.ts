@@ -1,3 +1,7 @@
+import {
+  isReviewWorkspace,
+  REVIEW_ALONE,
+} from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { HttpException, Injectable } from '@nestjs/common';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
@@ -125,6 +129,10 @@ export class OrganizationService {
   }
 
   async inviteTeamMember(org: Organization, user: User, body: AddTeamMemberDto) {
+    // PostOnce (D-208): the invitation is an email in our name
+    if (isReviewWorkspace(org.id)) {
+      throw new HttpException(REVIEW_ALONE, 403);
+    }
     const timeLimit = dayjs().add(2, 'day').format('YYYY-MM-DD HH:mm:ss');
     const id = makeId(5);
     // only the invite fields, the body can carry undeclared properties

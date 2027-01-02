@@ -29,7 +29,7 @@ const NativePreview: FC<{ channel: ScheduleChannelItem; draft: Draft; planned: P
         {channel.name}
       </div>
       <div className="text-[14px] whitespace-pre-wrap break-words">
-        {visible || <span className="opacity-50">No text yet.</span>}
+        {visible || <span className="opacity-70">No text yet.</span>}
         {hidden ? (
           <>
             <span className="opacity-60"> ... more</span>
@@ -44,7 +44,7 @@ const NativePreview: FC<{ channel: ScheduleChannelItem; draft: Draft; planned: P
           <img key={m.mediaId} className="max-h-[260px] object-contain rounded-[6px]" src={m.url} alt="" />
         )
       )}
-      <div className="text-[11px] opacity-50">
+      <div className="text-[11px] opacity-70">
         {known ? `The line marks where ${channel.platformName} folds the post.` : `The whole text is shown. We do not know of a place where ${channel.platformName} folds it.`}
       </div>
     </div>
@@ -79,7 +79,7 @@ export const ChannelCard: FC<{
         </div>
         <div className="flex items-center gap-[10px] text-[13px]">
           {g ? (
-            <span className={clsx(g.status === 'ready' ? 'text-green-400' : g.status === 'needs_confirmation' ? 'text-yellow-400' : 'text-red-400')}>
+            <span className={clsx(g.status === 'ready' ? 'text-green-800 dark:text-green-400' : g.status === 'needs_confirmation' ? 'text-yellow-800 dark:text-yellow-400' : 'text-red-700 dark:text-red-400')}>
               {variantStatusLabel(g.status)}
             </span>
           ) : null}
@@ -106,22 +106,22 @@ export const ChannelCard: FC<{
         </div>
       ) : null}
 
-      {g?.fidelity?.unchecked ? <div className="text-[13px] text-red-400">The check against your post could not run, so this version is not trusted. Write it again.</div> : null}
+      {g?.fidelity?.unchecked ? <div className="text-[13px] text-red-700 dark:text-red-400">The check against your post could not run, so this version is not trusted. Write it again.</div> : null}
       {g?.fidelity?.findings.map((f, n) => (
-        <div key={n} className="text-[13px] text-red-400">
+        <div key={n} className="text-[13px] text-red-700 dark:text-red-400">
           Not in your post ({f.kind}): {f.text}
         </div>
       ))}
       {g && !planned
         ? g.issues.map((i, n) => (
-            <div key={`g-${n}`} className={clsx('text-[13px]', i.severity === 'block' ? 'text-red-400' : 'opacity-70')}>
+            <div key={`g-${n}`} className={clsx('text-[13px]', i.severity === 'block' ? 'text-red-700 dark:text-red-400' : 'opacity-70')}>
               {i.ruleId}: {i.message}
             </div>
           ))
         : null}
 
       {shown.map((i, n) => (
-        <div key={`${i.ruleId}-${n}`} className={clsx('text-[13px]', i.severity === 'block' ? 'text-red-400' : 'opacity-70')}>
+        <div key={`${i.ruleId}-${n}`} className={clsx('text-[13px]', i.severity === 'block' ? 'text-red-700 dark:text-red-400' : 'opacity-70')}>
           {i.ruleId}: {i.message}
         </div>
       ))}
@@ -139,7 +139,7 @@ export const ChannelCard: FC<{
           <input type="checkbox" checked={draft.locked} onChange={(e) => onChange({ ...draft, locked: e.target.checked })} />
           Lock this version
         </label>
-        <Button secondary className="!h-[34px] text-[13px]" disabled={!ai || draft.locked || adapting} loading={adapting} onClick={onRegenerate}>
+        <Button secondary className="border border-textItemBlur !h-[34px] text-[13px]" disabled={!ai || draft.locked || adapting} loading={adapting} onClick={onRegenerate}>
           Write it again
         </Button>
       </div>
@@ -148,12 +148,12 @@ export const ChannelCard: FC<{
 
       <div className="flex flex-wrap items-center gap-[10px]">
         {approved ? (
-          <span className="text-[13px] text-green-400">Approved</span>
+          <span className="text-[13px] text-green-800 dark:text-green-400">Approved</span>
         ) : (
           <span title={missing ?? undefined}>
             <Button
               secondary
-              className="!h-[34px] text-[13px]"
+              className="border border-textItemBlur !h-[34px] text-[13px]"
               disabled={!canApprove}
               onClick={() => planned && onChange({ ...draft, approvedHash: planned.contentHash })}
             >

@@ -125,8 +125,17 @@ describe('D-167 the privacy page says what the app and its settings do today', (
   });
 
   it('D-167 files are said to be where they are stored', () => {
-    expect(fly).toContain('STORAGE_PROVIDER = "local"');
+    // the page follows the setting, and the setting is the one in fly.toml
+    const provider = /^\s*STORAGE_PROVIDER = "(local|cloudflare)"$/m.exec(fly)?.[1];
+    expect(provider).toBeTruthy();
+    vi.stubEnv('STORAGE_PROVIDER', 'local');
     expect(privacy()).not.toMatch(/cloudflare/i);
+    expect(privacy()).toMatch(/Your data and your files are stored there/);
+    vi.stubEnv('STORAGE_PROVIDER', 'cloudflare');
+    expect(privacy()).toMatch(/Cloudflare, to store your files/);
+    expect(privacy()).not.toMatch(/your files are stored there/);
+    expect(privacy()).toMatch(/hosting company and Cloudflare, which stores/);
+    vi.unstubAllEnvs();
     expect(fly).toContain('primary_region = "iad"');
     expect(privacy()).toMatch(/Fly\.io servers in the United States \(Virginia\)/);
   });

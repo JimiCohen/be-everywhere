@@ -95,7 +95,7 @@ export const TikTokPosting: FC<PostingScreenProps> = ({ options, choices, onChan
       </div>
 
       {!o.audited ? (
-        <div className="text-yellow-400">
+        <div className="text-yellow-800 dark:text-yellow-400">
           TikTok has not audited {BRAND.name} yet, so it can only post videos that only you can see. Your TikTok account must be set to private when the post goes
           out. To show the video to others later, make your account public in the TikTok app first, then change who can view the video.
         </div>
@@ -155,7 +155,7 @@ export const TikTokPosting: FC<PostingScreenProps> = ({ options, choices, onChan
               <span className="block opacity-70">You are promoting another brand or a third party. This content will be classified as Branded Content.</span>
               {brandedClosed ? <span className="block">{NOT_PRIVATE}</span> : null}
             </Switch>
-            {own || branded ? <div>Your video will be labeled as &apos;{branded ? 'Paid partnership' : 'Promotional content'}&apos;</div> : <div className="text-yellow-400">{NO_KIND}</div>}
+            {own || branded ? <div>Your video will be labeled as &apos;{branded ? 'Paid partnership' : 'Promotional content'}&apos;</div> : <div className="text-yellow-800 dark:text-yellow-400">{NO_KIND}</div>}
           </div>
         ) : null}
       </div>

@@ -57,6 +57,12 @@ const STILL_UNCLEAR_HINT = (name: string) =>
 const NEVER_CLEAR_HINT = (name: string) =>
   `Check your ${name} profile first. If the post is there, mark it as posted. If not, skip this post and write it again in Schedule: ${BRAND.name} cannot look for it on ${name}, so it does not send it a second time.`;
 
+/** the platform refused the token, so it could not be asked: after a reconnect it can, and a retry asks first */
+const RECONNECT_HINT = (name: string) => `Reconnect your ${name} account, then retry: ${BRAND.name} looks for the post there before it sends anything.`;
+
+const hintFor = (found: { never?: boolean; reconnect?: boolean }, name: string) =>
+  found.never ? NEVER_CLEAR_HINT(name) : found.reconnect ? RECONNECT_HINT(name) : undefined;
+
 export class PublishingEngine {
   private readonly store: PublishingStore;
   private readonly adapters: AdapterLookup;
@@ -148,7 +154,8 @@ export class PublishingEngine {
       if (found.kind === 'found' && (await this.store.heldByOther(req, found))) return { kind: 'not_found', certain: false, raw: { code: 'belongs_to_other_post' } };
       return found;
     } catch (e) {
-      return { kind: 'not_found', certain: false, raw: { code: 'lookup_failed', body: e instanceof Error ? e.message : String(e) } };
+      const { reconnect } = classifyThrown(e, this.adapters.displayName(adapter.platform));
+      return { kind: 'not_found', certain: false, reconnect, raw: { code: 'lookup_failed', body: e instanceof Error ? e.message : String(e) } };
     }
   }
 
@@ -234,7 +241,7 @@ export class PublishingEngine {
         return this.applyResult(target, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform before retrying');
       }
       if (!found.certain) {
-        return this.unclear(target, claimId, attemptId, found.raw, 'publishing', false, (found.never ? NEVER_CLEAR_HINT : STILL_UNCLEAR_HINT)(name));
+        return this.unclear(target, claimId, attemptId, found.raw, 'publishing', false, hintFor(found, name) ?? STILL_UNCLEAR_HINT(name), undefined, found.reconnect);
       }
     }
 
@@ -282,7 +289,7 @@ export class PublishingEngine {
     return { sendBy: new Date(Math.max(due, asked) + LATE_LIMIT_MS), since: asked > due ? 'your retry' : 'its time' };
   }
 
-  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false, hint = UNCLEAR_HINT(this.adapters.displayName(t.platform)), refusal?: string) {
+  private async unclear(t: TargetRecord, claimId: string | undefined, attemptId: string | undefined, raw: RawResponse, from: TargetState, mayStillLand = false, hint = UNCLEAR_HINT(this.adapters.displayName(t.platform)), refusal?: string, reconnect = false) {
     const name = this.adapters.displayName(t.platform);
     const reason = mayStillLand
       ? `${refusal ?? `The attempt to post to ${name} was interrupted.`} ${name} has no post from it yet, but it may still appear.`
@@ -299,7 +306,7 @@ export class PublishingEngine {
       releaseClaim: true,
       raw,
       ...(attemptId ? { attempt: { attemptId, outcome: 'unknown' as const, raw, reason, userHint, retryable: false } } : {}),
-      alerts: this.alertsFor(t, attemptId ?? `lease:${t.claimedAt?.toISOString()}`, reason, userHint, false, 'needs_attention'),
+      alerts: this.alertsFor(t, attemptId ?? `lease:${t.claimedAt?.toISOString()}`, reason, userHint, reconnect, 'needs_attention'),
     });
     return { status: 'needs_attention' as const };
   }
@@ -337,7 +344,7 @@ export class PublishingEngine {
       if (found.kind === 'found') {
         return this.applyResult(t, claimId, attemptId, { kind: 'published', externalId: found.externalId, permalink: found.permalink, raw: found.raw }, adapter, 'found on the platform after an unclear error');
       }
-      if (!found.certain) return this.unclear(t, claimId, attemptId, f.raw, 'publishing', false, found.never ? NEVER_CLEAR_HINT(this.adapters.displayName(t.platform)) : undefined, f.class === 'permanent' ? f.reason : undefined);
+      if (!found.certain) return this.unclear(t, claimId, attemptId, f.raw, 'publishing', false, hintFor(found, this.adapters.displayName(t.platform)), f.class === 'permanent' ? f.reason : undefined, found.reconnect);
       // Refused, but this platform's refusals do not prove that nothing went out: it may still appear, and sending again is for a person to decide.
       if (f.class === 'permanent') return this.unclear(t, claimId, attemptId, f.raw, 'publishing', true, undefined, f.reason);
       // certainly absent: a normal transient retry, marked unknown so the next claim asks again first
@@ -425,11 +432,12 @@ export class PublishingEngine {
     const adapter = this.adapters.get(t.platform);
     const name = this.adapters.displayName(t.platform);
     const now = this.clock();
+    let reconnect = false;
     let res: VerifyResult = adapter
-      ? await adapter.verify({ ...this.request(t), externalId: t.externalId }).catch((e: unknown) => ({
-          kind: 'pending' as const,
-          raw: { code: 'verify_failed', body: e instanceof Error ? e.message : String(e) },
-        }))
+      ? await adapter.verify({ ...this.request(t), externalId: t.externalId }).catch((e: unknown) => {
+          ({ reconnect } = classifyThrown(e, name));
+          return { kind: 'pending' as const, raw: { code: 'verify_failed', body: e instanceof Error ? e.message : String(e) } };
+        })
       : { kind: 'pending', raw: { code: 'no_adapter' } };
     // some platforms are searched by the words of the post: a link that another post of the channel has is not this one's
     if (res.kind === 'live' && (await this.store.heldByOther({ targetId, integrationId: t.integrationId }, { externalId: t.externalId, permalink: res.permalink }))) {
@@ -487,7 +495,7 @@ export class PublishingEngine {
         actor: this.actor,
         note: 'no live permalink within the verification window',
         raw: res.raw,
-        alerts: this.alertsFor(t, `verify:${t.externalId}`, reason, UNCLEAR_HINT(name), false, 'needs_attention'),
+        alerts: this.alertsFor(t, `verify:${t.externalId}`, reason, reconnect ? RECONNECT_HINT(name) : UNCLEAR_HINT(name), reconnect, 'needs_attention'),
       });
       return { state: 'needs_attention' };
     }
@@ -539,7 +547,7 @@ export class PublishingEngine {
       return;
     }
     // The call started and the post is not there (or nobody can tell): it may still land, so ask the owner.
-    await this.unclear(t, t.claimedBy ?? undefined, attemptId, found.raw, 'publishing', found.certain, found.never ? NEVER_CLEAR_HINT(this.adapters.displayName(t.platform)) : undefined);
+    await this.unclear(t, t.claimedBy ?? undefined, attemptId, found.raw, 'publishing', found.certain, hintFor(found, this.adapters.displayName(t.platform)), undefined, found.reconnect);
   }
 
   /** One reconciler run: recover expired leases, verify published posts, list what is due. */

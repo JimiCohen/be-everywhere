@@ -105,13 +105,13 @@ const VoiceForm: FC<{ initial: VoiceProfile; onSaved: () => void }> = ({ initial
               placeholder="Its name, like em dash"
               onChange={(e) => setRules({ bannedChars: rules.bannedChars.map((x, i) => (i === n ? { ...x, name: e.target.value } : x)) })}
             />
-            <Button secondary className="!h-[38px]" onClick={() => setRules({ bannedChars: rules.bannedChars.filter((_, i) => i !== n) })}>
+            <Button secondary className="border border-textItemBlur !h-[38px]" onClick={() => setRules({ bannedChars: rules.bannedChars.filter((_, i) => i !== n) })}>
               Remove
             </Button>
           </div>
         ))}
         <div>
-          <Button secondary className="!h-[34px] text-[13px]" onClick={() => setRules({ bannedChars: [...rules.bannedChars, { char: '', name: '' }] })}>
+          <Button secondary className="border border-textItemBlur !h-[34px] text-[13px]" onClick={() => setRules({ bannedChars: [...rules.bannedChars, { char: '', name: '' }] })}>
             Add a character
           </Button>
         </div>
@@ -133,13 +133,13 @@ const VoiceForm: FC<{ initial: VoiceProfile; onSaved: () => void }> = ({ initial
               placeholder="Say instead (optional)"
               onChange={(e) => setRules({ bannedPhrases: rules.bannedPhrases.map((x, i) => (i === n ? { ...x, replacement: e.target.value } : x)) })}
             />
-            <Button secondary className="!h-[38px]" onClick={() => setRules({ bannedPhrases: rules.bannedPhrases.filter((_, i) => i !== n) })}>
+            <Button secondary className="border border-textItemBlur !h-[38px]" onClick={() => setRules({ bannedPhrases: rules.bannedPhrases.filter((_, i) => i !== n) })}>
               Remove
             </Button>
           </div>
         ))}
         <div>
-          <Button secondary className="!h-[34px] text-[13px]" onClick={() => setRules({ bannedPhrases: [...rules.bannedPhrases, { phrase: '', replacement: '' }] })}>
+          <Button secondary className="border border-textItemBlur !h-[34px] text-[13px]" onClick={() => setRules({ bannedPhrases: [...rules.bannedPhrases, { phrase: '', replacement: '' }] })}>
             Add a word or phrase
           </Button>
         </div>
@@ -154,13 +154,13 @@ const VoiceForm: FC<{ initial: VoiceProfile; onSaved: () => void }> = ({ initial
               value={ex}
               onChange={(e) => setVoice({ ...voice, examples: voice.examples.map((x, i) => (i === n ? e.target.value : x)) })}
             />
-            <Button secondary className="!h-[38px]" onClick={() => setVoice({ ...voice, examples: voice.examples.filter((_, i) => i !== n) })}>
+            <Button secondary className="border border-textItemBlur !h-[38px]" onClick={() => setVoice({ ...voice, examples: voice.examples.filter((_, i) => i !== n) })}>
               Remove
             </Button>
           </div>
         ))}
         <div>
-          <Button secondary className="!h-[34px] text-[13px]" onClick={() => setVoice({ ...voice, examples: [...voice.examples, ''] })}>
+          <Button secondary className="border border-textItemBlur !h-[34px] text-[13px]" onClick={() => setVoice({ ...voice, examples: [...voice.examples, ''] })}>
             Add an example post
           </Button>
         </div>
@@ -215,7 +215,7 @@ const HandleMap: FC = () => {
       {handles.isLoading ? (
         <LoadingComponent />
       ) : handles.error ? (
-        <div className="text-red-400">Could not load your handles. Refresh the page to try again.</div>
+        <div className="text-red-700 dark:text-red-400">Could not load your handles. Refresh the page to try again.</div>
       ) : !handles.data?.length ? (
         <div className="text-[13px] opacity-70">No handles yet.</div>
       ) : (
@@ -224,7 +224,7 @@ const HandleMap: FC = () => {
             <span className="font-[600]">{h.label}</span>
             <span className="opacity-70">{platforms.find(([p]) => p === h.platform)?.[1] ?? h.platform}</span>
             <span>@{h.handle}</span>
-            <Button secondary className="!h-[30px] text-[12px] ms-auto" onClick={() => remove(h.id)}>
+            <Button secondary className="border border-textItemBlur !h-[30px] text-[12px] ms-auto" onClick={() => remove(h.id)}>
               Remove
             </Button>
           </div>
@@ -257,7 +257,7 @@ export const VoiceSettingsComponent: FC = () => {
       {voice.isLoading ? (
         <LoadingComponent />
       ) : voice.error || !voice.data ? (
-        <div className="text-red-400">Could not load your voice. Refresh the page to try again.</div>
+        <div className="text-red-700 dark:text-red-400">Could not load your voice. Refresh the page to try again.</div>
       ) : (
         <VoiceForm initial={voice.data} onSaved={() => voice.mutate()} />
       )}

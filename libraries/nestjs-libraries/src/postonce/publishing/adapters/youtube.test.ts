@@ -44,7 +44,7 @@ async function setup(settings: Record<string, unknown> = SETTINGS, over: Record<
     await h.tick();
     await vi.waitFor(() => expect(h.running.size).toBe(0));
   };
-  return { youtube, adapter, store, clock, h, go, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
+  return { youtube, row, adapter, store, clock, h, go, target: () => store.targets.get('t1')!, alert: () => store.alerts.map((a) => JSON.stringify(a)).join(' ') };
 }
 
 beforeAll(async () => {
@@ -207,6 +207,26 @@ describe('D-204 YouTube publisher, against a stand-in YouTube', () => {
       if (s.youtube.videos.length) s.youtube.forgets = true;
       return send(...args);
     });
+    await s.go();
+    await s.h.tick();
+    expect(s.youtube.videos).toHaveLength(1);
+    expect(s.target().state).toBe('verified');
+  });
+
+  it('AR-3.4 a 5xx after the last piece and a token that is really dead: the person gets the reconnect button, and Retry finds the video', async () => {
+    const s = await setup();
+    s.youtube.last = 'drop';
+    const send = s.youtube.fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof send>) => {
+      if (s.youtube.videos.length) s.youtube.token = 'google-token-2';
+      return send(...args);
+    });
+    await s.go();
+    expect(s.target().state).toBe('needs_attention');
+    expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+    s.row.token = 'google-token-2';
+    s.clock.advance(60_000);
+    await s.h.engine.retry('org_1', 't1', 'owner');
     await s.go();
     await s.h.tick();
     expect(s.youtube.videos).toHaveLength(1);

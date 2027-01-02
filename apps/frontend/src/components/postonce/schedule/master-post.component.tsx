@@ -9,11 +9,20 @@ import { Button } from '@gitroom/react/form/button';
 import { showMediaBox } from '@gitroom/frontend/components/media/media.component';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { formatFor } from '@gitroom/nestjs-libraries/postonce/composer/media.pick';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { FilesOff } from './files-off';
 import { composeWords, type ScheduleChannelItem } from './schedule';
 
 export interface MasterMedia {
   id: string;
   path: string;
+}
+
+export interface ComposeStatus {
+  ai: boolean;
+  message: string;
+  /** why no picture or video can be sent from here, when that is so (D-210) */
+  filesOff: string | null;
 }
 
 interface RenditionRow {
@@ -28,7 +37,7 @@ interface RenditionRow {
 
 export const useComposeStatus = () => {
   const fetch = useFetch();
-  return useSWR<{ ai: boolean; message: string }>('/postonce/compose/status', async (url: string) => {
+  return useSWR<ComposeStatus>('/postonce/compose/status', async (url: string) => {
     const res = await fetch(url);
     if (!res.ok) throw new Error('Failed to load the AI status');
     return res.json();
@@ -132,10 +141,10 @@ const MediaItem: FC<{ media: MasterMedia; first: MasterMedia; count: number; cha
       })}
       {waitsForFirst ? <div className="text-[12px] opacity-80">Make the versions of the first picture first. The others get its shape.</div> : null}
       <div className="flex gap-[6px]">
-        <Button secondary className="!h-[32px] text-[12px]" disabled={!channels.length || running || waitsForFirst} loading={running} onClick={build}>
+        <Button secondary className="border border-textItemBlur !h-[32px] text-[12px]" disabled={!channels.length || running || waitsForFirst} loading={running} onClick={build}>
           Make versions
         </Button>
-        <Button secondary className="!h-[32px] text-[12px]" onClick={onRemove}>
+        <Button secondary className="border border-textItemBlur !h-[32px] text-[12px]" onClick={onRemove}>
           Remove
         </Button>
       </div>
@@ -150,40 +159,47 @@ export const MasterPost: FC<{
   media: MasterMedia[];
   onMedia: (media: MasterMedia[]) => void;
   channels: ScheduleChannelItem[];
-  ai: { ai: boolean; message: string } | undefined;
+  ai: ComposeStatus | undefined;
   aiError: boolean;
   adapting: boolean;
   onAdapt: () => void;
-}> = ({ caption, onCaption, media, onMedia, channels, ai, aiError, adapting, onAdapt }) => (
-  <div className="flex flex-col gap-[8px] bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[16px]">
-    <div className="text-[15px] font-[600]">Your post</div>
-    {ai && !ai.ai ? <div className="text-[13px] text-yellow-400">{ai.message}</div> : null}
-    {aiError ? <div className="text-[13px] text-yellow-400">Could not check whether adapted captions are available. You can still write each channel&apos;s text yourself.</div> : null}
-    <textarea
-      className="bg-newBgColorInner min-h-[120px] p-[16px] outline-none border-newTableBorder border rounded-[8px] text-textColor placeholder-textItemBlur"
-      placeholder={composeWords(ai?.ai).placeholder}
-      value={caption}
-      onChange={(e) => onCaption(e.target.value)}
-    />
-    <div className="flex flex-wrap gap-[8px]">
-      {media.map((m) => (
-        <MediaItem key={m.id} media={m} first={media[0]} count={media.length} channels={channels} onRemove={() => onMedia(media.filter((x) => x.id !== m.id))} />
-      ))}
+}> = ({ caption, onCaption, media, onMedia, channels, ai, aiError, adapting, onAdapt }) => {
+  const guest = !!useUser()?.guestPlatforms;
+  return (
+    <div className="flex flex-col gap-[8px] bg-newBgColorInner border border-newTableBorder rounded-[8px] p-[16px]">
+      <div className="text-[15px] font-[600]">Your post</div>
+      {ai && !ai.ai ? <div className="text-[13px] text-yellow-800 dark:text-yellow-400">{ai.message}</div> : null}
+      {aiError ? <div className="text-[13px] text-yellow-800 dark:text-yellow-400">Could not check whether adapted captions are available. You can still write each channel&apos;s text yourself.</div> : null}
+      <textarea
+        className="bg-newBgColorInner min-h-[120px] p-[16px] outline-none border-newTableBorder border rounded-[8px] text-textColor placeholder-textItemBlur"
+        placeholder={composeWords(ai?.ai).placeholder}
+        value={caption}
+        onChange={(e) => onCaption(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-[8px]">
+        {media.map((m) => (
+          <MediaItem key={m.id} media={m} first={media[0]} count={media.length} channels={channels} onRemove={() => onMedia(media.filter((x) => x.id !== m.id))} />
+        ))}
+      </div>
+      {ai?.filesOff ? <FilesOff text={ai.filesOff} calendar={!guest} /> : null}
+      <div className="flex flex-wrap items-center gap-[12px]">
+        {ai?.filesOff ? null : (
+          <Button
+            secondary
+            className="border border-textItemBlur"
+            onClick={() =>
+              showMediaBox((picked) => {
+                if (picked && !media.some((m) => m.id === picked.id)) onMedia([...media, { id: picked.id, path: picked.path }]);
+              })
+            }
+          >
+            Add a picture or video
+          </Button>
+        )}
+        <Button disabled={!ai?.ai || !caption.trim() || !channels.length || adapting} loading={adapting} onClick={onAdapt}>
+          Write a version for each channel
+        </Button>
+      </div>
     </div>
-    <div className="flex flex-wrap items-center gap-[12px]">
-      <Button
-        secondary
-        onClick={() =>
-          showMediaBox((picked) => {
-            if (picked && !media.some((m) => m.id === picked.id)) onMedia([...media, { id: picked.id, path: picked.path }]);
-          })
-        }
-      >
-        Add a picture or video
-      </Button>
-      <Button disabled={!ai?.ai || !caption.trim() || !channels.length || adapting} loading={adapting} onClick={onAdapt}>
-        Write a version for each channel
-      </Button>
-    </div>
-  </div>
-);
+  );
+};

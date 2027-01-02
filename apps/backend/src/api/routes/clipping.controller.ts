@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -10,6 +11,8 @@ import { ClippingDto } from '@gitroom/nestjs-libraries/dtos/clipping/clipping.dt
 export class ClippingController {
   constructor(private _clippingService: ClippingService) {}
 
+  // PostOnce (D-208): clips are stored files too
+  @UseGuards(WorkspaceUploadsGuard)
   @Post('/')
   startClipping(
     @GetOrgFromRequest() org: Organization,

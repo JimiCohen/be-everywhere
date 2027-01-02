@@ -836,7 +836,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     const actor =
       type === 'personal' ? `urn:li:person:${id}` : `urn:li:organization:${id}`;
 
-    const response = await this.fetch(
+    const response = await this.fetchOnce(
       `https://api.linkedin.com/rest/socialActions/${encodeURIComponent(
         parentPostId
       )}/comments`,
@@ -857,7 +857,8 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
             text: post.message,
           },
         }),
-      }
+      },
+      this.identifier
     );
 
     const { object } = await response.json();

@@ -1,6 +1,6 @@
-import type { LookupResult, VerifyResult } from '../adapter';
+import type { LookupResult, OwnPost, VerifyResult } from '../adapter';
 import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
-import { GRAPH, answerOf, errorOf, findListed, readMeta } from './meta';
+import { GRAPH, SHOWN, answerOf, errorOf, findListed, readMeta, timeOf } from './meta';
 import { SETTLE_SEC, sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
@@ -25,6 +25,7 @@ interface PagePost {
   message?: string;
   created_time?: string;
   permalink_url?: string;
+  full_picture?: string;
 }
 interface Video {
   permalink_url?: string;
@@ -47,16 +48,27 @@ export function facebookChecks(http: Http): PlatformChecks {
     return findListed(listed, !more, ctx, raw);
   }
 
+  /** developers.facebook.com/docs/graph-api/reference/page/feed, read 2026-12-30. Reels are not in this list. */
+  async function recent(account: AccountRef): Promise<OwnPost[]> {
+    const { status, body } = await read(account, `${account.internalId}/published_posts?fields=id,message,created_time,permalink_url,full_picture&limit=${SHOWN}`);
+    const posts = (body as { data?: PagePost[] } | null)?.data;
+    if (status !== 200 || !Array.isArray(posts)) throw new Error(`Facebook did not list the posts (${status})`);
+    return posts.map((p) => ({ id: p.id, text: p.message ?? '', picture: p.full_picture ?? null, at: timeOf(p.created_time), permalink: p.permalink_url ? address(p.permalink_url) : null }));
+  }
+
   return {
     platform: 'facebook',
     displayName: NAME,
     mediaFormats: ['image', 'carousel', 'video'],
+    recent,
 
     failure(err: unknown): PublishFailure | null {
       const f = classifyThrown(err, NAME);
       const { answered, call, body } = answerOf(err);
       const e = errorOf(body);
       const raw: RawResponse = body ? { ...f.raw, body } : f.raw;
+      // only the call that publishes carries its status: after a 5xx the post can be there, whatever the code says
+      if ((raw.httpStatus ?? 0) >= 500) return { ...f, retryAfterSec: SETTLE_SEC, raw };
       if (e?.code === 190) return f.reconnect ? { ...f, raw } : classifyHttpFailure({ ...raw, httpStatus: 401 }, NAME);
       const sent = call !== UPLOAD;
       if (answered && (!e || e.is_transient || TRY_AGAIN.includes(e.code ?? 0))) {

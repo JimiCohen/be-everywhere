@@ -1,7 +1,7 @@
-import type { LookupResult, PostingOptions, VerifyResult } from '../adapter';
+import type { LookupResult, OwnPost, PostingOptions, VerifyResult } from '../adapter';
 import { classifyHttpFailure, classifyThrown, type PublishFailure, type RawResponse } from '../errors';
 import type { Issue } from '../../validators/types';
-import { answerOf, errorOf, findListed, readMeta } from './meta';
+import { SHOWN, afterServerError, answerOf, errorOf, findListed, readMeta, timeOf } from './meta';
 import { sameText, type AccountRef, type CheckContext, type Http, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -25,6 +25,9 @@ interface Thread {
   topic_tag?: string;
   permalink?: string;
   timestamp?: string;
+  media_type?: string;
+  media_url?: string;
+  thumbnail_url?: string;
 }
 
 /** Threads takes the first hashtag as the topic and gives it apart, "without the hash sign". Whether the word stays in the text is not said, so both count. */
@@ -48,6 +51,22 @@ export function threadsChecks(http: Http): PlatformChecks {
     if (!username) throw new Error('Threads did not give the account');
     const [q] = (quota.body as { data?: { quota_usage?: number; config?: { quota_total?: number } }[] } | null)?.data ?? [];
     return { available: true, options: { username, used: q?.quota_usage ?? null, limit: q?.config?.quota_total ?? null } };
+  }
+
+  /** developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts, read 2026-12-30 */
+  async function recent(account: AccountRef): Promise<OwnPost[]> {
+    const { status, body } = await read(account, `${account.internalId}/threads?fields=id,text,permalink,timestamp,media_type,media_url,thumbnail_url&limit=${SHOWN}`);
+    const threads = (body as { data?: Thread[] } | null)?.data;
+    if (status !== 200 || !Array.isArray(threads)) throw new Error(`Threads did not list the posts (${status})`);
+    return threads
+      .filter((t) => t.media_type !== 'REPOST_FACADE')
+      .map((t) => ({
+        id: t.id,
+        text: t.text ?? '',
+        picture: t.thumbnail_url ?? (t.media_type === 'IMAGE' ? t.media_url : undefined) ?? null,
+        at: timeOf(t.timestamp),
+        permalink: t.permalink ?? null,
+      }));
   }
 
   async function lookup(ctx: CheckContext): Promise<LookupResult> {
@@ -77,7 +96,11 @@ export function threadsChecks(http: Http): PlatformChecks {
       },
     },
 
+    recent,
+
     failure(err: unknown): PublishFailure | null {
+      const unsure = afterServerError(err, NAME, BLOCKED);
+      if (unsure) return unsure;
       const f = classifyThrown(err, NAME);
       const { answered, body } = answerOf(err);
       const e = errorOf(body);

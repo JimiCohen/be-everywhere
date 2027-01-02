@@ -80,6 +80,7 @@ const FailureRow: FC<{
           <Button
             key={action}
             secondary={suggested ? action !== suggested : action !== actions[0]}
+            className="border border-textItemBlur"
             loading={busy === action}
             disabled={!!busy}
             onClick={() => onAction(item, action)}
@@ -141,7 +142,7 @@ export const FailureCentreComponent: FC = () => {
       {isLoading ? (
         <LoadingComponent />
       ) : error ? (
-        <div className="text-red-400">Could not load the list. Refresh the page to try again.</div>
+        <div className="text-red-700 dark:text-red-400">Could not load the list. Refresh the page to try again.</div>
       ) : !ordered.length ? (
         <div className="opacity-70">Nothing needs you right now. Every scheduled post is on track.</div>
       ) : (

@@ -227,6 +227,51 @@ describe('Instagram publisher, against a stand-in Instagram', () => {
       expect(s.target().state).toBe('verified');
     });
 
+    it.each([
+      ['a 5xx and a token that is really dead', ['Error validating access token: Session has expired', 190, 463], 1],
+      ['a 500 that says nothing, and the repeated call is refused for its token', ['An unknown error occurred', 1], 2],
+    ] as [string, [string, number, number?], number][])('AR-3.4 AR-2.13 %s: the person gets the reconnect button, and Retry finds the post', async (_name, after, calls) => {
+      const s = await setup();
+      s.instagram.publish = 'error_after';
+      s.instagram.after = after;
+      s.instagram.diesAfter = true;
+      await s.go();
+      expect(s.instagram.publishCalls()).toBe(calls);
+      expect(s.target().state).toBe('needs_attention');
+      expect(s.store.attempts[0].outcome).toBe('unknown');
+      expect(s.store.alerts[0].payload.actions.map((a) => a.kind)).toContain('reconnect');
+      s.instagram.publish = 'answer';
+      s.row.token = 'page-token-2___user-token-2';
+      s.clock.advance(60_000);
+      await s.h.engine.retry('org_1', 't1', 'owner');
+      await s.go();
+      await s.h.tick();
+      expect(s.instagram.media).toHaveLength(1);
+      expect(s.target().state).toBe('verified');
+    }, 20_000);
+
+    it.each([
+      ['a refusal of a collaborator', ['Invalid user id', 100, 2207018]],
+      ['the daily limit', ['You reached maximum number of posts', -1, 2207042]],
+      ['a block', ['Action is blocked', 4, 2207051]],
+    ] as [string, [string, number, number?]][])('AR-2.13 a 500 that names %s, with the post made and not shown yet: never "nothing was posted", and one post', async (_name, after) => {
+      const s = await setup();
+      s.instagram.publish = 'error_after';
+      s.instagram.after = after;
+      s.instagram.hidden = true;
+      await s.go();
+      expect(s.store.attempts[0].outcome).toBe('unknown');
+      expect(s.store.attempts[0].reason ?? '').not.toMatch(/nothing was posted/);
+      s.instagram.publish = 'answer';
+      s.instagram.hidden = false;
+      if (s.target().state === 'needs_attention') await s.h.engine.retry('org_1', 't1', 'owner');
+      s.clock.advance(10 * 60_000);
+      await s.go();
+      await s.h.tick();
+      expect(s.instagram.media).toHaveLength(1);
+      expect(s.target().state).toBe('verified');
+    });
+
     it('AR-2.13 Instagram really blocks the post: it is not sent again without a person', async () => {
       const s = await setup();
       s.instagram.publish = 'refused';

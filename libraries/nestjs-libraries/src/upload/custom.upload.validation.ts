@@ -29,7 +29,10 @@ export function getMaxSize(mimeType: string): number {
 
 // Passes bytes through and fails once they exceed maxSize, so a body with a
 // missing or lying Content-Length cannot be streamed into storage unbounded
-export function maxSizeStream(maxSize: number) {
+export function maxSizeStream(
+  maxSize: number,
+  onTotal?: (total: number) => void
+) {
   let total = 0;
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -37,6 +40,7 @@ export function maxSizeStream(maxSize: number) {
       if (total > maxSize) {
         return callback(new BadRequestException('File is too large.'));
       }
+      onTotal?.(total);
       callback(null, chunk);
     },
   });
@@ -51,7 +55,9 @@ export function maxSizeStream(maxSize: number) {
 export async function uploadStreamToStorage(
   storage: IUploadProvider,
   webStream: ReadableStream,
-  declaredSize = 0
+  declaredSize = 0,
+  // PostOnce (D-208): a smaller limit of the workspace, if it has one
+  cap = Infinity
 ) {
   let sniffed: ReadableStream & { fileType?: { mime: string; ext: string } };
   try {
@@ -65,16 +71,18 @@ export async function uploadStreamToStorage(
     throw new BadRequestException('Unsupported file type.');
   }
 
-  const maxSize = getMaxSize(detected.mime);
+  const maxSize = Math.min(getMaxSize(detected.mime), cap);
   if (declaredSize > maxSize) {
     await sniffed.cancel();
     throw new BadRequestException('File is too large.');
   }
 
   // pipeline (not pipe) so failing the cap also tears down the source
+  // PostOnce (D-208): counted here, for the quota of a workspace
+  let size = 0;
   const body = pipeline(
     Readable.fromWeb(sniffed as any),
-    maxSizeStream(maxSize),
+    maxSizeStream(maxSize, (total) => (size = total)),
     () => {}
   );
 
@@ -84,7 +92,7 @@ export async function uploadStreamToStorage(
       detected.mime,
       detected.ext
     );
-    return { ...uploaded, ext: detected.ext };
+    return { ...uploaded, ext: detected.ext, size };
   } catch (err) {
     // The size cap rejects mid-upload with its own BadRequestException
     body.destroy();

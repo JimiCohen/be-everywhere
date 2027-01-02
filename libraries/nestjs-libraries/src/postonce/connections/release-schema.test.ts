@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +32,31 @@ describe('D-159 the release step adds to the database and never removes', () => 
 
   it('D-159: the image holds the script, since the release step runs inside it', () => {
     expect(read('Dockerfile.fly')).toContain('COPY . /app');
+  });
+});
+
+describe('D-212 a release that switches the bucket on needs all of its settings', () => {
+  const bucket = {
+    STORAGE_PROVIDER: 'cloudflare', CLOUDFLARE_ACCOUNT_ID: 'made-up', CLOUDFLARE_ACCESS_KEY: 'made-up', CLOUDFLARE_SECRET_ACCESS_KEY: 'made-up',
+    CLOUDFLARE_BUCKETNAME: 'made-up', CLOUDFLARE_BUCKET_URL: 'https://media.example.test', CLOUDFLARE_REGION: 'auto',
+  };
+  const release = (env: Record<string, string>) => {
+    const run = spawnSync('sh', ['scripts/postonce-release-schema.sh'], { cwd: root, encoding: 'utf8', timeout: 20000, env: { PATH: '/usr/bin:/bin', POSTONCE_OWNER_WORKSPACE_ID: 'made-up', ...env } });
+    return { said: run.stdout.split('\n')[0], failed: run.stderr };
+  };
+
+  it('D-212 a missing one stops the release and is named, without a value', () => {
+    expect(release({ ...bucket, CLOUDFLARE_ACCESS_KEY: '', CLOUDFLARE_REGION: '' }).said).toMatch(/^Release: REFUSED\. .* Missing: CLOUDFLARE_ACCESS_KEY CLOUDFLARE_REGION\. Set them/);
+  });
+
+  it('D-212 an address that would make broken links stops it too', () => {
+    for (const url of ['https://media.example.test/', 'http://media.example.test', 'https://pub-1.r2.dev']) expect(release({ ...bucket, CLOUDFLARE_BUCKET_URL: url }).said, url).toMatch(/REFUSED\. CLOUDFLARE_BUCKET_URL must/);
+  });
+
+  it('D-212 with all of them it goes on to the database, which this run does not have', () => {
+    const run = release(bucket);
+    expect(run.said).toBe('');
+    expect(run.failed).toMatch(/DATABASE_URL/);
   });
 });
 

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { assertTransition, CLAIMABLE_STATES, TargetState } from '@gitroom/nestjs-libraries/postonce/publishing/states';
 import { HELD_HINT, HELD_NOTE, HELD_REASON } from '@gitroom/nestjs-libraries/postonce/account/suspension';
+import { reviewClosed } from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 
 /** Reads and writes for suspending a workspace (D-194). Names, dates and counts only; no credential column is read. */
 @Injectable()
@@ -13,16 +14,16 @@ export class SuspensionRepository {
     private _transaction: PrismaTransaction,
   ) {}
 
-  /** Throws when it cannot be read, and a missing workspace counts as suspended: whoever asks must then not act. */
+  /** Throws when it cannot be read, and a missing workspace counts as suspended, like a review workspace that is shut (D-208): whoever asks must then not act. */
   async isSuspended(organizationId: string): Promise<boolean> {
     const row = await this._organization.model.organization.findUnique({ where: { id: organizationId }, select: { suspendedAt: true } });
-    return !row || !!row.suspendedAt;
+    return !row || !!row.suspendedAt || reviewClosed([{ id: organizationId }], process.env);
   }
 
-  /** True for a post of a suspended workspace. A post that is not there is left to whoever asked. */
+  /** True for a post of a suspended workspace, or of a review workspace that is shut. A post that is not there is left to whoever asked. */
   async postIsOfSuspended(postId: string): Promise<boolean> {
-    const row = await this._post.model.post.findUnique({ where: { id: postId }, select: { organization: { select: { suspendedAt: true } } } });
-    return !!row?.organization?.suspendedAt;
+    const row = await this._post.model.post.findUnique({ where: { id: postId }, select: { organization: { select: { id: true, suspendedAt: true } } } });
+    return !!row?.organization && (!!row.organization.suspendedAt || reviewClosed([row.organization], process.env));
   }
 
   async find(organizationId: string) {

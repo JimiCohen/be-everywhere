@@ -1150,6 +1150,10 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       // Only the first is sent again without the preset. Facebook can answer the
       // second after it made the post, so a repeat could post twice: that one fails.
       const isPresetRejection = (err: any): boolean => {
+        // a 5xx can come after the post was made, whatever it names
+        if (err?.details?.[0]?.status >= 500) {
+          return false;
+        }
         const detail = `${err?.details?.[0]?.json ?? ''} ${err?.message ?? ''}`;
         if (
           /access token|re-authenticate|revoked|"code":\s*190\b/i.test(detail)
@@ -1212,7 +1216,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const replyToId = lastCommentId || postId;
 
     const data = await (
-      await this.fetch(
+      await this.fetchOnce(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${replyToId}/comments?access_token=${accessToken}&fields=id,permalink_url`,
         {
           method: 'POST',

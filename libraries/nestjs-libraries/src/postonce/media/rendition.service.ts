@@ -8,6 +8,8 @@ import { extname, join, resolve, sep } from 'path';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { LocalStorage } from '@gitroom/nestjs-libraries/upload/local.storage';
 import { getMaxSize, maxSizeStream } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
+import { STORAGE_FULL } from '../account/workspace-limits';
+import { WorkspaceLimitsService } from '../account/workspace-limits.service';
 import { getProfile } from '../profiles';
 import { strategyFor } from '../profiles/strategy';
 import type { Change, Issue } from '../validators/types';
@@ -65,7 +67,10 @@ export type BuildResult = RenditionResult & { publicUrl?: string; coverPublicUrl
 export class RenditionService {
   private _storage = UploadFactory.createStorage();
 
-  constructor(private _repo: RenditionRepository) {}
+  constructor(
+    private _repo: RenditionRepository,
+    private _limits: WorkspaceLimitsService,
+  ) {}
 
   async build(organizationId: string, media: { id: string; path: string }, targets: RenditionTarget[], onProgress?: (fraction: number) => void) {
     const work = mkdtempSync(join(tmpdir(), 'postonce-rendition-'));
@@ -79,11 +84,12 @@ export class RenditionService {
         const requestKey = requestKeyOf(t);
         try {
           if (!profile) throw new Error(`No profile for ${t.platform}.`);
+          const quota = await this._limits.roomForVersions(organizationId);
           const started = await this._repo.start(
             organizationId,
             { mediaId: media.id, platform: t.platform, format: t.format, profileVersion: profile.profileVersion, part: t.part ?? 0 },
             { requestKey, edit: t.edit, burnedCaptions: !!t.captions?.length },
-            { replace: t.replace },
+            { replace: t.replace, once: !!quota },
           );
           if ('existing' in started) {
             const e = started.existing;
@@ -91,6 +97,9 @@ export class RenditionService {
             continue;
           }
           claim = started;
+          // D-208: asked again with this version counted; what is refused is shown on its row
+          const room = quota && (await this._limits.roomForVersions(organizationId));
+          if (room && (room.versions < 0 || room.bytes <= 0)) throw new Error(STORAGE_FULL);
           probe ??= await probeMedia(media.path);
           const strategy = strategyFor(t.platform);
           reporter = this.progressWriter(organizationId, claim, (f) => onProgress?.((i + f) / targets.length));
@@ -112,6 +121,7 @@ export class RenditionService {
           // opening checks and the cover run on the rendition itself, with this platform's rules
           const video = r.probe!.info.kind === 'video';
           const issues = [...r.issues, ...(video ? (await checkOpening(r.path!, r.probe!, strategy, t.overrides)).issues : [])];
+          if (room && r.probe!.info.bytes > room.bytes) throw new Error(STORAGE_FULL);
           const publicUrl = await this.store(r.path!, r.probe!.info.mime);
           let cover: { atSec: number; url: string } | undefined;
           if (video) {

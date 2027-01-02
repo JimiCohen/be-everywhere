@@ -1,5 +1,5 @@
 import type { LookupResult, VerifyResult } from '../adapter';
-import { classifyThrown, type PublishFailure } from '../errors';
+import { classifyThrown, platformWords, type PublishFailure } from '../errors';
 import { isArmed, type CheckContext, type PlatformChecks } from './upstream.adapter';
 import { BRAND } from '@gitroom/nestjs-libraries/postonce/branding/branding';
 
@@ -32,7 +32,11 @@ export function linkedinChecks(): PlatformChecks {
       if (f.reconnect) return f;
       if (!called || f.class !== 'permanent') return null;
       const said = (f.raw.body as { platform?: { status?: unknown } } | undefined)?.platform;
-      return REFUSED.includes(said?.status as number) ? f : { ...f, class: 'transient', mayHavePosted: true };
+      const { httpStatus } = f.raw;
+      if (REFUSED.includes(httpStatus ?? 0) && REFUSED.includes(said?.status as number)) return f;
+      const words = platformWords(err);
+      const reason = words ? `LinkedIn answered: "${words}".` : `LinkedIn answered${httpStatus ? ` with error ${httpStatus}` : ' with an error'}.`;
+      return { ...f, mayHavePosted: true, reason };
     },
 
     async lookup(_ctx: CheckContext): Promise<LookupResult> {

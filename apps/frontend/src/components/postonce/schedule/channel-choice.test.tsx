@@ -5,7 +5,7 @@ import { ChannelChoice } from './channel-choice.component';
 
 const channel: ScheduleChannelItem = {
   id: 'c1', name: 'treegens', picture: null, platform: 'x', platformName: 'X', canPublish: true, ready: true,
-  fold: { chars: null, lines: null }, mediaFormats: [], posting: false, seenBy: null,
+  fold: { chars: null, lines: null }, mediaFormats: [], posting: false, ownPosts: false, seenBy: null,
 };
 const html = (over: Partial<ScheduleChannelItem> = {}) => renderToStaticMarkup(<ChannelChoice channel={{ ...channel, ...over }} checked={false} onChange={() => undefined} />);
 

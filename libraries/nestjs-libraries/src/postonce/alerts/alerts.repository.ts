@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { workspaceRuns } from '../account/review-workspace';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AlertPayload } from './alerts';
 import { MAX_SEND_ATTEMPTS, type AlertOutbox, type PendingAlert } from './alert-dispatcher';
@@ -13,7 +14,7 @@ export class AlertsRepository implements AlertOutbox {
 
   async listPending(limit: number): Promise<PendingAlert[]> {
     const rows = await this._alert.model.postOnceAlert.findMany({
-      where: { sentAt: null, skippedReason: null, sendAttempts: { lt: MAX_SEND_ATTEMPTS }, organization: { suspendedAt: null } },
+      where: { sentAt: null, skippedReason: null, sendAttempts: { lt: MAX_SEND_ATTEMPTS }, organization: workspaceRuns(process.env) },
       orderBy: { createdAt: 'asc' },
       take: limit,
       select: { id: true, organizationId: true, channel: true, kind: true, payload: true, sendAttempts: true },

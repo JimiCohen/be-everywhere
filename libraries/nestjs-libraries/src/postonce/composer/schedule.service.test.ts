@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ScheduleService } from './schedule.service';
 import { ownerVoiceProfile, type VoiceProfileInput } from '../voice/voice-profile';
 
@@ -36,7 +36,7 @@ function service(createResult: unknown) {
   const adapters = { get: (p: string) => (p === 'bluesky' ? {} : undefined), displayName: (p: string) => p };
     const voice = { get: async () => voiceOf(calls) };
   const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
-  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, {} as never, { postsProblem: async () => null } as never), calls };
+  return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, {} as never, { dateProblem: () => null, postsProblem: async () => null } as never), calls };
 }
 
 describe('ScheduleService', () => {
@@ -102,7 +102,7 @@ describe('D-183 a platform with its own posting screen', () => {
     };
     const voice = { get: async () => ownerVoiceProfile };
     const handles = { forOrganization: async () => () => ({ handles: [], knownHandles: null }) };
-    return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, media as never, { postsProblem: async () => null } as never), asked, created };
+    return { s: new ScheduleService(repo as never, adapters as never, voice as never, handles as never, media as never, { dateProblem: () => null, postsProblem: async () => null } as never), asked, created };
   };
   const tiktok = (settings: Record<string, unknown>, approvedHash?: string) => ({
     ...body(),
@@ -216,5 +216,46 @@ describe('IG-9 the invitations of a post', () => {
       throw new Error('secret detail');
     });
     await expect(s.collaborators('org_a', 't')).rejects.toMatchObject({ status: 502, message: 'Instagram did not say what became of the invitations. Try again in a minute.' });
+  });
+});
+
+describe('D-209 the posts that are on an account', () => {
+  const make = (recent?: () => Promise<unknown>) => {
+    const repo = { channels: async (org: string, ids: string[]) => (org === 'org_a' && ids[0] === 'c' ? [{ id: 'c', platform: 'threads' }] : []) };
+    const adapters = { get: () => ({ recent }), displayName: () => 'Threads' };
+    return new ScheduleService(repo as never, adapters as never, {} as never, {} as never, {} as never, {} as never);
+  };
+
+  it('AR-0.1 are read for a channel of the own workspace only, and only where the platform can list them', async () => {
+    const posts = [{ id: '1', text: 'Words', picture: null, at: null, permalink: null }];
+    expect(await make(async () => posts).ownPosts('org_a', 'c')).toEqual(posts);
+    await expect(make(async () => posts).ownPosts('org_b', 'c')).rejects.toMatchObject({ status: 404 });
+    await expect(make().ownPosts('org_a', 'c')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('D-209 the platform is asked once in 30 seconds for one channel, and again after a failure', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T10:00:00Z'), toFake: ['Date'] });
+    try {
+      const recent = vi.fn(async () => [{ id: '1', text: 'Words', picture: null, at: null, permalink: null }]);
+      const service = make(recent);
+      await Promise.all([service.ownPosts('org_a', 'c'), service.ownPosts('org_a', 'c')]);
+      await service.ownPosts('org_a', 'c');
+      expect(recent).toHaveBeenCalledTimes(1);
+      // another workspace is still refused while the answer is kept
+      await expect(service.ownPosts('org_b', 'c')).rejects.toMatchObject({ status: 404 });
+      vi.setSystemTime(new Date('2026-12-30T10:00:30Z'));
+      recent.mockRejectedValueOnce(new Error('away'));
+      await expect(service.ownPosts('org_a', 'c')).rejects.toMatchObject({ status: 502 });
+      expect(await service.ownPosts('org_a', 'c')).toHaveLength(1);
+      expect(recent).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('AR-3.4 AR-8.5 a refused sign-in asks for a reconnect, anything else to try again, without the raw error', async () => {
+    const fails = (e: Error) => make(async () => Promise.reject(e)).ownPosts('org_a', 'c');
+    await expect(fails(Object.assign(new Error('secret detail'), { type: 'refresh_token' }))).rejects.toMatchObject({ status: 502, message: 'The connection to Threads needs to be renewed. Reconnect your Threads account, then try again.' });
+    await expect(fails(new Error('secret detail'))).rejects.toMatchObject({ status: 502, message: 'Threads did not give the posts of this account. Try again in a minute.' });
   });
 });
