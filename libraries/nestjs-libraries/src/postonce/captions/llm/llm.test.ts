@@ -31,7 +31,7 @@ describe('AR-8.2 one LLM interface, OpenRouter behind it, model from config', ()
   });
 
   it('AR-8.2 default model is the slug listed on openrouter.ai/models', () => {
-    expect(DEFAULT_MODEL).toBe('anthropic/claude-opus-5.5');
+    expect(DEFAULT_MODEL).toBe('anthropic/claude-haiku-5.5');
   });
 
   it('AR-8.2 a stage can use its own model', async () => {

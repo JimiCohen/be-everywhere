@@ -1,7 +1,7 @@
 import { assertNoSecrets, LlmClient, LlmError, LlmRequest, LlmResponse, LlmStage } from './llm';
 
-/** Listed on https://openrouter.ai/api/v1/models, checked 2026-12-15 (D-015 named it `claude-opus-5-5`; the real slug uses a dot). */
-export const DEFAULT_MODEL = 'anthropic/claude-opus-5.5';
+/** The small model first, by the owner's rule on costs (D-224). Listed on https://openrouter.ai/api/v1/models, checked 2027-01-02. */
+export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 const STAGES: LlmStage[] = ['brief', 'generate', 'repair', 'fidelity', 'judge'];
 

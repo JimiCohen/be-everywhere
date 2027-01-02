@@ -1,3 +1,4 @@
+import * as zlib from 'zlib';
 import { HttpException } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { createServer } from 'http';
@@ -220,8 +221,17 @@ describe('D-220 an Instagram collaboration post from the Calendar', () => {
   });
 
   it('D-221 a picture with too many pixels is told in the editor, and is not opened', async () => {
-    files['vast.png'] = await draw(8000, 8000).png().toBuffer();
-    files['vast.jpg'] = await draw(8000, 8000).jpeg().toBuffer();
+    // small files whose heads say 8000 x 8000: real ones take seconds on a busy computer
+    const png = await draw(8, 8).png().toBuffer();
+    png.writeUInt32BE(8000, 16);
+    png.writeUInt32BE(8000, 20);
+    // Node has it, its installed types do not yet
+    png.writeUInt32BE((zlib as unknown as { crc32: (data: Buffer) => number }).crc32(png.subarray(12, 29)), 29);
+    const jpg = await draw(8, 8).jpeg().toBuffer();
+    const size = jpg.indexOf(Buffer.from([0xff, 0xc0])) + 5;
+    jpg.writeUInt16BE(8000, size);
+    jpg.writeUInt16BE(8000, size + 2);
+    Object.assign(files, { 'vast.png': png, 'vast.jpg': jpg });
     expect(await problem([], ['square.jpg', 'vast.png'])).toMatch(/Picture 2 is too large to prepare \(8000 x 8000\)/);
     // it goes out as it is, so nothing is prepared
     expect(await problem([], ['vast.jpg'])).toBe(true);
@@ -378,6 +388,18 @@ describe('D-220 an Instagram collaboration post from the Calendar', () => {
       expect(started).not.toHaveBeenCalled();
     });
 
+    it('D-222 a read that is stopped because the 40 seconds are over says so, not "Save it as a JPEG"', async () => {
+      const { service, saved } = world();
+      // a timer can go off a moment early
+      service.readPicture = (_path: string, ms: number) => new Promise((_, reject) => setTimeout(() => reject(new Error('aborted')), ms - 5));
+      expect(await create(service, Date.now() + 60)).toMatchObject({ status: 503, message: expect.stringMatching(LATE) });
+      expect(saved).toEqual([]);
+      const [answer] = await service.validatePosts('org', [post([], ['flat.png'])], undefined, Date.now() + 1_500);
+      expect(answer.errors).toMatch(/took too long/);
+      // the read that was given up ends, and the queue goes on
+      expect(await problem([], ['flat.png'])).toBe(true);
+    });
+
     it('D-221 storing a picture counts too', async () => {
       const { service, saved } = world();
       const upload = service.storage.uploadFile;
@@ -409,6 +431,91 @@ describe('D-220 an Instagram collaboration post from the Calendar', () => {
         const text = readFileSync(join(__dirname, '../../../../../apps/backend/src', route), 'utf8');
         expect(text, route).toMatch(/const until = picturesUntil\(\);[\s\S]*?validatePosts\([^;]*until\s*\);[\s\S]*?createPost\([^;]*until\s*\);/);
       }
+    });
+  });
+
+  describe('D-222 the assistant makes several posts in one call', () => {
+    const DRAFT = { isPremium: false, shortLink: false, date: '2027-02-01T09:00:00', settings: [{ key: 'post_type', value: 'post' }] };
+    const call = async (service: any, posts: { picture: string; type?: string }[]) => {
+      const file = '../../chat/tools/integration.schedule.post';
+      const { IntegrationSchedulePostTool } = await import(/* @vite-ignore */ file);
+      const tool = new IntegrationSchedulePostTool(service, service._integrationService).run();
+      const requestContext = new Map([['organization', JSON.stringify({ id: 'org' })]]);
+      const socialPost = posts.map(({ picture, type = 'schedule' }, n) => ({ ...DRAFT, type, integrationId: 'ch', postsAndComments: [{ content: `<p>Post ${n + 1}</p>`, attachments: [`${SITE}/${picture}`] }] }));
+      return (await tool.execute({ socialPost }, { requestContext })).output;
+    };
+    const assistant = () => {
+      const made = world();
+      let n = 0;
+      made.service.storage.removeFile = async () => undefined;
+      made.service._mediaService.deleteMedia = async () => undefined;
+      made.service._postRepository.createOrUpdatePost = async (_type: string, _org: string, _date: string, post: any) => (made.saved.push(structuredClone(post)), { posts: [{ id: `saved${++n}` }] });
+      return made;
+    };
+
+    it('D-222 a later picture fails: nothing is saved at all', async () => {
+      const { service, saved } = assistant();
+      const upload = service.storage.uploadFile;
+      let n = 0;
+      service.storage.uploadFile = async (file: unknown) => (++n === 2 ? Promise.reject(new Error('disk full')) : upload(file));
+      expect(await call(service, [{ picture: 'flat.png' }, { picture: 'web.webp' }])).toEqual({ errors: expect.stringMatching(/Nothing was saved/) });
+      expect(saved).toEqual([]);
+    });
+
+    it('D-222 a later post cannot be saved: the answer names the saved ones and says not to make them again', async () => {
+      const { service, saved } = assistant();
+      const save = service._postRepository.createOrUpdatePost;
+      service._postRepository.createOrUpdatePost = async (...args: unknown[]) => (saved.length === 2 ? Promise.reject(new Error('connection to 10.0.0.1 lost')) : save(...args));
+      const { errors } = await call(service, [{ picture: 'square.jpg' }, { picture: 'square.jpg' }, { picture: 'square.jpg' }, { picture: 'square.jpg' }]);
+      expect(saved).toHaveLength(2);
+      expect(errors).toMatch(/Post 3 of 4/);
+      expect(errors).toMatch(/already saved.*do not make them again.*saved1.*saved2/i);
+      // it is not known how far it came, and the reason inside is not for outside
+      expect(errors).toMatch(/Look with postsListTool/);
+      expect(errors).not.toMatch(/10\.0\.0\.1/);
+    });
+
+    it('D-222 our own refusal is told in its words, and that post was not saved', async () => {
+      const { service, saved } = assistant();
+      service._postRepository.countPostsOfOtherOrganizations = async () => (saved.length ? 1 : 0);
+      const { errors } = await call(service, [{ picture: 'square.jpg' }, { picture: 'square.jpg' }]);
+      expect(errors).toMatch(/Post 2 of 2 .*was not saved: Post not found.*Already saved.*saved1/);
+      expect(errors).not.toMatch(/postsListTool|Not tried/);
+    });
+
+    it('D-222 a post that was not saved is never told as saved', async () => {
+      const { service } = assistant();
+      service._postRepository.createOrUpdatePost = async () => ({ posts: [] });
+      expect(await call(service, [{ picture: 'square.jpg' }])).toEqual({ errors: expect.stringMatching(/Post 1 of 1 .*may have been saved/) });
+    });
+
+    it('D-224 a workspace that may not use the Calendar gets no picture made or stored', async () => {
+      const { service, saved, library } = assistant();
+      const upload = vi.spyOn(service.storage, 'uploadFile');
+      service._workspaceLimits = { mayUseOldComposer: () => { throw new HttpException('In this workspace posts are written on the Schedule screen.', 403); } };
+      expect(await call(service, [{ picture: 'flat.png' }])).toEqual({ errors: expect.stringMatching(/Schedule screen/) });
+      expect(upload).not.toHaveBeenCalled();
+      expect([saved, library]).toEqual([[], []]);
+    });
+
+    it('D-224 a check that breaks tells the assistant nothing from inside, and a refusal of ours its words', async () => {
+      const { service, saved } = assistant();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      service.validatePosts = async () => Promise.reject(new Error("Can't reach database server at `db.internal:5432`"));
+      expect(await call(service, [{ picture: 'square.jpg' }])).toEqual({ errors: 'Failed to check the post' });
+      service.validatePosts = async () => Promise.reject(new HttpException('Channel not found', 404));
+      expect(await call(service, [{ picture: 'square.jpg' }])).toEqual({ errors: 'Channel not found' });
+      expect(saved).toEqual([]);
+    });
+
+    it('D-222 all goes well: each picture is made once, a draft keeps its own, and each post has its picture', async () => {
+      const { service, saved, library } = assistant();
+      const read = vi.spyOn(service, 'readPicture');
+      const output = await call(service, [{ picture: 'flat.png' }, { picture: 'flat.png', type: 'draft' }, { picture: 'web.webp' }]);
+      expect(output.map((o: { postId: string }) => o.postId)).toEqual(['saved1', 'saved2', 'saved3']);
+      expect(saved.map((post) => post.value[0].image[0].path)).toEqual([library[0], `${SITE}/flat.png`, library[1]]);
+      // the check and the preparation, and not a third time when it is saved
+      expect(read).toHaveBeenCalledTimes(4);
     });
   });
 

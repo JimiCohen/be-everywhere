@@ -1379,12 +1379,14 @@ export class PostsService {
 
   // PostOnce (D-220): done here and not when the post goes out, because the
   // worker's disk is not the one the platform fetches pictures from. Called for
-  // every post of the request before the first one is saved (D-221)
-  private async takenPictures(
+  // every post of the request before the first one is saved (D-221). Who saves
+  // several posts one by one calls it first, for all of them (D-222)
+  async takenPictures(
     orgId: string,
     posts: CreatePostDto['posts'],
     until: number
   ) {
+    this._workspaceLimits.mayUseOldComposer(orgId);
     const made: { id: string; path: string }[] = [];
     try {
       for (const post of posts) {
@@ -1471,7 +1473,8 @@ export class PostsService {
     body: CreatePostDto,
     creationMethod: CreationMethod,
     keepGroup = false,
-    until = picturesUntil()
+    // null: the pictures were prepared before, with takenPictures
+    until: number | null = picturesUntil()
   ): Promise<any[]> {
     // PostOnce (D-195)
     this._workspaceLimits.mayUseOldComposer(orgId);
@@ -1510,7 +1513,7 @@ export class PostsService {
       }
     }
 
-    if (body.type !== 'draft') {
+    if (body.type !== 'draft' && until !== null) {
       await this.takenPictures(orgId, body.posts, until);
     }
 

@@ -51,7 +51,8 @@ async function inTurn<T>(until: number, run: (readMs: number) => Promise<T>): Pr
     if (gone) throw tooLong();
     began = true;
     try {
-      return await run(Math.min(READ_MS, until - Date.now()));
+      // a second more than is left: the total ends first then, and says why
+      return await run(Math.min(READ_MS, until - Date.now() + 1_000));
     } finally {
       waiting--;
     }

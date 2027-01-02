@@ -1,7 +1,7 @@
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable } from '@nestjs/common';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
@@ -9,6 +9,7 @@ import { AllProvidersSettings } from '@gitroom/nestjs-libraries/dtos/posts/provi
 import { Integration } from '@prisma/client';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { POSTS_WIDGET_URI } from '@gitroom/nestjs-libraries/chat/ui/posts.widget';
+import { picturesUntil } from '@gitroom/nestjs-libraries/postonce/publishing/calendar-pictures';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import {
@@ -63,6 +64,35 @@ export const toMedia = (
 
 dayjs.extend(utc);
 
+// The posts of one call are saved one by one. An assistant that only hears
+// "error" makes all of them again, and the saved ones would go out twice.
+const notAllSaved = (
+  index: number,
+  total: number,
+  channel: string,
+  saved: string[],
+  err: unknown
+) =>
+  [
+    // a refusal of ours comes before the post is saved and is written for the
+    // person, anything else can stop halfway and is not for outside
+    err instanceof HttpException
+      ? `Post ${index + 1} of ${total} (${channel}) was not saved: ${err.message}`
+      : `Post ${index + 1} of ${total} (${channel}) failed, and it may have been saved. Look with postsListTool before you make it again.`,
+    saved.length
+      ? `Already saved, do not make them again: ${saved
+          .map((id, i) => `post ${i + 1} (ID ${id})`)
+          .join(', ')}.`
+      : '',
+    index + 1 < total
+      ? `Not tried yet: post ${index + 2}${
+          index + 2 < total ? ` to ${total}` : ''
+        }.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
 @Injectable()
 export class IntegrationSchedulePostTool implements AgentToolInterface {
   constructor(
@@ -104,6 +134,7 @@ A single LinkedIn post with one comment
 Do not use this to update or delete existing posts.
 On success, each item in output contains a previewUrl the user can open to see the post.
 If validation fails, the result contains output.errors describing what to fix; the call can be retried with corrected parameters.
+If output.errors names posts that were already saved, never create those again: retry only the others.
 `,
       inputSchema: z.object({
         socialPost: z
@@ -205,6 +236,8 @@ If validation fails, the result contains output.errors describing what to fix; t
         const finalOutput = [];
 
         const integrations = {} as Record<string, Integration>;
+        // the pictures of the whole call share one time limit
+        const until = picturesUntil();
         for (const platform of inputData.socialPost) {
           integrations[platform.integrationId] =
             await this._integrationService.getIntegrationById(
@@ -238,11 +271,19 @@ If validation fails, the result contains output.errors describing what to fix; t
                   })),
                 },
               ],
-              platform.type
+              platform.type,
+              until
             );
           } catch (err: any) {
+            console.error('[schedulePostTool] could not check a post:', err?.message);
             return {
-              output: { errors: err?.message || 'Failed to check the post' },
+              output: {
+                // only our own words are for outside
+                errors:
+                  err instanceof HttpException
+                    ? err.message
+                    : 'Failed to check the post',
+              },
             };
           }
 
@@ -283,18 +324,18 @@ If validation fails, the result contains output.errors describing what to fix; t
           }
         }
 
-        for (const post of inputData.socialPost) {
+        const bodies = inputData.socialPost.map((post) => {
           const integration = integrations[post.integrationId];
 
           if (!integration) {
             throw new Error('Integration not found');
           }
 
-          const output = await this._postsService.createPost(organizationId, {
+          return {
             date: post.date,
             type: post.type as 'draft' | 'schedule' | 'now',
             shortLink: post.shortLink,
-            tags: [],
+            tags: [] as any[],
             posts: [
               {
                 integration,
@@ -319,7 +360,52 @@ If validation fails, the result contains output.errors describing what to fix; t
                 })),
               },
             ],
-          }, 'MCP');
+          };
+        });
+
+        // PostOnce (D-222): the posts are saved one by one, so every picture is
+        // ready before the first one
+        try {
+          await this._postsService.takenPictures(
+            organizationId,
+            bodies.flatMap((body) => (body.type === 'draft' ? [] : body.posts)),
+            until
+          );
+        } catch (err: any) {
+          return {
+            output: { errors: err?.message || 'Failed to prepare the pictures' },
+          };
+        }
+
+        for (const [i, post] of inputData.socialPost.entries()) {
+          const integration = integrations[post.integrationId];
+
+          let output: Awaited<ReturnType<PostsService['createPost']>>;
+          try {
+            output = await this._postsService.createPost(
+              organizationId,
+              bodies[i],
+              'MCP',
+              false,
+              null
+            );
+            if (!output.length) {
+              throw new Error('nothing came back');
+            }
+          } catch (err: any) {
+            console.error('[schedulePostTool] could not save a post:', err?.message);
+            return {
+              output: {
+                errors: notAllSaved(
+                  i,
+                  inputData.socialPost.length,
+                  integration.name,
+                  finalOutput.map((p) => p.postId),
+                  err
+                ),
+              },
+            };
+          }
           // Same public preview page the calendar "Preview Post" button opens.
           finalOutput.push(
             ...output.map((p) => ({
