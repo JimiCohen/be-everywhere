@@ -14,6 +14,7 @@ import {
   metricTotal,
 } from '@gitroom/frontend/components/platform-analytics/analytics.metric';
 import { BreakdownPanels } from '@gitroom/frontend/components/platform-analytics/analytics.breakdowns';
+import { CalendarInvitations } from '@gitroom/frontend/components/postonce/schedule/collaborators.component';
 import { AnalyticsChart } from '@gitroom/frontend/components/platform-analytics/analytics.chart';
 
 // Headline numbers of a post, the rest in one line under them
@@ -81,6 +82,7 @@ export const StatisticsModal: FC<{
         <MissingReleaseModal postId={postId} onSuccess={() => mutateAnalytics()} />
       ) : (
         <div className="flex flex-col gap-[24px]">
+          <CalendarInvitations postId={postId} />
           {/* Post Analytics Section */}
           {analyticsData && Array.isArray(analyticsData) && analyticsData.length > 0 && (
             <div className="flex flex-col gap-[14px]">

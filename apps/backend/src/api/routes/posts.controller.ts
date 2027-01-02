@@ -1,3 +1,4 @@
+import { picturesUntil } from '@gitroom/nestjs-libraries/postonce/publishing/calendar-pictures';
 import {
   Body,
   Controller,
@@ -51,6 +52,15 @@ export class PostsController {
     @Param('id') id: string
   ) {
     return this._postsService.getStatistics(org.id, id);
+  }
+
+  // PostOnce (D-220)
+  @Get('/:id/collaborators')
+  async getCollaborators(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string
+  ) {
+    return this._postsService.getCollaborators(org.id, id);
   }
 
   @Get('/:id/missing')
@@ -214,7 +224,11 @@ export class PostsController {
     @GetOrgFromRequest() org: Organization,
     @Body() rawBody: any
   ) {
-    return this._postsService.validatePosts(org.id, rawBody?.posts || []);
+    return this._postsService.validatePosts(
+      org.id,
+      rawBody?.posts || [],
+      rawBody?.type
+    );
   }
 
   @Post('/')
@@ -224,9 +238,12 @@ export class PostsController {
     @Body() rawBody: any
   ) {
     // Server-side validation — never trust the client to have validated.
+    const until = picturesUntil();
     const validation = await this._postsService.validatePosts(
       org.id,
-      rawBody?.posts || []
+      rawBody?.posts || [],
+      rawBody?.type,
+      until
     );
 
     const fail = (item: (typeof validation)[number], error: string) => {
@@ -261,7 +278,7 @@ export class PostsController {
     }
 
     const body = await this._postsService.mapTypeToPost(rawBody, org.id);
-    return this._postsService.createPost(org.id, body, 'WEB');
+    return this._postsService.createPost(org.id, body, 'WEB', false, until);
   }
 
   @Post('/generator/draft')

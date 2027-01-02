@@ -64,7 +64,7 @@ const mimeAccepted = (accepted: string[], mime: string) =>
   accepted.some((a) => a === mime || (a.endsWith('/*') && mime.startsWith(a.slice(0, -1))));
 /** how far an item's ratio may be from the first one's: whole pixels cannot hit a ratio exactly */
 const SAME_SHAPE = 0.01;
-const EPS = 0.001;
+export const EPS = 0.001;
 
 // ---------- automatic changes ----------
 

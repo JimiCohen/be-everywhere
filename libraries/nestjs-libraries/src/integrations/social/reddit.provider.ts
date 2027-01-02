@@ -678,17 +678,7 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
     // Reddit uses thing_id format like t3_xxx for posts
     const thingId = postId.startsWith('t3_') ? postId : `t3_${postId}`;
 
-    const {
-      json: {
-        data: {
-          things: [
-            {
-              data: { id: commentId, permalink },
-            },
-          ],
-        },
-      },
-    } = await (
+    const answer = await (
       await this.fetchUnlessMade('https://oauth.reddit.com/api/comment', {
         method: 'POST',
         headers: {
@@ -702,6 +692,30 @@ export class RedditProvider extends SocialAbstract implements SocialProvider {
         }),
       })
     ).json();
+
+    // PostOnce (D-220): a refusal comes with a 200, as for a post
+    if (answer?.json?.errors?.length) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify(answer),
+        Buffer.from('{}'),
+        `Reddit rejected the comment: ${answer.json.errors
+          .map((e: any[]) => e?.[1] || e?.[0] || '')
+          .join(', ')}`
+      );
+    }
+
+    const {
+      json: {
+        data: {
+          things: [
+            {
+              data: { id: commentId, permalink },
+            },
+          ],
+        },
+      },
+    } = answer;
 
     return [
       {

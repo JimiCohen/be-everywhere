@@ -304,7 +304,7 @@ describe('D-219 an automatic repost or comment goes out once, and the owner is t
     vi.restoreAllMocks();
   });
   const dropped = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
-  const channel = (providerIdentifier: string) => ({ id: 'ch', name: 'Trees', organizationId: 'org', internalId: 'i', token: 'secret-token', providerIdentifier, customInstanceDetails: 'made-up' });
+  const channel = (providerIdentifier: string) => ({ id: 'ch', name: '<b>Trees</b>', organizationId: 'org', internalId: 'i', token: 'secret-token', providerIdentifier, customInstanceDetails: 'made-up' });
   const LIKES = [{ name: 'likesAmount', value: '1' }, { name: 'post', value: 'More' }];
 
   const world = (name: string, method: string, over: Record<string, unknown> = {}) => {
@@ -355,6 +355,8 @@ describe('D-219 an automatic repost or comment goes out once, and the owner is t
     expect(subject).toMatch(/may be live/);
     expect(message).toMatch(/Trees.*may be live.*[Ll]ook there/);
     expect(message).toMatch(/The post itself is not affected/);
+    // D-220: the same text is sent as an email in HTML
+    expect(`${subject}${message}`).not.toMatch(/[<>]/);
     expect(JSON.stringify(told)).not.toContain('secret-token');
   };
 
@@ -413,6 +415,19 @@ describe('D-219 an automatic repost or comment goes out once, and the owner is t
       expect(sent).toHaveBeenCalledTimes(1);
       owner(told);
     }
+  });
+
+  it('D-220 a platform that takes the call and stays silent: it ends well before Temporal starts the action again', async () => {
+    const sent = vi.fn(() => new Promise(() => undefined));
+    const { a, told } = world('x', 'repostPostUsers', { getClient: async () => x({ retweet: sent }) });
+    const began = Date.now();
+    let took = Infinity;
+    void internal(a).then(() => (took = Date.now() - began));
+    await vi.runAllTimersAsync();
+    expect(sent).toHaveBeenCalledTimes(1);
+    // the actions may take 10 minutes in every version of the workflow
+    expect(took).toBeLessThanOrEqual(5 * 60_000);
+    owner(told);
   });
 
   it('D-219 reading the likes may be repeated, and then it goes out once', async () => {

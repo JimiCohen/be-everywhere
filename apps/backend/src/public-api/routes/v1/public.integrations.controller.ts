@@ -1,3 +1,4 @@
+import { picturesUntil } from '@gitroom/nestjs-libraries/postonce/publishing/calendar-pictures';
 import { WorkspaceUploadsGuard } from '@gitroom/nestjs-libraries/postonce/account/workspace-uploads.guard';
 import { assertProviderConfigured } from '@gitroom/nestjs-libraries/postonce/connections/provider-env';
 import {
@@ -193,9 +194,12 @@ export class PublicIntegrationsController {
 
     // Server-side validation — same rules as the dashboard, surfaced as a
     // readable 400 (see PostValidationExceptionFilter).
+    const until = picturesUntil();
     const validation = await this._postsService.validatePosts(
       org.id,
-      body.posts
+      body.posts,
+      body.type,
+      until
     );
 
     const fail = (item: (typeof validation)[number], error: string) => {
@@ -236,7 +240,13 @@ export class PublicIntegrationsController {
       ? (rawBody.creationMethod as 'CLI' | 'API')
       : 'API';
 
-    return this._postsService.createPost(org.id, body, creationMethod);
+    return this._postsService.createPost(
+      org.id,
+      body,
+      creationMethod,
+      false,
+      until
+    );
   }
 
   @Delete('/posts/:id')

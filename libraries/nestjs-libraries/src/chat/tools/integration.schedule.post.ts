@@ -237,7 +237,8 @@ If validation fails, the result contains output.errors describing what to fix; t
                     image: (p.attachments || []).map(toMedia),
                   })),
                 },
-              ]
+              ],
+              platform.type
             );
           } catch (err: any) {
             return {

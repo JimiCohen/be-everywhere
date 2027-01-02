@@ -32,6 +32,10 @@ import {
 import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { instagramChecks } from '@gitroom/nestjs-libraries/postonce/publishing/adapters/instagram.checks';
+import { htmlToText } from '@gitroom/nestjs-libraries/postonce/publishing/adapters/upstream.adapter';
+import { collaboratorNames, collaboratorProblem } from '@gitroom/nestjs-libraries/postonce/composer/collaborators';
+import { getProfile } from '@gitroom/nestjs-libraries/postonce/profiles';
 
 @Rules(
   [
@@ -74,6 +78,62 @@ export class InstagramProvider
     return 2200;
   }
 
+  // PostOnce (D-220): see the interface
+  pictureRules(settings: any, count: number) {
+    return {
+      platform: 'instagram',
+      format:
+        settings?.post_type === 'story'
+          ? ('story' as const)
+          : count > 1
+          ? ('carousel' as const)
+          : ('image' as const),
+    };
+  }
+
+  async collaboratorStatuses(
+    integration: Integration,
+    post: { releaseId: string; content: string; publishDate: Date; settings: any }
+  ) {
+    const names = this.collaboratorsOf(post.settings);
+    if (!names.length || post.settings?.post_type === 'story') {
+      return [];
+    }
+
+    return instagramChecks((url, init) =>
+      fetch(url, { ...init, signal: AbortSignal.timeout(20_000) })
+    ).collaborators!.statuses(
+      {
+        account: {
+          internalId: integration.internalId,
+          profile: integration.profile,
+          token: integration.token,
+        },
+        text: htmlToText(post.content),
+        since: post.publishDate,
+        settings: post.settings,
+      },
+      post.releaseId
+    );
+  }
+
+  // PostOnce (D-220): why these names cannot be invited, before anything is sent
+  collaboratorsProblem(settings: any): string | undefined {
+    const collaborators = this.collaboratorsOf(settings);
+    if (collaborators.length && settings?.post_type === 'story') {
+      return 'A story cannot have collaborators. Choose "Post / Reel", or take the names out.';
+    }
+    const most = getProfile('instagram')!.collaborators!.max.value;
+    if (collaborators.length > most) {
+      return `Instagram takes at most ${most} collaborators on a post. You named ${collaborators.length}.`;
+    }
+    return (
+      collaborators
+        .map((name) => collaboratorProblem(name, ''))
+        .find(Boolean) || undefined
+    );
+  }
+
   override async checkValidity(
     [firstPost]: Array<ValidityMedia[]>,
     settings: any
@@ -83,6 +143,10 @@ export class InstagramProvider
     }
     if (firstPost.length > 20) {
       return 'Instagram carousel only supports up to 20 media attachments';
+    }
+    const problem = this.collaboratorsProblem(settings);
+    if (problem) {
+      return problem;
     }
     if (this.assetBoolean(settings?.is_trial_reel)) {
       if ((firstPost?.length ?? 0) > 1) {
@@ -319,7 +383,8 @@ export class InstagramProvider
     if (body.indexOf('2207005') > -1) {
       return {
         type: 'bad-body' as const,
-        value: 'Unsupported image format',
+        value:
+          'Instagram takes only JPEG pictures. Save the picture as a JPEG and add it again.',
       };
     }
 
@@ -695,9 +760,38 @@ export class InstagramProvider
   }
 
   // Instagram rejects collaborator handles that carry a leading @ with
-  // error_subcode 2207018, and the tag input stores whatever the user typed.
-  private stripHandle(handle: string) {
-    return handle.replace(/^@+/, '');
+  // error_subcode 2207018, and the input stores whatever the user typed.
+  private collaboratorsOf(settings: any): string[] {
+    return collaboratorNames(
+      (Array.isArray(settings?.collaborators) ? settings.collaborators : [])
+        .map((p: any) => p?.label)
+        .join(',')
+    );
+  }
+
+  // PostOnce (D-220): Instagram does not say which name it refused. It refuses
+  // the container, which nobody sees, so nothing is posted
+  private async namingCollaborators<T>(
+    names: string[] | undefined,
+    create: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await create();
+    } catch (err) {
+      if (
+        err instanceof BadBody &&
+        err.message.includes('could not be tagged') &&
+        names?.length
+      ) {
+        const list = names.map((name) => `@${name}`).join(', ');
+        err.message =
+          (names.length === 1
+            ? `Instagram did not accept ${list} as a collaborator.`
+            : `Instagram did not accept one of these collaborators: ${list}.`) +
+          ' Nothing was posted. Check the spelling. The account may also be private, or not allow invitations.';
+      }
+      throw err;
+    }
   }
 
   // Single, read-only status check of a media container - the polling loops
@@ -829,16 +923,10 @@ export class InstagramProvider
     const [accessToken] = token.split('___');
     const [firstPost] = postDetails;
     const isStory = firstPost.settings.post_type === 'story';
-    const collaborators =
-      firstPost?.settings?.collaborators?.length && !isStory
-        ? `&collaborators=${encodeURIComponent(
-            JSON.stringify(
-              firstPost?.settings?.collaborators.map((p) =>
-                this.stripHandle(p.label)
-              )
-            )
-          )}`
-        : ``;
+    const names = isStory ? [] : this.collaboratorsOf(firstPost.settings);
+    const collaborators = names.length
+      ? `&collaborators=${encodeURIComponent(JSON.stringify(names))}`
+      : ``;
     const isTrialReel = this.assetBoolean(firstPost.settings.is_trial_reel);
     const madeWithAi = this.assetBoolean(firstPost.settings.made_with_ai);
     // is_paid_partnership is only available with Facebook Login
@@ -934,11 +1022,13 @@ export class InstagramProvider
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
             ({ id: photoId } = await (
-              await this.fetch(
-                `https://${type}/${META_GRAPH_API_VERSION}/${id}/media?${mediaType}${altText}${isCarousel}${itemCollaborators}${itemAiGenerated}${itemPaidPartnership}${trialParams}${audioConfiguration}&access_token=${accessToken}${caption}`,
-                {
-                  method: 'POST',
-                }
+              await this.namingCollaborators(names, () =>
+                this.fetch(
+                  `https://${type}/${META_GRAPH_API_VERSION}/${id}/media?${mediaType}${altText}${isCarousel}${itemCollaborators}${itemAiGenerated}${itemPaidPartnership}${trialParams}${audioConfiguration}&access_token=${accessToken}${caption}`,
+                  {
+                    method: 'POST',
+                  }
+                )
               )
             ).json());
             break;
@@ -977,13 +1067,7 @@ export class InstagramProvider
               : 'carousel',
           containers: medias,
           message: firstPost?.message || '',
-          ...(collaborators
-            ? {
-                collaborators: firstPost.settings.collaborators!.map((p) =>
-                  this.stripHandle(p.label)
-                ),
-              }
-            : {}),
+          ...(names.length ? { collaborators: names } : {}),
           ...(madeWithAi ? { madeWithAi } : {}),
           ...(paidPartnership ? { paidPartnership } : {}),
         },
@@ -1139,25 +1223,27 @@ export class InstagramProvider
       // for it (an orphan container from a crashed run is invisible, so
       // re-running this is safe)
       const { id: containerId } = await (
-        await this.fetch(
-          `https://${pendingData.type}/${META_GRAPH_API_VERSION}/${igId}/media?caption=${encodeURIComponent(
-            pendingData.message || ''
-          )}&media_type=CAROUSEL&children=${encodeURIComponent(
-            pendingData.containers.join(',')
-          )}${
-            pendingData.collaborators?.length
-              ? `&collaborators=${encodeURIComponent(
-                  JSON.stringify(pendingData.collaborators)
-                )}`
-              : ``
-          }${
-            pendingData.madeWithAi ? `&is_ai_generated=true` : ``
-          }${
-            pendingData.paidPartnership ? `&is_paid_partnership=true` : ``
-          }&access_token=${accessToken}`,
-          {
-            method: 'POST',
-          }
+        await this.namingCollaborators(pendingData.collaborators, () =>
+          this.fetch(
+            `https://${pendingData.type}/${META_GRAPH_API_VERSION}/${igId}/media?caption=${encodeURIComponent(
+              pendingData.message || ''
+            )}&media_type=CAROUSEL&children=${encodeURIComponent(
+              pendingData.containers.join(',')
+            )}${
+              pendingData.collaborators?.length
+                ? `&collaborators=${encodeURIComponent(
+                    JSON.stringify(pendingData.collaborators)
+                  )}`
+                : ``
+            }${
+              pendingData.madeWithAi ? `&is_ai_generated=true` : ``
+            }${
+              pendingData.paidPartnership ? `&is_paid_partnership=true` : ``
+            }&access_token=${accessToken}`,
+            {
+              method: 'POST',
+            }
+          )
         )
       ).json();
 

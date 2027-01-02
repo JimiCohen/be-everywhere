@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
   ValidationPipe,
+  HttpException,
 } from '@nestjs/common';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -49,7 +50,11 @@ import {
   organizationId,
   postId as postIdSearchParam,
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import {
+  AnalyticsData,
+  SocialProvider,
+} from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { getProfile } from '@gitroom/nestjs-libraries/postonce/profiles';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -58,6 +63,14 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { stripLinks } from '@gitroom/helpers/utils/strip.links';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
+import { getMaxSize } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
+import {
+  PictureStop,
+  asTakenJpeg,
+  pictureProblem,
+  picturesUntil,
+  stopAfter,
+} from '@gitroom/nestjs-libraries/postonce/publishing/calendar-pictures';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { postContentPlainText } from '@gitroom/helpers/utils/sanitize.post.content';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
@@ -493,6 +506,38 @@ export class PostsService {
     }
 
     return list;
+  }
+
+  // PostOnce (D-220): asked at the platform each time, nothing of it is stored
+  async getCollaborators(orgId: string, id: string) {
+    const post = await this._postRepository.getPostById(id, orgId);
+    const provider =
+      post &&
+      this._integrationManager.getSocialIntegration(
+        post.integration.providerIdentifier
+      );
+    const platformName = getProfile(
+      post?.integration?.providerIdentifier || ''
+    )?.displayName;
+    if (
+      !provider?.collaboratorStatuses ||
+      post.state !== 'PUBLISHED' ||
+      !post.releaseId ||
+      post.releaseId === 'missing' ||
+      post.integration.deletedAt
+    ) {
+      return { platformName, statuses: [] };
+    }
+
+    return {
+      platformName,
+      statuses: await provider.collaboratorStatuses(post.integration, {
+        releaseId: post.releaseId,
+        content: post.content,
+        publishDate: post.publishDate,
+        settings: JSON.parse(post.settings || '{}'),
+      }),
+    };
   }
 
   async getStatistics(orgId: string, id: string) {
@@ -1162,9 +1207,11 @@ export class PostsService {
         image?: Array<{ path: string; thumbnail?: string }>;
       }>;
       settings?: any;
-    }>
+    }>,
+    type?: string,
+    until = picturesUntil()
   ) {
-    return Promise.all(
+    const checked = await Promise.all(
       (posts || []).map(async (post) => {
         const integration = await this._integrationService.getIntegrationById(
           orgId,
@@ -1250,6 +1297,26 @@ export class PostsService {
         };
       })
     );
+
+    // PostOnce (D-220): one after another, so a request waits with one picture
+    // at a time. A draft is checked when it is scheduled
+    for (const [i, item] of type === 'draft' ? [] : checked.entries()) {
+      const media = posts[i].value?.[0]?.image || [];
+      const pictures = this._integrationManager
+        .getSocialIntegration(item.identifier)
+        ?.pictureRules?.(posts[i].settings || {}, media.length);
+      if (item.errors === true && pictures) {
+        item.errors =
+          (await pictureProblem(
+            pictures,
+            media.map((p) => p.path),
+            (path, ms) => this.readPicture(path, ms),
+            until
+          )) || true;
+      }
+    }
+
+    return checked;
   }
 
   /** Returns the first class-validator message (incl. nested children), or ''. */
@@ -1299,11 +1366,112 @@ export class PostsService {
     }
   }
 
+  private async readPicture(path: string, ms = 20_000): Promise<Buffer> {
+    // the media url is user-influenced, so it goes through the same
+    // SSRF-safe client as the providers' media reads
+    const { data } = await getSsrfSafeAxios().get(path, {
+      responseType: 'arraybuffer',
+      maxContentLength: getMaxSize('image/jpeg'),
+      signal: AbortSignal.timeout(ms),
+    });
+    return Buffer.from(data);
+  }
+
+  // PostOnce (D-220): done here and not when the post goes out, because the
+  // worker's disk is not the one the platform fetches pictures from. Called for
+  // every post of the request before the first one is saved (D-221)
+  private async takenPictures(
+    orgId: string,
+    posts: CreatePostDto['posts'],
+    until: number
+  ) {
+    const made: { id: string; path: string }[] = [];
+    try {
+      for (const post of posts) {
+        const first = post.value?.[0];
+        const rules = this._integrationManager
+          .getSocialIntegration((post.settings as any)?.__type)
+          ?.pictureRules?.(post.settings, first?.image?.length || 0);
+        if (!rules || !first?.image?.length || !this.storage.isReachable()) {
+          continue;
+        }
+
+        for (const [i, picture] of first.image.entries()) {
+          const buffer = await asTakenJpeg(
+            rules,
+            picture.path,
+            (path, ms) => this.readPicture(path, ms),
+            until
+          );
+          if (!buffer) {
+            continue;
+          }
+
+          const { id, path } = await this.saveTakenPicture(orgId, buffer);
+          made.push({ id, path });
+          stopAfter(until);
+          first.image[i] = { ...picture, id, path };
+        }
+      }
+    } catch (err) {
+      // nothing will use them, and the next try makes them again
+      for (const { id, path } of made) {
+        await this._mediaService.deleteMedia(orgId, id).catch(() => {});
+        await this.storage.removeFile(path).catch(() => {});
+      }
+      if (err instanceof PictureStop) {
+        throw new HttpException(
+          `Nothing was saved. ${err.message}`,
+          err.getStatus()
+        );
+      }
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      console.error(
+        '[calendar] could not prepare a picture:',
+        (err as Error)?.message
+      );
+      throw new BadRequestException(
+        'We could not prepare a picture for this post. Nothing was saved. Save it as a JPEG and add it again.'
+      );
+    }
+  }
+
+  private async saveTakenPicture(orgId: string, buffer: Buffer) {
+    const { path, originalname } = await this.storage.uploadFile({
+      buffer,
+      mimetype: 'image/jpeg',
+      size: buffer.length,
+      path: '',
+      fieldname: '',
+      destination: '',
+      stream: new Readable(),
+      filename: '',
+      originalname: '',
+      encoding: '',
+    });
+    try {
+      const { id } = await this._mediaService.saveFile(
+        orgId,
+        originalname,
+        path,
+        undefined,
+        buffer.length
+      );
+      return { id, path };
+    } catch (err) {
+      await this.storage.removeFile(path).catch(() => {});
+      throw err;
+    }
+  }
+
   async createPost(
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
-    keepGroup = false
+    keepGroup = false,
+    until = picturesUntil()
   ): Promise<any[]> {
     // PostOnce (D-195)
     this._workspaceLimits.mayUseOldComposer(orgId);
@@ -1340,6 +1508,10 @@ export class PostsService {
       ) {
         post.automationId = '';
       }
+    }
+
+    if (body.type !== 'draft') {
+      await this.takenPictures(orgId, body.posts, until);
     }
 
     for (const post of body.posts) {
@@ -1529,13 +1701,19 @@ export class PostsService {
     });
 
     // Same server-side validation as the dashboard / public create route.
-    const [validation] = await this.validatePosts(orgId, [
-      {
-        integration: { id: integration.id },
-        settings: mergedSettings,
-        value: value.map((p) => ({ content: p.content, image: p.image })),
-      },
-    ]);
+    const until = picturesUntil();
+    const [validation] = await this.validatePosts(
+      orgId,
+      [
+        {
+          integration: { id: integration.id },
+          settings: mergedSettings,
+          value: value.map((p) => ({ content: p.content, image: p.image })),
+        },
+      ],
+      root.state === 'DRAFT' ? 'draft' : undefined,
+      until
+    );
 
     if (validation.emptyContent) {
       throw new BadRequestException(
@@ -1591,7 +1769,8 @@ export class PostsService {
       creationMethod,
       // Keep the group stable: a client may have the calendar open while the
       // post is updated out of band, and the calendar links posts by group.
-      true
+      true,
+      until
     );
 
     if (!output) {

@@ -704,6 +704,22 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return this.postNonStory(id, accessToken, postDetails);
   }
 
+  // PostOnce (D-220): the parts of a story go out one by one, so a failure says
+  // first when one of them is out already
+  private async afterPartOfStory<T>(
+    publishedCount: number,
+    run: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (err) {
+      if (err instanceof BadBody && publishedCount > 0) {
+        err.message = `The first part of this story is live, look there before you post it again. ${err.message}`;
+      }
+      throw err;
+    }
+  }
+
   override async checkPostStatus(
     accessToken: string,
     pendingData: {
@@ -742,7 +758,11 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
         continue;
       }
 
-      if (!(await this.fbVideoStatus(item.mediaId, accessToken))) {
+      if (
+        !(await this.afterPartOfStory(pendingData.publishedCount, () =>
+          this.fbVideoStatus(item.mediaId, accessToken)
+        ))
+      ) {
         return { status: 'pending', pendingData };
       }
     }
@@ -806,20 +826,22 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const item = pendingData.items[pendingData.publishedCount];
 
     const { post_id: storyPostId } = await (
-      await this.fetchUnlessMade(
-        item.kind === 'video'
-          ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/video_stories?upload_phase=finish&video_id=${item.mediaId}${
-              pendingData.madeWithAi ? '&is_ai_generated=true' : ''
-            }&access_token=${accessToken}`
-          : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/photo_stories?photo_id=${item.mediaId}${
-              pendingData.madeWithAi ? '&is_ai_generated=true' : ''
-            }&access_token=${accessToken}`,
-        {
-          method: 'POST',
-        },
-        item.kind === 'video'
-          ? 'finish video story upload'
-          : 'publish photo story'
+      await this.afterPartOfStory(pendingData.publishedCount, () =>
+        this.fetchUnlessMade(
+          item.kind === 'video'
+            ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/video_stories?upload_phase=finish&video_id=${item.mediaId}${
+                pendingData.madeWithAi ? '&is_ai_generated=true' : ''
+              }&access_token=${accessToken}`
+            : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${integration.internalId}/photo_stories?photo_id=${item.mediaId}${
+                pendingData.madeWithAi ? '&is_ai_generated=true' : ''
+              }&access_token=${accessToken}`,
+          {
+            method: 'POST',
+          },
+          item.kind === 'video'
+            ? 'finish video story upload'
+            : 'publish photo story'
+        )
       )
     ).json();
 

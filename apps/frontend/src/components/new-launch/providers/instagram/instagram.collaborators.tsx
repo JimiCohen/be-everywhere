@@ -13,6 +13,7 @@ import { InstagramCollaboratorsTags } from '@gitroom/frontend/components/new-lau
 import { InstagramAudioSelector } from '@gitroom/frontend/components/new-launch/providers/instagram/instagram.audio';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import instagram from '@gitroom/nestjs-libraries/postonce/profiles/instagram.json';
 import { InstagramPreview } from '@gitroom/frontend/components/new-launch/providers/instagram/instagram.preview';
 const postType = [
   {
@@ -43,6 +44,7 @@ const InstagramCollaborators: FC<{
   const { integration } = useIntegration();
   const postCurrentType = watch('post_type');
   const isTrialReel = watch('is_trial_reel');
+  const collaborators = watch('collaborators');
   // The Audio API and the paid partnership label are only available with
   // Facebook Login, not Instagram Login
   const isFacebookLogin = integration?.identifier === 'instagram';
@@ -62,12 +64,23 @@ const InstagramCollaborators: FC<{
         ))}
       </Select>
 
-      {postCurrentType !== 'story' && (
+      {postCurrentType === 'story' && (
+        <div className="text-[13px] mb-[12px]">
+          {t(
+            'instagram_story_note',
+            'A story goes out without your text and without collaborators, and is gone after 24 hours. For a collaboration choose "Post / Reel".'
+          )}
+        </div>
+      )}
+
+      {/* names typed before the change to a story stay in sight, so they can be taken out */}
+      {(postCurrentType !== 'story' || !!collaborators?.length) && (
         <InstagramCollaboratorsTags
-          label="Collaborators (max 3) - accounts can't be private"
+          label={t('instagram_collaborators', 'Collaborators (optional)')}
           {...register('collaborators', {
             value: [],
           })}
+          max={instagram.collaborators.max.value}
         />
       )}
 

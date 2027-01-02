@@ -58,6 +58,11 @@ export class InstagramStandaloneProvider
     return 2200;
   }
 
+  // PostOnce (D-220): see the interface
+  pictureRules(settings: any, count: number) {
+    return instagramProvider.pictureRules(settings, count);
+  }
+
   override async checkValidity(
     [firstPost]: Array<ValidityMedia[]>,
     settings: any
@@ -81,6 +86,10 @@ export class InstagramStandaloneProvider
     }
     if (firstPost?.some((f) => (f?.alt?.length ?? 0) > 1000)) {
       return 'Instagram alt text can be up to 1000 characters';
+    }
+    // PostOnce (D-220): Meta documents collaborators for Facebook Login only
+    if (settings?.collaborators?.length) {
+      return 'Collaborators need an Instagram account that is connected through Facebook. Connect it that way, or take the names out.';
     }
     return true;
   }

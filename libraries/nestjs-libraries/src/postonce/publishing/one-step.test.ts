@@ -299,6 +299,29 @@ describe('D-218 no publishing call is repeated after a server error, wherever it
     expect(refused.made).toBe(1);
   });
 
+  const answering = async (name: string, method: string, args: unknown[], status: number, body: unknown) => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
+    const provider = all.find((p) => p.identifier === name) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const end = provider[method](...structuredClone(args)).catch((err) => err);
+    await vi.runAllTimersAsync();
+    return end;
+  };
+
+  it('D-220 Reddit refuses a comment with a 200: its own words, not "may be live"', async () => {
+    const errors = [['THREAD_LOCKED', 'Comments are locked', 'parent']];
+    expect(await answering('reddit', 'comment', ['i', '1', undefined, 'token', details, to], 200, { json: { errors } })).toMatchObject({ type: 'bad_body', message: 'Reddit rejected the comment: Comments are locked' });
+  });
+
+  it('D-220 Facebook refuses a later part of a story: it says first that a part is live', async () => {
+    const part = (publishedCount: number) => ['token', { postType: 'story', items: [{ kind: 'photo', mediaId: 'm' }, { kind: 'photo', mediaId: 'n' }], publishedCount, lastPostId: '', attempting: publishedCount, confirmed: true }, to];
+    for (const status of [400, 500]) {
+      const first = await answering('facebook', 'finalizePost', part(0), status, { error: { message: 'No' } });
+      const later = await answering('facebook', 'finalizePost', part(1), status, { error: { message: 'No' } });
+      expect(first).toMatchObject({ type: 'bad_body', message: expect.not.stringMatching(/first part/) });
+      expect(later).toMatchObject({ type: 'bad_body', message: `The first part of this story is live, look there before you post it again. ${(first as Error).message}` });
+    }
+  });
+
   /** Calls that send something and may be repeated, by the method they are in: nothing anyone can see is made twice. */
   const MAY_REPEAT: Record<string, string[]> = {
     // the AI label is set, not added; Meta takes one private reply for a comment

@@ -32,28 +32,28 @@ export const InstagramContinue = withContinueProvider<
   titleMultipleDefault: 'Select Instagram Account(s):',
   emptyStateMessages: [
     {
-      key: 'we_couldn_t_find_any_business_connected_to_the_selected_pages',
-      text: "We couldn't find any business connected to the selected pages.",
+      key: 'instagram_no_professional_account',
+      text: 'We found no Instagram account we can post to. Personal accounts do not work here.',
     },
     {
-      key: 'we_recommend_you_to_connect_all_the_pages_and_all_the_businesses',
-      text: 'We recommend you to connect all the pages and all the businesses.',
+      key: 'instagram_make_professional',
+      text: 'In the Instagram app, make your account a professional one (business or creator) and link it to a Facebook Page that you manage.',
     },
     {
-      key: 'please_close_this_dialog_delete_your_integration_and_add_a_new_channel_again',
-      text: 'Please close this dialog, delete your integration and add a new channel again.',
+      key: 'instagram_connect_again',
+      text: 'Then connect Instagram again, and choose that Page and that account when Facebook asks.',
     },
   ],
   getDisabledMessage: (item) =>
     item.disabledReason === 'not_granted'
       ? {
           caption: {
-            key: 'not_selectable_page_not_granted_to_postiz',
-            text: 'Not selectable: page not granted to Postiz',
+            key: 'not_selectable_page_not_shared',
+            text: 'Cannot be chosen: you did not share this Page with us',
           },
           tooltip: {
-            key: 'you_did_not_grant_postiz_access_to_this_page',
-            text: 'You did not grant Postiz access to this Page in the Facebook dialog.\nReconnect the channel, click Edit settings on the Facebook screen, choose to opt in to current Pages only, and tick this Page together with your other connected Pages.',
+            key: 'you_did_not_share_this_page',
+            text: 'You did not share this Page with us in the Facebook dialog.\nReconnect the channel, click Edit settings on the Facebook screen, choose to opt in to current Pages only, and tick this Page together with your other connected Pages.',
           },
         }
       : undefined,

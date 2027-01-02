@@ -176,6 +176,10 @@ export class BadBody extends ApplicationFailure {
 // PostOnce (D-219): nobody knows whether it arrived. For the workflows it is a BadBody
 export class MayBeLive extends BadBody {}
 
+// PostOnce (D-220): some clients wait forever for a platform that stays silent. The
+// workflows stop a plug after 10 minutes and may start it again, so this comes first
+const SILENT_MS = 5 * 60 * 1000;
+
 export class NotEnoughScopes {
   constructor(
     public message = 'Not enough scopes, when choosing a provider, please add all the scopes'
@@ -876,8 +880,14 @@ export abstract class SocialAbstract {
   // workflows - frozen once on main - run a plug again after an error they do not know, so
   // every failure from here ends it: a refusal in its own words, the rest as "may be live".
   protected async sendOnce<T>(send: () => Promise<T>): Promise<T> {
+    let silent: ReturnType<typeof setTimeout>;
     try {
-      return await send();
+      return await Promise.race([
+        send(),
+        new Promise<never>((_, reject) => {
+          silent = setTimeout(() => reject(new Error('No answer')), SILENT_MS);
+        }),
+      ]);
     } catch (err: any) {
       if (err instanceof ApplicationFailure) {
         throw err;
@@ -894,6 +904,8 @@ export abstract class SocialAbstract {
         '{}',
         'We could not tell whether it arrived. It may be live, so look there before you send it again.'
       );
+    } finally {
+      clearTimeout(silent!);
     }
   }
 

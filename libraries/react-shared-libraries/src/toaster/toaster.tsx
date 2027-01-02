@@ -11,6 +11,7 @@ export const Toaster = () => {
     ''
   );
   useEffect(() => {
+    let hide: ReturnType<typeof setTimeout>;
     toaster.on(
       'show',
       (params: { text: string; type?: 'success' | 'warning' }) => {
@@ -18,12 +19,16 @@ export const Toaster = () => {
         setToasterText(text);
         setToasterType(type || 'success');
         setShowToaster(true);
-        setTimeout(() => {
+        // the timer of the message before it must not hide this one, and a
+        // long message stays as long as it takes to read
+        clearTimeout(hide);
+        hide = setTimeout(() => {
           setShowToaster(false);
-        }, 4200);
+        }, Math.max(4200, (text?.length || 0) * 70));
       }
     );
     return () => {
+      clearTimeout(hide);
       toaster.removeAllListeners();
     };
   }, []);
@@ -32,8 +37,9 @@ export const Toaster = () => {
   }
   return (
     <div
+      role="alert"
       className={clsx(
-        'animate-fadeDown rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[319px] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] h-[56px]',
+        'animate-fadeDown rounded-[8px] gap-[18px] flex items-center overflow-hidden bg-customColor8 p-[16px] min-w-[319px] w-max max-w-[min(640px,calc(100vw-32px))] fixed start-[50%] text-white z-[900] top-[32px] -translate-x-[50%] min-h-[56px]',
         toasterType === 'success' ? 'shadow-greenToast' : 'shadow-yellowToast'
       )}
     >
@@ -73,7 +79,7 @@ export const Toaster = () => {
         height="56"
         viewBox="0 0 60 56"
         fill="none"
-        className="absolute top-0 start-0"
+        className="absolute top-[50%] -translate-y-[50%] start-0"
       >
         <g filter="url(#filter0_f_376_2968)">
           <ellipse

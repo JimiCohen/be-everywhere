@@ -792,7 +792,15 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
-          body: JSON.stringify({ type, posts }),
+          // a channel may be saved in another way than the rest
+          body: JSON.stringify({
+            type: posts.every(
+              (p: any) => saveTypeOf(p.integration.id) === 'draft'
+            )
+              ? 'draft'
+              : 'schedule',
+            posts,
+          }),
         });
 
         if (!validResponse.ok) {
@@ -974,10 +982,17 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             if (!response.ok) {
               if (response.status !== 402) {
                 const { message } = await response.json().catch(() => ({}));
-                toaster.show(
+                const reason =
                   typeof message === 'string'
                     ? message
-                    : t('post_save_failed', 'Could not save the post'),
+                    : t('post_save_failed', 'Could not save the post');
+                toaster.show(
+                  saved
+                    ? `${t(
+                        'some_channels_already_saved',
+                        'Some channels were already saved. For the others:'
+                      )} ${reason}`
+                    : reason,
                   'warning'
                 );
               }

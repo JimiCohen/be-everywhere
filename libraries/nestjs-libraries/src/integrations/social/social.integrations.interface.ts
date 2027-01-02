@@ -1,3 +1,5 @@
+import type { PictureRules } from '@gitroom/nestjs-libraries/postonce/publishing/calendar-pictures';
+import type { CollaboratorStatus } from '@gitroom/nestjs-libraries/postonce/publishing/adapter';
 import { Integration } from '@prisma/client';
 
 export interface ClientInformation {
@@ -240,6 +242,14 @@ export interface SocialProvider
   // that cannot be repeated.
   refreshRepeat?: boolean;
   convertToJPEG?: boolean;
+  // PostOnce (D-220): the pictures of a Calendar post are checked against the
+  // profile, and made into a JPEG it takes, when the post is scheduled
+  pictureRules?(settings: any, count: number): PictureRules;
+  // PostOnce (D-220): what became of the invitations of a live Calendar post
+  collaboratorStatuses?(
+    integration: Integration,
+    post: { releaseId: string; content: string; publishDate: Date; settings: any }
+  ): Promise<CollaboratorStatus[]>;
   stripLinks?: (settings?: any) => boolean;
   refreshCron?: boolean;
   // The token is never refreshed before an analytics / missing call: it

@@ -1232,7 +1232,11 @@ export class IntegrationService {
         await this._notificationService.inAppNotification(
           integration.organizationId,
           'An automatic repost or comment may be live',
-          `The automatic repost or comment from ${integration.name} may be live: the platform gave no clear answer. Look there before you do it by hand. It is not sent again. The post itself is not affected.`,
+          // the notices are also sent by email as html
+          `The automatic repost or comment from ${integration.name.replace(
+            /[<>]/g,
+            ''
+          )} may be live: the platform gave no clear answer. Look there before you do it by hand. It is not sent again. The post itself is not affected.`,
           true,
           false,
           'fail'
