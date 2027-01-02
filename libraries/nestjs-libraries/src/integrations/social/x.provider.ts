@@ -1401,7 +1401,8 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     const embeddedMediaIds = (pendingData.mediaIds || []).filter((f) => f);
 
     const draftUrl = 'https://api.x.com/2/articles/draft';
-    const draftResponse = await this.fetch(draftUrl, {
+    // PostOnce (D-214): neither call is repeated, see fetchOnce
+    const draftResponse = await this.fetchOnce(draftUrl, {
       method: 'POST',
       headers: {
         Authorization: this.authorization('POST', draftUrl, accessToken),
@@ -1424,7 +1425,7 @@ export class XProvider extends SocialAbstract implements SocialProvider {
             }
           : {}),
       }),
-    });
+    }, this.identifier);
     const draftJson = (await draftResponse.json()) as {
       data?: { id: string };
       errors?: any[];
@@ -1457,13 +1458,13 @@ export class XProvider extends SocialAbstract implements SocialProvider {
     }
 
     const publishUrl = `https://api.x.com/2/articles/${draftJson.data.id}/publish`;
-    const publishResponse = await this.fetch(publishUrl, {
+    const publishResponse = await this.fetchOnce(publishUrl, {
       method: 'POST',
       headers: {
         Authorization: this.authorization('POST', publishUrl, accessToken),
         'Content-Type': 'application/json',
       },
-    }).catch((err) => {
+    }, this.identifier).catch((err) => {
       // the draft exists, repeating after a token refresh would create another
       if (err instanceof RefreshToken && this.refreshRepeat) {
         throw new BadBody(

@@ -69,6 +69,7 @@ export const moveFiles = async ({ apply, site, folder, bucket, rows, replace, pr
   const foreign = all.filter((row) => !found.some((f) => f.row === row));
   if (foreign.length) print(`${count(foreign.length, 'place')} ${foreign.length === 1 ? 'names' : 'name'} an address with /uploads/ that is not one of ours: ${[...new Set(foreign.map((row) => row.table))].join(', ')}. Left as it is.`);
   for (const { row } of lost) print(`Not on the disk, or two files of one name, so left as it is: ${row.table} ${row.id} (${row.column}).`);
+  if (waiting.length || lost.length) print('Do not empty the disk: these places still need it. Empty it only when a dry run names none.');
   if (!apply) {
     print('Dry run: nothing was changed. Add --apply to copy the files and move the addresses.');
     return !found.length;

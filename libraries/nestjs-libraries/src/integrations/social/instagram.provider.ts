@@ -1308,24 +1308,28 @@ export class InstagramProvider
     const [commentPost] = postDetails;
 
     const { id: commentId } = await (
-      await this.fetch(
+      await this.fetchOnce(
         `https://${type}/${META_GRAPH_API_VERSION}/${postId}/comments?message=${encodeURIComponent(
           commentPost.message
         )}&access_token=${accessToken}`,
         {
           method: 'POST',
-        }
+        },
+        this.identifier
       )
     ).json();
 
-    // Get the permalink from the parent post
-    const { permalink } = await (
-      await this.fetch(
-        `https://${type}/${META_GRAPH_API_VERSION}/${postId}?fields=permalink&access_token=${
-          userToken || accessToken
-        }`
-      )
-    ).json();
+    // Get the permalink from the parent post. PostOnce (D-214): the comment is
+    // there, failing here would make it a second time
+    const { permalink } = await this.fetch(
+      `https://${type}/${META_GRAPH_API_VERSION}/${postId}?fields=permalink&access_token=${
+        userToken || accessToken
+      }`
+    )
+      .then((res) => res.json())
+      .catch(() => ({
+        permalink: `https://www.instagram.com/${integration.profile}`,
+      }));
 
     return [
       {

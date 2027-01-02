@@ -117,6 +117,7 @@ describe('D-212 the files on the disk go to the bucket, and their addresses with
     expect(rows[0].text).toBe(`${base}/public/a1.png`);
     expect(rows[1].text).toContain(at('b2.mp4'));
     expect(lines.join('\n')).toMatch(/1 place belongs to a post that is not finished/);
+    expect(lines.join('\n')).toMatch(/Do not empty the disk/);
   });
 
   it('D-212 a file that is not on the disk keeps its address and is named', async () => {

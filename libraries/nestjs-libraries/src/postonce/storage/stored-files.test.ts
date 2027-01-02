@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -227,4 +227,81 @@ describe('D-176 a video cover can be found again when the account is deleted', (
     await service.saveFile('org1', 'a.jpg', `${SITE}/uploads${OTHERS}`);
     expect(create.mock.calls[1][0].data.deletedAt).toBeUndefined();
   }, 120000);
+});
+
+describe('D-213 after the move to the bucket the copies on the disk go too', () => {
+  const BUCKET = 'https://media.test';
+  let folder: string;
+  let StoredFilesService: any;
+  beforeAll(async () => {
+    ({ StoredFilesService } = await load('./stored-files.service'));
+  }, 120000);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** `rows`: the addresses each workspace names. */
+  const build = (rows: Record<string, string[]>) => {
+    folder = mkdtempSync(join(tmpdir(), 'erase-disk-'));
+    for (const [day, name] of [['25', 'aa.png'], ['26', 'bb.png'], ['26', 'cc.png']]) {
+      mkdirSync(join(folder, '2026/12', day), { recursive: true });
+      writeFileSync(join(folder, '2026/12', day, name), 'x');
+    }
+    vi.stubEnv('FRONTEND_URL', SITE);
+    vi.stubEnv('UPLOAD_DIRECTORY', folder);
+    const removed: string[] = [];
+    const named = async ({ organizationId: who }: { organizationId?: string | { not: string } }, among?: string[]) =>
+      Object.entries(rows)
+        .filter(([org]) => !who || (typeof who === 'string' ? org === who : org !== who.not))
+        .flatMap(([, paths]) => paths)
+        .filter((path) => !among || among.includes(path));
+    const service = new StoredFilesService({ named });
+    service._storage = {
+      isStoredUrl: (url: string) => url.startsWith(`${BUCKET}/`),
+      publicUrl: (name: string) => `${BUCKET}/${name}`,
+      isReachable: () => true,
+      removeFile: async (url: string) => void removed.push(url),
+    };
+    const left = () => readdirSync(join(folder, '2026/12/25')).concat(readdirSync(join(folder, '2026/12/26'))).sort();
+    const erase = async () => {
+      for (const path of await service.onlyOf('gone')) await service.remove(path);
+    };
+    return { service, removed, left, erase };
+  };
+
+  it('D-213 erasing removes the disk file of an old address and of a bucket address, and the bucket file of both', async () => {
+    const { removed, left, erase } = build({ gone: [`${SITE}/uploads/2026/12/25/aa.png`, `${BUCKET}/bb.png`], stays: [`${BUCKET}/dd.png`] });
+    await erase();
+    expect(left()).toEqual(['cc.png']);
+    expect(removed.sort()).toEqual([`${BUCKET}/aa.png`, `${BUCKET}/bb.png`]);
+    // again, as after an erasure that stopped halfway: what is gone is fine
+    await erase();
+    expect(left()).toEqual(['cc.png']);
+  });
+
+  it('D-213 a file another workspace shows by its other address stays in both places', async () => {
+    const { removed, left, erase } = build({ gone: [`${BUCKET}/bb.png`], stays: [`${SITE}/uploads/2026/12/26/bb.png`] });
+    await erase();
+    expect(left()).toEqual(['aa.png', 'bb.png', 'cc.png']);
+    expect(removed).toEqual([]);
+  });
+
+  it('D-213 a replaced picture goes from the disk as well', async () => {
+    const { service, removed, left } = build({});
+    await service.removeUnused([`${SITE}/uploads/2026/12/25/aa.png`]);
+    expect(left()).toEqual(['bb.png', 'cc.png']);
+    expect(removed).toEqual([`${BUCKET}/aa.png`]);
+  });
+
+  it('D-213 the worker, which has no such disk, does not erase; without a disk setting any machine can', () => {
+    const { service } = build({});
+    vi.stubEnv('FLY_PROCESS_GROUP', 'worker');
+    expect(service.isReachable()).toBe(false);
+    vi.stubEnv('UPLOAD_DIRECTORY', '');
+    expect(service.isReachable()).toBe(true);
+    vi.stubEnv('UPLOAD_DIRECTORY', '/uploads');
+    vi.stubEnv('FLY_PROCESS_GROUP', 'web');
+    expect(service.isReachable()).toBe(true);
+  });
 });

@@ -73,6 +73,7 @@ import { useShortlinkPreference } from '@gitroom/frontend/components/settings/sh
 import dayjs from 'dayjs';
 import { Button } from '@gitroom/react/form/button';
 import SafeImage from '@gitroom/react/helpers/safe.image';
+import { wentOut } from '@gitroom/frontend/components/postonce/schedule/schedule';
 import { useClickOutside } from '@mantine/hooks';
 import {
   MediaSettingsSection,
@@ -407,7 +408,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       // passed
       const published = existingPosts.filter(
         (p) =>
-          p.posts?.[0]?.state === 'PUBLISHED' ||
+          wentOut(p.posts?.[0]) ||
           (p.posts?.[0]?.state === 'QUEUE' &&
             dayjs().isAfter((channelDates[p.integration] || date).utc()))
       );

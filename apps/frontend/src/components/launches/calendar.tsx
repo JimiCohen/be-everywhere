@@ -61,6 +61,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { wentOut } from '@gitroom/frontend/components/postonce/schedule/schedule';
 import {
   fromUtc,
   newDayjs,
@@ -867,7 +868,7 @@ export const CalendarColumn: FC<{
       // Check if post is already published or queued in the past
       if (
         post &&
-        (post.state === 'PUBLISHED' ||
+        (wentOut(post) ||
           (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
       ) {
         const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(

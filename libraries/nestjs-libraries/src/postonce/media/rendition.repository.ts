@@ -100,7 +100,8 @@ export class RenditionRepository {
     // claim only if nobody changed the row since it was read
     const claimed = await this._rendition.model.rendition.updateMany({
       where: { id: found.id, organizationId, updatedAt: found.updatedAt },
-      data: running,
+      // what an interrupted build had set aside no longer counts
+      data: { ...running, ...(finished ? {} : { probe: Prisma.DbNull }) },
     });
     if (claimed.count === 0) throw new Error(BUSY);
     return { id: found.id, claimedAt, previous: finished };
@@ -130,6 +131,11 @@ export class RenditionRepository {
   /** Percent done (0 to 99) while the build runs; 100 is written only with the finished file. */
   progress(organizationId: string, claim: RenditionClaim, percent: number) {
     return this.write(organizationId, claim, { progress: Math.max(0, Math.min(99, Math.floor(percent))) });
+  }
+
+  /** Puts the size of a version on its row before it is stored, so builds that run at once count each other (D-213). For a version that was not finished before. */
+  reserve(organizationId: string, claim: RenditionClaim, probe: unknown) {
+    return this.write(organizationId, claim, { probe: json(probe) });
   }
 
   complete(
@@ -176,7 +182,7 @@ export class RenditionRepository {
       claim,
       claim.previous
         ? { status: 'completed', progress: 100, error: r.error }
-        : { status: 'failed', error: r.error, issues: json(r.issues), path: null, publicUrl: null },
+        : { status: 'failed', error: r.error, issues: json(r.issues), path: null, publicUrl: null, probe: Prisma.DbNull },
     );
   }
 

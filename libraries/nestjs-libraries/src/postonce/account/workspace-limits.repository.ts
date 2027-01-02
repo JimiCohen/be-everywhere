@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { versionBytes } from './workspace-limits';
 
 /** The counts the workspace caps compare against (D-193). Scoped by organization; no credential column is read. */
 @Injectable()
@@ -38,7 +39,7 @@ export class WorkspaceLimitsRepository {
       this._media.model.media.aggregate({ where: { organizationId }, _sum: { fileSize: true } }),
       this._rendition.model.rendition.findMany({ where: { organizationId }, select: { probe: true } }),
     ]);
-    const sizes = versions.map((v) => (v.probe as { info?: { bytes?: number } } | null)?.info?.bytes ?? 0);
+    const sizes = versions.map((v) => versionBytes(v.probe));
     return { bytes: (files._sum.fileSize ?? 0) + sizes.reduce((all, size) => all + size, 0), versions: versions.length };
   }
 

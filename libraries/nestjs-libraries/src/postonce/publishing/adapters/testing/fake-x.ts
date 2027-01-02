@@ -3,7 +3,7 @@
  * answers posts, media descriptions and the storage, in the shapes of docs.x.com (read 2026-12-30). Never imported by
  * production code.
  */
-import { FakePlatform } from './fake-platforms';
+import { FakePlatform, MEDIA_LINK } from './fake-platforms';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
@@ -79,7 +79,7 @@ export class FakeX {
       if (typeof next === 'object' && !next.made) return new Response(textOf(next.body), { status: next.status });
       this.tweets.push(body);
       // X ends the text of a post that has media with a link to that media
-      const made = this.platform.create(`${body.text}${body.media ? ' https://t.co/Media12345' : ''}`, this.clock());
+      const made = this.platform.create(`${body.text}${body.media ? ` ${MEDIA_LINK}` : ''}`, this.clock());
       if (next === 'drop') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
       if (typeof next === 'object') return new Response(textOf(next.body), { status: next.status });
       return json(201, { data: { id: made.id, text: body.text } });

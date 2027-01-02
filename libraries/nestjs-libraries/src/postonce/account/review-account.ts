@@ -38,6 +38,7 @@ export const makeReviewAccount = async (deps: ReviewAccountDeps): Promise<void> 
   const last = new Date(now.getTime() + REVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   deps.print(`Made. Workspace: ${id}. It is shut until the server has this setting; the date is its last day and can be earlier, not later:`);
   deps.print(`POSTONCE_REVIEW_WORKSPACE=${id};${REVIEW_PLATFORMS.join(',')};${last}`);
+  deps.print('The web and the worker machine both need it: set it as a Fly secret, which reaches both. With only the web, the reviewer can write a post and nothing sends it.');
   deps.print('Nobody knows its password. Choose one with the link from postonce:reset-link.');
   deps.print('After the review, erase the account: it holds the tokens of the accounts the reviewer connected.');
 };

@@ -37,6 +37,8 @@ export class TwitterApiXReader implements XReader {
       start_time: rfc3339(startTime),
       max_results: Math.min(100, Math.max(5, max)),
       exclude: 'replies,retweets',
+      // where each t.co address in the text leads
+      'tweet.fields': 'entities',
     });
   }
 

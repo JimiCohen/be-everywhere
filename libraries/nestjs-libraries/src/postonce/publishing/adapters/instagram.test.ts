@@ -501,3 +501,34 @@ describe('Instagram publisher, against a stand-in Instagram', () => {
     });
   });
 });
+
+describe('D-214 a comment from the Calendar is made once', () => {
+  const comment = async (platform: 'instagram' | 'threads', fails: 'publish' | 'link') => {
+    const made: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL, init: RequestInit = {}) => {
+      const path = new URL(String(input)).pathname;
+      const making = init.method === 'POST' && /\/(comments|threads_publish)$/.test(path);
+      if (making) made.push(path);
+      if (making && fails === 'publish') return Response.json({ error: { message: 'An unknown error occurred', code: 1 } }, { status: 500 });
+      if (String(input).includes('permalink')) return Response.json({ error: { message: 'Error validating access token', code: 190 } }, { status: 400 });
+      return Response.json({ id: 'c1', status: 'FINISHED' });
+    });
+    const file = `../../../integrations/social/${platform}.provider`;
+    const loaded = await import(/* @vite-ignore */ file);
+    const provider = new (platform === 'instagram' ? loaded.InstagramProvider : loaded.ThreadsProvider)();
+    const end = await provider.comment('1', 'post1', undefined, 'page___user', [{ id: 'p2', message: 'First!', settings: {}, media: [] }], { profile: 'owner.handle' }).catch((e: Error) => e);
+    return { made, end };
+  };
+
+  it('D-214 Instagram: a 500 after the comment was made brings no second comment', async () => {
+    const { made, end } = await comment('instagram', 'publish');
+    expect(made).toHaveLength(1);
+    expect(end.message).toMatch(/may be live/);
+  });
+
+  it.each(['instagram', 'threads'] as const)('D-214 %s: a comment that was made is done, also when its link cannot be read', async (platform) => {
+    const { made, end } = await comment(platform, 'link');
+    expect(made).toHaveLength(1);
+    expect(end).toEqual([expect.objectContaining({ id: 'p2', postId: 'c1', status: 'success', releaseURL: expect.stringContaining('owner.handle') })]);
+  });
+});

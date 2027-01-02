@@ -19,7 +19,7 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { TypedSearchAttributes } from '@temporalio/common';
+import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
 import {
   organizationId,
   postId as postIdSearchParam,
@@ -255,6 +255,11 @@ export class PostActivity {
     // dropped once all V108 executions have drained
     return withHeartbeat(() =>
       this.handleDisconnect(integration, async () => {
+        // PostOnce (D-194): as in postSocialBody
+        if (await this._suspension.isSuspended(integration.organizationId)) {
+          throw new Error('This workspace is suspended.');
+        }
+
         const getIntegration = this._integrationManager.getSocialIntegration(
           integration.providerIdentifier
         );
@@ -264,32 +269,52 @@ export class PostActivity {
           posts
         );
 
-        return getIntegration.comment(
-          integration.internalId,
-          postId,
-          lastPostId,
-          integration.token,
-          await Promise.all(
-            (newPosts || []).map(async (p) => ({
-              id: p.id,
-              message: stripHtmlValidation(
-                getIntegration.editor,
-                p.content,
-                true,
-                false,
-                !/<\/?[a-z][\s\S]*>/i.test(p.content),
-                getIntegration.mentionFormat
-              ),
-              settings: JSON.parse(p.settings || '{}'),
-              media: await this._postService.updateMedia(
-                p.id,
-                JSON.parse(p.image || '[]'),
-                getIntegration?.convertToJPEG || false
-              ),
-            }))
-          ),
-          integration
+        const mappedPosts = await Promise.all(
+          (newPosts || []).map(async (p) => ({
+            id: p.id,
+            message: stripHtmlValidation(
+              getIntegration.editor,
+              p.content,
+              true,
+              false,
+              !/<\/?[a-z][\s\S]*>/i.test(p.content),
+              getIntegration.mentionFormat
+            ),
+            settings: JSON.parse(p.settings || '{}'),
+            media: await this._postService.updateMedia(
+              p.id,
+              JSON.parse(p.image || '[]'),
+              getIntegration?.convertToJPEG || false
+            ),
+          }))
         );
+
+        try {
+          return await getIntegration.comment(
+            integration.internalId,
+            postId,
+            lastPostId,
+            integration.token,
+            mappedPosts,
+            integration
+          );
+        } catch (err) {
+          if (err instanceof ApplicationFailure) {
+            throw err;
+          }
+
+          // PostOnce (D-214): the connection dropped, or the answer could not
+          // be read. The workflows - frozen once on main - send the comment
+          // again after an error they do not know, so it is thrown as BadBody
+          throw new BadBody(
+            integration.providerIdentifier,
+            JSON.stringify({
+              code: (err as any)?.code || (err as any)?.cause?.code,
+            }),
+            Buffer.from('{}'),
+            'We could not tell whether the comment arrived. The comment may be live, so look there before you send it again.'
+          );
+        }
       })
     );
   }

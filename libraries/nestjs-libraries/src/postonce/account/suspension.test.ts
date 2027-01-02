@@ -136,10 +136,48 @@ describe('D-194 a suspended account’s scheduled post does not go out', () => {
       ['libraries/nestjs-libraries/src/database/prisma/automations/automation.repository.ts', 'getIntegrationsByInternalId('],
       ['libraries/nestjs-libraries/src/database/prisma/automations/automation.repository.ts', 'getActiveAutomationPlatforms('],
       ['libraries/nestjs-libraries/src/postonce/alerts/alerts.repository.ts', 'async listPending('],
+      ['libraries/nestjs-libraries/src/postonce/publishing/publishing.repository.ts', 'async listPreflightDue('],
     ]) {
       const source = read(file);
-      expect(source.slice(source.indexOf(method), source.indexOf(method) + 700), `${file} ${method}`).toMatch(/organization: (\{ suspendedAt: null \}|workspaceRuns\(process\.env\))/);
+      expect(source.slice(source.indexOf(method), source.indexOf(method) + 700), `${file} ${method}`).toMatch(/organization: workspaceRuns\(process\.env(, now)?\)/);
     }
+  });
+});
+
+describe('D-214 automatic replies that were queued before', () => {
+  const run = async (isSuspended: () => Promise<boolean>) => {
+    vi.stubEnv('AUTOMATIONS_VERIFY_TOKEN', 'made-up');
+    vi.stubEnv('AUTOMATIONS_WEBHOOKS_ONLY', '');
+    // Loaded by name: upstream files are outside the strict PostOnce type check
+    const [folder, helper] = ['../../database/prisma/automations/automation.service', '@gitroom/helpers/utils/automations.enabled'];
+    const { AutomationService } = await import(/* @vite-ignore */ folder);
+    expect((await import(/* @vite-ignore */ helper)).automationsEnabled()).toBe(true);
+    const updateRun = vi.fn(async (..._: unknown[]) => undefined);
+    const getIntegrationById = vi.fn(async () => null);
+    const service = Object.assign(Object.create(AutomationService.prototype), {
+      _automationRepository: { getRun: async () => ({ status: 'QUEUED', organizationId: 'org_1', integrationId: 'i1', automation: { activated: true, deletedAt: null } }), updateRun },
+      _integrationService: { getIntegrationById },
+      _suspension: { isSuspended: vi.fn(isSuspended) },
+    });
+    const end = await service.runAutomation('r1').catch((e: Error) => e);
+    vi.unstubAllEnvs();
+    return { end, updateRun, getIntegrationById, asked: service._suspension.isSuspended };
+  };
+
+  it('D-214 are not sent once the workspace is suspended or shut, and its channel is not even read', async () => {
+    const shut = await run(async () => true);
+    expect(shut.asked).toHaveBeenCalledWith('org_1');
+    expect(shut.updateRun).toHaveBeenCalledWith('r1', { status: 'SKIPPED', reason: 'The workspace is suspended' });
+    expect(shut.getIntegrationById).not.toHaveBeenCalled();
+    // an open one goes on
+    expect((await run(async () => false)).getIntegrationById).toHaveBeenCalled();
+  }, 120_000);
+
+  it('D-214 wait when that cannot be asked', async () => {
+    const away = await run(async () => Promise.reject(new Error('database away')));
+    expect(away.end).toBeInstanceOf(Error);
+    expect(away.updateRun).not.toHaveBeenCalled();
+    expect(away.getIntegrationById).not.toHaveBeenCalled();
   });
 });
 

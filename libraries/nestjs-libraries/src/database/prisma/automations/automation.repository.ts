@@ -1,5 +1,6 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
+import { workspaceRuns } from '@gitroom/nestjs-libraries/postonce/account/review-workspace';
 import { v4 as uuidv4 } from 'uuid';
 import { AutomationRunStatus } from '@prisma/client';
 
@@ -213,8 +214,8 @@ export class AutomationRepository {
         internalId,
         deletedAt: null,
         disabled: false,
-        // PostOnce (D-194)
-        organization: { suspendedAt: null },
+        // PostOnce (D-194, D-208)
+        organization: workspaceRuns(process.env),
         // a stale connection (another organization's, left without a token)
         // must not take the comments of the account from a working one
         refreshNeeded: false,
@@ -257,8 +258,8 @@ export class AutomationRepository {
       where: {
         activated: true,
         deletedAt: null,
-        // PostOnce (D-194)
-        organization: { suspendedAt: null },
+        // PostOnce (D-194, D-208)
+        organization: workspaceRuns(process.env),
         ...(cursor ? { id: { gt: cursor } } : {}),
       },
       select: {

@@ -31,6 +31,7 @@ import {
   AutomationWebhookRequest,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
+import { SuspensionService } from '@gitroom/nestjs-libraries/postonce/account/suspension.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { timer } from '@gitroom/helpers/utils/timer';
 import {
@@ -89,7 +90,8 @@ export class AutomationService {
     private _notificationService: NotificationService,
     private _organizationService: OrganizationService,
     private _subscriptionService: SubscriptionService,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _suspension: SuspensionService
   ) {}
 
   // the platforms that can run automations on this instance
@@ -1026,6 +1028,11 @@ export class AutomationService {
 
     if (!run.automation.activated || run.automation.deletedAt) {
       return skip('The automation was turned off');
+    }
+
+    // PostOnce (D-194, D-208): also a review workspace that is shut
+    if (await this._suspension.isSuspended(run.organizationId)) {
+      return skip('The workspace is suspended');
     }
 
     if (

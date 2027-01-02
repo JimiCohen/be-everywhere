@@ -55,8 +55,13 @@
     },
     {
       "url": "https://docs.x.com/x-api/users/get-posts",
-      "title": "Get Posts by user (PostOnce lookup after a crash, start_time and next_token)",
-      "read": "2026-12-16"
+      "title": "Get Posts by user (PostOnce lookup after a crash, start_time and next_token, entities.urls)",
+      "read": "2027-01-02"
+    },
+    {
+      "url": "https://docs.x.com/x-api/fundamentals/data-dictionary",
+      "title": "Data dictionary (entities.urls: url, expanded_url, media_key)",
+      "read": "2027-01-02"
     },
     {
       "url": "https://docs.x.com/x-api/media/quickstart/media-upload-chunked",

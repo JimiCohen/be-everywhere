@@ -94,7 +94,7 @@ describe('D-168 deleting an account erases it', () => {
       };
       const posts = { stopPostJobs: async (ids: string[]) => void order.push(`stop the jobs of ${ids.length} posts`) };
       const renewals = { stopRefreshWorkflow: async (id: string) => void order.push(`stop renewal ${id}`) };
-      const files = { onlyOf: async () => ['https://site.test/uploads/a.png'], ...over };
+      const files = { onlyOf: async () => ['https://site.test/uploads/a.png'], isReachable: () => true, remove: async (url: string) => void order.push(`file ${url}`), ...over };
       const channels = {
         changeActiveCron: async () => true,
         deleteChannel: async (_: string, id: string) =>
@@ -116,11 +116,7 @@ describe('D-168 deleting an account erases it', () => {
         },
       };
       const service = new AccountEraseService(repository, channels, posts, renewals, files, temporal);
-      service._storage = {
-        isReachable: () => true,
-        removeFile: vi.fn(async (url: string) => void order.push(`file ${url}`)),
-      };
-      return { service, order };
+      return { service, order, files };
     };
 
     it('D-168: waiting jobs are stopped, channels disconnected at the platform, files removed, rows last', async () => {
@@ -143,20 +139,9 @@ describe('D-168 deleting an account erases it', () => {
       ]);
     });
 
-    it('D-168: a file that is already gone is fine; one that is left keeps the rows, which alone know its name', async () => {
-      const { service, order } = build();
+    it('D-168: one that is left keeps the rows, which alone know its name', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      service._storage.removeFile = async () => {
-        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
-      };
-      await service.eraseWorkspace('org1');
-      expect(order.at(-1)).toBe('rows');
-      expect(error).not.toHaveBeenCalled();
-
-      order.length = 0;
-      service._storage.removeFile = async () => {
-        throw new Error('disk');
-      };
+      const { service, order } = build({ remove: async () => { throw new Error('disk'); } });
       await expect(service.eraseWorkspace('org1')).rejects.toThrow('1 files');
       expect(order).not.toContain('rows');
       expect(error).toHaveBeenCalledTimes(1);
@@ -164,13 +149,11 @@ describe('D-168 deleting an account erases it', () => {
     });
 
     it('D-176: on a machine that cannot see the files nothing is changed: their names are only in the rows', async () => {
-      const { service, order } = build();
-      service._storage.isReachable = () => false;
+      const { service, order } = build({ isReachable: () => false });
       await expect(service.eraseWorkspace('org1')).rejects.toThrow('Run this on the web machine');
       expect(order).toEqual([]);
       // a workspace that has no files is erased anywhere
-      const empty = build({ onlyOf: async () => [] });
-      empty.service._storage.isReachable = () => false;
+      const empty = build({ onlyOf: async () => [], isReachable: () => false });
       await empty.service.eraseWorkspace('org1');
       expect(empty.order.at(-1)).toBe('rows');
     });

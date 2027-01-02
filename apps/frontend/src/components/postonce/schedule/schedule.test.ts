@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
-import { resolve } from 'path';
+import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
+import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, wentOut, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
 
 const d = (over: Partial<Draft> = {}): Draft => ({ selected: true, caption: '', confirmations: [], locked: false, approvedHash: null, generated: null, ...over });
 
@@ -231,5 +231,22 @@ describe('D-163 the list of posts says where each one stands, without a reload',
     expect(listRefreshMs(undefined, NOW)).toBe(0);
     // one post about to go out is enough, whatever the others are
     expect(listRefreshMs([row({ state: 'verified' }), row({ dueAt: '2027-01-15T10:00:30.000Z' })], NOW)).toBe(5_000);
+  });
+});
+
+describe('D-214 a post whose comment failed is out', () => {
+  it('D-214 it reads as failed, and sending it again is sending it a second time', () => {
+    expect(wentOut({ state: 'ERROR', releaseId: '123' })).toBe(true);
+    expect(wentOut({ state: 'PUBLISHED', releaseId: null })).toBe(true);
+    expect(wentOut({ state: 'ERROR', releaseId: null })).toBe(false);
+    expect(wentOut({ state: 'QUEUE', releaseId: '123' })).toBe(false);
+    expect(wentOut(undefined)).toBe(false);
+  });
+
+  it('D-214 both places in the Calendar that warn before a second publication ask it', () => {
+    for (const file of ['launches/calendar.tsx', 'new-launch/manage.modal.tsx']) {
+      const source = readFileSync(join(__dirname, '../..', file), 'utf8');
+      expect(source, file).toMatch(/wentOut\(/);
+    }
   });
 });

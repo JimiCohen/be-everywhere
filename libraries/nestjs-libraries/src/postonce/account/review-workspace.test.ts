@@ -405,6 +405,7 @@ describe('D-208 the command', () => {
     expect(Object.keys(account).sort()).toEqual(['email', 'id']);
     const value = text.match(/POSTONCE_REVIEW_WORKSPACE=(\S+)/)![1];
     expect(openReview(account.id, env(value), NOW)?.platforms).toEqual(['facebook', 'instagram', 'threads']);
+    expect(text).toMatch(/web and the worker machine both need it/);
     expect(text).toContain('postonce:reset-link');
     expect(text.toLowerCase()).not.toContain('password is');
     expect(text).not.toMatch(/[—–]/);

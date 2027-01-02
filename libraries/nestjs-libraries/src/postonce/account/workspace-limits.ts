@@ -43,6 +43,12 @@ export const REVIEW_SHUT: WorkspaceLimits = { ...WORKSPACE_LIMITS, channels: 0, 
 
 type Env = Record<string, string | undefined>;
 
+/** The bytes a version takes, its cover included, as its row says (D-208, D-213). */
+export const versionBytes = (probe: unknown): number => {
+  const made = probe as { info?: { bytes?: number }; coverBytes?: number } | null | undefined;
+  return (made?.info?.bytes ?? 0) + (made?.coverBytes ?? 0);
+};
+
 /** The caps of this workspace, or null for the owner's, which has none. */
 export const limitsFor = (organizationId: string, env: Env): WorkspaceLimits | null => {
   if (isReviewWorkspace(organizationId)) return openReview(organizationId, env) ? REVIEW_LIMITS : REVIEW_SHUT;

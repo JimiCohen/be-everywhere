@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'fs';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { tmpdir } from 'os';
@@ -10,6 +10,7 @@ import { LocalStorage } from '@gitroom/nestjs-libraries/upload/local.storage';
 import { getMaxSize, maxSizeStream } from '@gitroom/nestjs-libraries/upload/custom.upload.validation';
 import { STORAGE_FULL } from '../account/workspace-limits';
 import { WorkspaceLimitsService } from '../account/workspace-limits.service';
+import { StoredFilesService } from '../storage/stored-files.service';
 import { getProfile } from '../profiles';
 import { strategyFor } from '../profiles/strategy';
 import type { Change, Issue } from '../validators/types';
@@ -70,6 +71,7 @@ export class RenditionService {
   constructor(
     private _repo: RenditionRepository,
     private _limits: WorkspaceLimitsService,
+    private _files: StoredFilesService,
   ) {}
 
   async build(organizationId: string, media: { id: string; path: string }, targets: RenditionTarget[], onProgress?: (fraction: number) => void) {
@@ -82,6 +84,7 @@ export class RenditionService {
         let claim: RenditionClaim | undefined;
         let reporter: ReturnType<RenditionService['progressWriter']> | undefined;
         const requestKey = requestKeyOf(t);
+        const stored: string[] = [];
         try {
           if (!profile) throw new Error(`No profile for ${t.platform}.`);
           const quota = await this._limits.roomForVersions(organizationId);
@@ -121,18 +124,27 @@ export class RenditionService {
           // opening checks and the cover run on the rendition itself, with this platform's rules
           const video = r.probe!.info.kind === 'video';
           const issues = [...r.issues, ...(video ? (await checkOpening(r.path!, r.probe!, strategy, t.overrides)).issues : [])];
-          if (room && r.probe!.info.bytes > room.bytes) throw new Error(STORAGE_FULL);
+          // D-213: everything that can fail comes before the first file is stored
+          const c = video ? await extractCover(r.path!, join(work, `cover-${i}.jpg`), t.coverAtSec, strategy) : undefined;
+          const made = { ...r.probe!, ...(c ? { coverBytes: statSync(c.path).size } : {}) };
+          if (room) {
+            // its size is on its row before the space is asked again, so of two builds at once both see both
+            await this._repo.reserve(organizationId, claim, made);
+            const left = await this._limits.roomForVersions(organizationId);
+            if (left && left.bytes < 0) throw new Error(STORAGE_FULL);
+          }
           const publicUrl = await this.store(r.path!, r.probe!.info.mime);
+          stored.push(publicUrl);
           let cover: { atSec: number; url: string } | undefined;
-          if (video) {
-            const c = await extractCover(r.path!, join(work, `cover-${i}.jpg`), t.coverAtSec, strategy);
+          if (c) {
             cover = { atSec: c.atSec, url: await this.store(c.path, 'image/jpeg') };
+            stored.push(cover.url);
           }
           await this._repo.complete(organizationId, claim, {
             requestKey,
             path: publicUrl,
             publicUrl,
-            probe: r.probe,
+            probe: made,
             changes: r.changes,
             issues,
             coverFrameSec: cover?.atSec,
@@ -145,6 +157,8 @@ export class RenditionService {
           results.push({ status: 'failed', changes: [], issues: [{ ruleId: 'AR-4.2', severity: 'block', message: error }] });
           await reporter?.settle();
           if (claim) await this._repo.fail(organizationId, claim, { error }).catch(() => undefined);
+          // only what no row names: a finished row whose answer was lost keeps its files
+          await this._files.removeUnused(stored);
         } finally {
           onProgress?.((i + 1) / targets.length);
         }
@@ -161,12 +175,17 @@ export class RenditionService {
    */
   async quoteCardToMedia(organizationId: string, text: string, platform: string, format: string) {
     const dir = mkdtempSync(join(tmpdir(), 'postonce-card-'));
+    const stored: string[] = [];
     try {
       const r = await quoteCard(text, platform, format, dir);
       if (r.status !== 'ready') return { ...r, media: undefined };
       const publicUrl = await this.store(r.path!, r.probe!.info.mime);
+      stored.push(publicUrl);
       const media = await this._repo.saveMedia(organizationId, publicUrl.split('/').pop()!, publicUrl);
       return { ...r, path: undefined, publicUrl, media };
+    } catch (e) {
+      await this._files.removeUnused(stored);
+      throw e;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -182,6 +201,7 @@ export class RenditionService {
     if (!mediaIds.length) return { status: 'needs_attention', changes: [], issues: [{ ruleId: 'AR-4.11', severity: 'block', message: 'A document needs at least one picture.' }] };
     const requestKey = createHash('sha1').update(JSON.stringify(['document', mediaIds])).digest('hex');
     const dir = mkdtempSync(join(tmpdir(), 'postonce-document-'));
+    const stored: string[] = [];
     let claim: RenditionClaim | undefined;
     try {
       const started = await this._repo.start(organizationId, { mediaId: mediaIds[0], platform, format, profileVersion: profile.profileVersion, part: 0, variant: `document:${requestKey}` }, { requestKey }, opts);
@@ -209,6 +229,7 @@ export class RenditionService {
         return r;
       }
       const publicUrl = await this.store(r.path!, 'application/pdf', 'pdf');
+      stored.push(publicUrl);
       await this._repo.complete(organizationId, claim, {
         requestKey,
         path: publicUrl,
@@ -222,6 +243,7 @@ export class RenditionService {
     } catch (e) {
       const error = (e as Error).message;
       if (claim) await this._repo.fail(organizationId, claim, { error }).catch(() => undefined);
+      await this._files.removeUnused(stored);
       return { status: 'failed', changes: [], issues: [{ ruleId: 'AR-4.11', severity: 'block', message: error }] };
     } finally {
       rmSync(dir, { recursive: true, force: true });

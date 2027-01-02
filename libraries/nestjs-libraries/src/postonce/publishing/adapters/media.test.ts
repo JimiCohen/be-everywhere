@@ -6,7 +6,7 @@ import { FakeClock, SchedulerHarness } from '../testing/harness';
 import { MemoryPublishingStore, newTarget } from '../testing/memory.store';
 import { linkedinChecks } from './linkedin.checks';
 import { FakeLinkedIn } from './testing/fake-linkedin';
-import { FakeXReader } from './testing/fake-platforms';
+import { FakeXReader, MEDIA_LINK } from './testing/fake-platforms';
 import { FakeX } from './testing/fake-x';
 import { UpstreamPublishAdapter, type PlatformChecks, type UpstreamGateway } from './upstream.adapter';
 import { xChecks } from './x.checks';
@@ -398,11 +398,62 @@ describe('D-205 X with pictures and video, against a stand-in X', () => {
     expect((await lookup).kind).toBe('not_found');
   });
 
+  it('D-214 the same words with another link and no picture are another post, also when ours has a picture', async () => {
+    const ask = async (live: string, ours: string, withoutEntities = false) => {
+      const fake = new FakeX();
+      fake.platform.create(live, DUE);
+      const reader = Object.assign(new FakeXReader(fake.platform), { withoutEntities });
+      const r = await xChecks(reader).lookup({ account: { internalId: '1', profile: 'o', token: 't' } as never, text: ours, since: DUE, files: ['a'] });
+      return r.kind === 'not_found' ? { kind: r.kind, certain: r.certain } : { kind: r.kind };
+    };
+    const unsure = { kind: 'not_found', certain: false };
+    expect(await ask('Trees in Kenya https://other.org/a', 'Trees in Kenya')).toEqual(unsure);
+    expect(await ask('Trees https://a.org https://b.org', 'Trees https://a.org')).toEqual(unsure);
+    expect(await ask(`Trees https://b.org ${MEDIA_LINK}`, 'Trees https://a.org')).toEqual(unsure);
+    // X did not say that the last link is the picture
+    expect(await ask(`Trees in Kenya ${MEDIA_LINK}`, 'Trees in Kenya', true)).toEqual(unsure);
+    expect(await ask(`Trees in Kenya ${MEDIA_LINK}`, 'Trees in Kenya')).toEqual({ kind: 'found' });
+    expect(await ask(`Trees https://a.org ${MEDIA_LINK}`, 'Trees https://a.org')).toEqual({ kind: 'found' });
+  });
+
   it('AR-2.13 a picture without words is never matched with another post', async () => {
     const fake = new FakeX();
-    fake.platform.create('https://t.co/Media12345', DUE);
+    fake.platform.create(MEDIA_LINK, DUE);
     const lookup = xChecks(new FakeXReader(fake.platform)).lookup({ account: { internalId: '1', profile: 'o', token: 't' } as never, text: '', since: DUE, files: ['a'] });
     expect(await lookup).toMatchObject({ kind: 'not_found', certain: false });
+  });
+});
+
+describe('D-214 an X article, whose draft and publication are each made once', () => {
+  const run = async (answers: { draft: number; publish?: number }) => {
+    const { XProvider } = await load('../../../integrations/social/x.provider');
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const step = String(input).endsWith('/publish') ? 'publish' : 'draft';
+      calls.push(step);
+      const status = answers[step] ?? 200;
+      return new Response(status === 200 ? JSON.stringify({ data: step === 'draft' ? { id: 'd1' } : { post_id: '77' } }) : '{}', { status });
+    });
+    const pending = { attempting: true, confirmed: true, message: '<p>Trees</p>', mediaIds: [], settings: { post_type: 'article', article_title: 'Trees', article_status: 'published' } };
+    const end = await new XProvider().finalizePost('oauth2:x-token-1', pending, { profile: 'owner' }).catch((e: Error) => e);
+    return { calls, end };
+  };
+
+  it.each([500, 503, 429])('D-214 a %s on the draft makes no second draft', async (status) => {
+    const { calls, end } = await run({ draft: status });
+    expect(calls).toEqual(['draft']);
+    expect(end).toBeInstanceOf(Error);
+  });
+
+  it.each([500, 503, 429])('D-214 a %s on publishing does not publish a second time', async (status) => {
+    const { calls, end } = await run({ draft: 200, publish: status });
+    expect(calls).toEqual(['draft', 'publish']);
+    expect(end).toBeInstanceOf(Error);
+    if (status >= 500) expect(end.message).toMatch(/may be live.*before you post again/);
+  });
+
+  it('D-214 when all goes well the article is there', async () => {
+    expect((await run({ draft: 200 })).end).toMatchObject({ status: 'completed', postId: '77' });
   });
 });
 

@@ -196,6 +196,10 @@ export const composeWords = (written: boolean | undefined) => ({
     : '',
 });
 
+/** A post of the Calendar that is out: also one that reads as failed because a comment under it failed (D-214). */
+export const wentOut = (post: { state?: string | null; releaseId?: string | null } | undefined): boolean =>
+  post?.state === 'PUBLISHED' || (post?.state === 'ERROR' && !!post.releaseId);
+
 export const STATE_LABELS: Record<string, string> = {
   draft: 'Not scheduled',
   scheduled: 'Scheduled',

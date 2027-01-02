@@ -113,6 +113,8 @@ export class PublishingRepository implements PublishingStore {
         state: { in: [...CLAIMABLE_STATES] },
         dueAt: { lte: new Date(now.getTime() + horizonMs) },
         ...(stage === 'day' ? { preflightDayAt: null } : { preflightFinalAt: null }),
+        // D-194, D-208: the check asks the platform with the channel's token
+        organization: workspaceRuns(process.env, now),
       },
       select: targetSelect,
       orderBy: { dueAt: 'asc' },

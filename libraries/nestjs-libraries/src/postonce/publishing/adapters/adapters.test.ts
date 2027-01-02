@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AdapterRegistry, type PublishRequest } from '../adapter';
 import { approvalHash, approvedContentOf } from '../approval';
 import { FakeClock, SchedulerHarness } from '../testing/harness';
@@ -228,6 +228,37 @@ describe('X checks (X)', () => {
     const r = await xChecks(reader).lookup(ctx('Tom & Jerry https://example.com/long/path', { profile: 'owner' }));
     expect(r).toMatchObject({ kind: 'found', externalId: '1', permalink: 'https://x.com/owner/status/1' });
     expect(reader.calls).toEqual(['timeline since 2027-01-15T07:58:00.000Z max 20']);
+  });
+
+  it('D-214 the same words with another link are another post: not ours, and a person looks before anything is sent again', async () => {
+    const at = new Date('2027-01-15T09:00:03Z');
+    const ask = async (live: string, ours: string, withoutEntities = false) => {
+      const p = new FakePlatform();
+      p.create(live, at);
+      const reader = Object.assign(new FakeXReader(p), { withoutEntities });
+      const r = await xChecks(reader).lookup(ctx(ours, { profile: 'owner' }));
+      return r.kind === 'not_found' ? { kind: r.kind, certain: r.certain } : { kind: r.kind };
+    };
+    const unsure = { kind: 'not_found', certain: false };
+    expect(await ask('New on the blog https://treegens.org/a', 'New on the blog https://treegens.org/b')).toEqual(unsure);
+    expect(await ask('Read https://treegens.org/a?id=1', 'Read https://treegens.org/a?id=2')).toEqual(unsure);
+    expect(await ask('One https://a.org two https://b.org', 'One https://b.org two https://a.org')).toEqual(unsure);
+    // X did not say where the link leads
+    expect(await ask('Read https://treegens.org/a', 'Read https://treegens.org/a', true)).toEqual(unsure);
+    // the same address, written another way
+    for (const [live, ours] of [['Visit treegens.org today', 'Visit treegens.org today'], ['Read http://Treegens.org/', 'Read https://treegens.org'], ['See https://treegens.org/a?b=1&c=2', 'See https://treegens.org/a?b=1&c=2']]) expect(await ask(live, ours)).toEqual({ kind: 'found' });
+  });
+
+  it('D-214 the real reader asks X where the links lead', async () => {
+    const { TwitterApi } = await import('twitter-api-v2');
+    const { TwitterApiXReader } = await import('./x.reader');
+    const get = vi.spyOn(Object.getPrototypeOf(new TwitterApi('t').v2), 'get').mockResolvedValue({ data: {} } as never);
+    try {
+      await new TwitterApiXReader().timeline(account({ token: 'oauth2:t' }), new Date(), 20);
+      expect(get.mock.calls[0][1]).toMatchObject({ 'tweet.fields': 'entities' });
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it('AR-2.13 no post since scheduling and no next page: certainly absent; with a next page: not certain', async () => {
