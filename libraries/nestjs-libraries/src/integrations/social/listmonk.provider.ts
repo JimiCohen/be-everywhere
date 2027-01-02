@@ -265,7 +265,7 @@ export class ListmonkProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    await this.fetch(body.url + `/api/campaigns/${campaignId}/status`, {
+    await this.fetchUnlessMade(body.url + `/api/campaigns/${campaignId}/status`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

@@ -165,7 +165,7 @@ export class KickProvider extends SocialAbstract implements SocialProvider {
 
     // Post chat message to Kick
     // Note: Kick chat doesn't support media attachments directly in messages
-    const response = await this.fetch('https://api.kick.com/public/v1/chat', {
+    const response = await this.fetchUnlessMade('https://api.kick.com/public/v1/chat', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -201,7 +201,7 @@ export class KickProvider extends SocialAbstract implements SocialProvider {
     const [commentPost] = postDetails;
 
     // Kick supports reply_to_message_id for replies
-    const response = await this.fetch('https://api.kick.com/public/v1/chat', {
+    const response = await this.fetchUnlessMade('https://api.kick.com/public/v1/chat', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,

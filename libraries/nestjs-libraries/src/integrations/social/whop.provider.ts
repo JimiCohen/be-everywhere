@@ -354,7 +354,7 @@ export class WhopProvider extends SocialAbstract implements SocialProvider {
     );
 
     const data = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         'https://api.whop.com/api/v1/forum_posts',
         {
           method: 'POST',
@@ -400,7 +400,7 @@ export class WhopProvider extends SocialAbstract implements SocialProvider {
     );
 
     const data = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         'https://api.whop.com/api/v1/forum_posts',
         {
           method: 'POST',

@@ -241,20 +241,22 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
         replyToMessageId
       );
     } catch (error: any) {
-      // A Telegram 400 is a permanent rejection of this request (caption too
-      // long, media Telegram could not download, ...): retrying it can never
-      // succeed, so surface it to the user instead.
+      // A Telegram 4xx is a rejection of this request (caption too long, media
+      // Telegram could not download, bot removed, too many requests, ...): it
+      // made nothing, so surface its words to the user.
       const body = error?.response?.body;
-      if (error?.code === 'ETELEGRAM' && body?.error_code === 400) {
+      if (error?.code === 'ETELEGRAM' && body?.error_code >= 400 && body.error_code < 500) {
         const description = (body.description || '').replace(
-          'Bad Request: ',
+          /^(Bad Request|Forbidden): /,
           ''
         );
         throw new BadBody(
           'telegram-error',
           JSON.stringify(body),
           Buffer.from(JSON.stringify(body)),
-          description === 'failed to get HTTP URL content'
+          error.partIsLive
+            ? `The first part of this post is live, look there before you post it again. Telegram rejected the rest: ${description}`
+            : description === 'failed to get HTTP URL content'
             ? 'Telegram could not download your media file, please check the file and try again'
             : `Telegram rejected the post: ${description}`
         );
@@ -328,15 +330,15 @@ export class TelegramProvider extends SocialAbstract implements SocialProvider {
           parse_mode: 'HTML',
         }));
 
-        const response = await telegramBot.sendMediaGroup(
-          accessToken,
-          mediaGroup as any[],
-          {
+        const response = await telegramBot
+          .sendMediaGroup(accessToken, mediaGroup as any[], {
             ...(replyToMessageId && i === 0
               ? { reply_to_message_id: replyToMessageId }
               : {}),
-          }
-        );
+          })
+          .catch((err) => {
+            throw Object.assign(err, { partIsLive: i > 0 });
+          });
         if (i === 0) {
           messageId = response[0].message_id;
         }

@@ -153,7 +153,7 @@ export class DevToProvider extends SocialAbstract implements SocialProvider {
   ): Promise<PostResponse[]> {
     const { settings } = postDetails?.[0] || { settings: {} };
     const { id: postId, url } = await (
-      await this.fetch(`https://dev.to/api/articles`, {
+      await this.fetchUnlessMade(`https://dev.to/api/articles`, {
         method: 'POST',
         body: JSON.stringify({
           article: {

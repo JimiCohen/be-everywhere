@@ -573,7 +573,9 @@ export abstract class SocialAbstract {
   protected async runStreamedUpload<T>(
     func: () => Promise<T>,
     identifier = '',
-    totalRetries = 0
+    totalRetries = 0,
+    // PostOnce (D-217): the upload is the post itself, see fetchUnlessMade
+    publishes = false
   ): Promise<T> {
     try {
       return await func();
@@ -590,6 +592,10 @@ export abstract class SocialAbstract {
         (typeof data === 'string' ? data : safeStringify(data || {})) || '{}';
       const handleError = this.handleErrors(json, status);
 
+      if (publishes && status >= 500) {
+        throw this.mayBeMade(identifier, json, '{}', status, handleError?.value);
+      }
+
       if (
         totalRetries <= 2 &&
         (status === 429 ||
@@ -599,7 +605,12 @@ export abstract class SocialAbstract {
           json.includes('Rate limit'))
       ) {
         await timer(5000);
-        return this.runStreamedUpload(func, identifier, totalRetries + 1);
+        return this.runStreamedUpload(
+          func,
+          identifier,
+          totalRetries + 1,
+          publishes
+        );
       }
 
       if (handleError?.type === 'disconnect') {
@@ -694,11 +705,12 @@ export abstract class SocialAbstract {
     totalRetries = 0,
     ignoreConcurrency = false,
     message = '',
-    // PostOnce: no repeats, see fetchOnce
-    once = false,
+    // PostOnce: no repeats, see fetchOnce. 'refused' repeats after a refusal
+    // only, see fetchUnlessMade
+    once: boolean | 'refused' = false,
     // PostOnce: the failure carries its HTTP status, see fetchPublish. A number is the server error
     // an earlier try got: it stays with the failure, whatever the repeat is answered
-    withStatus: boolean | number = once
+    withStatus: boolean | number = !!once
   ): Promise<Response> {
     // A platform that accepts the connection and then goes silent leaves the
     // activity with nothing logged until startToCloseTimeout. Record the call
@@ -728,7 +740,9 @@ export abstract class SocialAbstract {
       : undefined;
     const carried = status && status >= 500 ? status : withStatus;
 
-    if (totalRetries > 2) {
+    const repeats = !once || (once === 'refused' && request.status < 500);
+
+    if (totalRetries > 2 && repeats) {
       // Include the platform's actual response body so the failure is
       // diagnosable, instead of an empty '{}'.
       throw new BadBody(
@@ -743,7 +757,7 @@ export abstract class SocialAbstract {
     const handleError = this.handleErrors(json || '{}', request.status);
 
     if (
-      !once &&
+      repeats &&
       (request.status === 429 ||
         (request.status === 500 && !handleError) ||
         json.includes('rate_limit_exceeded') ||
@@ -762,7 +776,7 @@ export abstract class SocialAbstract {
       );
     }
 
-    if (!once && handleError?.type === 'retry') {
+    if (repeats && handleError?.type === 'retry') {
       await timer(5000);
       return this.fetch(
         url,
@@ -779,15 +793,12 @@ export abstract class SocialAbstract {
     // PostOnce (D-205): the platform can have made the post before it failed,
     // whatever else it says, a refused token included
     if (once && request.status >= 500) {
-      const said =
-        handleError?.value ||
-        `The platform had a problem (error ${request.status})`;
-      throw new BadBody(
+      throw this.mayBeMade(
         identifier,
         json,
         options.body!,
-        `${said.replace(/[.\s]+$/, '')}. The post may be live all the same, so look there before you post again.`,
-        request.status
+        request.status,
+        handleError?.value
       );
     }
 
@@ -824,11 +835,38 @@ export abstract class SocialAbstract {
     );
   }
 
+  private mayBeMade(
+    identifier: string,
+    json: string,
+    body: BodyInit,
+    status: number,
+    value?: string
+  ) {
+    const said = value || `The platform had a problem (error ${status})`;
+    return new BadBody(
+      identifier,
+      json,
+      body,
+      `${said.replace(/[.\s]+$/, '')}. The post may be live all the same, so look there before you post again.`,
+      status
+    );
+  }
+
   // PostOnce (D-203, D-205): the call that publishes a post. `fetch` sends a call again
   // after a 500 or a rate limit, and a platform can answer 500 after it made the post:
   // that would be a second post. The error is read the same way, only the repeat is left out.
   protected fetchOnce(url: string, options: RequestInit, identifier: string) {
     return this.fetch(url, options, identifier, 0, false, '', true);
+  }
+
+  // PostOnce (D-217): the call that publishes on a platform that posts in one step. As fetchOnce,
+  // but a refusal, such as a rate limit, is still tried again: nothing was made.
+  protected fetchUnlessMade(
+    url: string,
+    options: RequestInit,
+    identifier = ''
+  ) {
+    return this.fetch(url, options, identifier, 0, false, '', 'refused');
   }
 
   // PostOnce (D-205): a publishing call the platform lets repeat (Meta publishes a container once).

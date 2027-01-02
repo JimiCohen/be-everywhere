@@ -4,7 +4,10 @@ import {
   PostResponse,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -106,30 +109,39 @@ export class MediumProvider extends SocialAbstract implements SocialProvider {
     integration: Integration
   ): Promise<PostResponse[]> {
     const { settings } = postDetails?.[0] || { settings: {} };
-    const { data } = await (
-      await fetch(
-        settings?.publication
-          ? `https://api.medium.com/v1/publications/${settings?.publication}/posts`
-          : `https://api.medium.com/v1/users/${id}/posts`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            title: settings.title,
-            contentFormat: 'markdown',
-            content: postDetails?.[0].message,
-            ...(settings.canonical ? { canonicalUrl: settings.canonical } : {}),
-            ...(settings?.tags?.length
-              ? { tags: settings?.tags?.map((p: any) => p.value) }
-              : {}),
-            publishStatus: settings?.publication ? 'draft' : 'public',
-          }),
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      )
-    ).json();
+    const response = await fetch(
+      settings?.publication
+        ? `https://api.medium.com/v1/publications/${settings?.publication}/posts`
+        : `https://api.medium.com/v1/users/${id}/posts`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: settings.title,
+          contentFormat: 'markdown',
+          content: postDetails?.[0].message,
+          ...(settings.canonical ? { canonicalUrl: settings.canonical } : {}),
+          ...(settings?.tags?.length
+            ? { tags: settings?.tags?.map((p: any) => p.value) }
+            : {}),
+          publishStatus: settings?.publication ? 'draft' : 'public',
+        }),
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+    const { data, errors } = await response.json();
+    // a server error can come after the post was made, a refusal cannot
+    if (response.status >= 400 && response.status < 500) {
+      throw new BadBody(
+        this.identifier,
+        JSON.stringify({ errors }),
+        '{}',
+        errors?.[0]?.message ||
+          `Medium rejected the post with status ${response.status}`
+      );
+    }
 
     return [
       {

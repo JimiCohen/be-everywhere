@@ -581,7 +581,7 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
     payload: { content: TumblrContentBlock[]; [key: string]: any }
   ) {
     return (await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `${TUMBLR_API_URL}/blog/${encodeURIComponent(blogName)}/posts`,
         {
           method: 'POST',
@@ -648,7 +648,7 @@ export class TumblrProvider extends SocialAbstract implements SocialProvider {
       }
 
       return response as TumblrCreatePostResponse;
-    }, this.identifier);
+    }, this.identifier, 0, true);
   }
 
   private async createContentBlocks(post: PostDetails<TumblrDto>) {

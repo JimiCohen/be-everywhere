@@ -303,7 +303,7 @@ export class SkoolProvider extends SocialAbstract implements SocialProvider {
     );
 
     const { id: postId, name } = await (
-      await this.fetch('https://api2.skool.com/posts?follow=true', {
+      await this.fetchUnlessMade('https://api2.skool.com/posts?follow=true', {
         method: 'POST',
         headers: {
           Cookie: `auth_token=${auth_token}; client_id=${client_id}`,
@@ -353,7 +353,7 @@ export class SkoolProvider extends SocialAbstract implements SocialProvider {
     );
 
     const { id: postIdFinal, name } = await (
-      await this.fetch('https://api2.skool.com/posts?follow=true', {
+      await this.fetchUnlessMade('https://api2.skool.com/posts?follow=true', {
         method: 'POST',
         headers: {
           Cookie: `auth_token=${auth_token}; client_id=${client_id}`,

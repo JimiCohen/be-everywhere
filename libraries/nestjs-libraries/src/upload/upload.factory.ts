@@ -12,21 +12,45 @@ import {
 import { SlideshowJob, SlideshowResult } from './slideshow.processor.interface';
 
 export class UploadFactory {
+  // PostOnce (D-215): Cloudflare's bucket, or the one at STORAGE_ENDPOINT, which
+  // speaks the same protocol. `fly storage create` sets its key and name itself,
+  // under these names, so nobody has to copy them.
+  static bucket() {
+    if (process.env.STORAGE_ENDPOINT) {
+      return {
+        endpoint: process.env.STORAGE_ENDPOINT,
+        accessKey: process.env.AWS_ACCESS_KEY_ID!,
+        secretKey: process.env.AWS_SECRET_ACCESS_KEY!,
+        region: 'auto',
+        name: process.env.BUCKET_NAME!,
+      };
+    }
+    return {
+      endpoint: `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      accessKey: process.env.CLOUDFLARE_ACCESS_KEY!,
+      secretKey: process.env.CLOUDFLARE_SECRET_ACCESS_KEY!,
+      region: process.env.CLOUDFLARE_REGION!,
+      name: process.env.CLOUDFLARE_BUCKETNAME!,
+    };
+  }
+
   static createStorage(): IUploadProvider {
     const storageProvider = process.env.STORAGE_PROVIDER || 'local';
 
     switch (storageProvider) {
       case 'local':
         return new LocalStorage(process.env.UPLOAD_DIRECTORY!);
-      case 'cloudflare':
+      case 'cloudflare': {
+        const bucket = UploadFactory.bucket();
         return new CloudflareStorage(
-          process.env.CLOUDFLARE_ACCOUNT_ID!,
-          process.env.CLOUDFLARE_ACCESS_KEY!,
-          process.env.CLOUDFLARE_SECRET_ACCESS_KEY!,
-          process.env.CLOUDFLARE_REGION!,
-          process.env.CLOUDFLARE_BUCKETNAME!,
+          bucket.endpoint,
+          bucket.accessKey,
+          bucket.secretKey,
+          bucket.region,
+          bucket.name,
           process.env.CLOUDFLARE_BUCKET_URL!
         );
+      }
       default:
         throw new Error(`Invalid storage type ${storageProvider}`);
     }

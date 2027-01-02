@@ -36,6 +36,7 @@ export class TiktokBusinessProvider
   extends SocialAbstract
   implements SocialProvider
 {
+  publishesInPending = true; // PostOnce (D-217)
   identifier = 'tiktok-business';
   requiredEnv = () => ['TIKTOK_BUSINESS_CLIENT_ID', 'TIKTOK_BUSINESS_CLIENT_SECRET'];
   name = 'TikTok';
@@ -723,7 +724,7 @@ export class TiktokBusinessProvider
       : this.buildVideoBody(id, firstPost);
 
     const publish = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `${this.baseUrl}${
           isPhoto ? '/business/photo/publish/' : '/business/video/publish/'
         }`,

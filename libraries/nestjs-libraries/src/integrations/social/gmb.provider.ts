@@ -521,7 +521,7 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     }
 
     // Create the local post
-    const response = await this.fetch(
+    const response = await this.fetchUnlessMade(
       `https://mybusiness.googleapis.com/v4/${id}/localPosts`,
       {
         method: 'POST',

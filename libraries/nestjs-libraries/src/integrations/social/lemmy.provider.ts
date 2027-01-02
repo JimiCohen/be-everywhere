@@ -268,7 +268,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
 
     for (const lemmy of firstPost.settings.subreddit) {
       const { post_view } = await (
-        await this.fetch(service + '/api/v3/post', {
+        await this.fetchUnlessMade(service + '/api/v3/post', {
           // @ts-ignore - undici-only option; blocks SSRF to internal IPs
           dispatcher: getSsrfSafeDispatcher(),
           body: JSON.stringify({
@@ -331,7 +331,7 @@ export class LemmyProvider extends SocialAbstract implements SocialProvider {
 
     for (const singlePostId of postIds) {
       const { comment_view } = await (
-        await this.fetch(service + '/api/v3/comment', {
+        await this.fetchUnlessMade(service + '/api/v3/comment', {
           // @ts-ignore - undici-only option; blocks SSRF to internal IPs
           dispatcher: getSsrfSafeDispatcher(),
           body: JSON.stringify({

@@ -196,7 +196,7 @@ export class DribbbleProvider extends SocialAbstract implements SocialProvider {
       );
     } catch (err: any) {
       const status = err?.response?.status;
-      if (status >= 400 && status < 500 && status !== 429) {
+      if (status >= 400 && status < 500) {
         throw new BadBody(
           this.identifier,
           JSON.stringify(err?.response?.data ?? {}),

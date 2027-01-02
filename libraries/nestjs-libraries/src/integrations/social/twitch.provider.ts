@@ -179,7 +179,7 @@ export class TwitchProvider extends SocialAbstract implements SocialProvider {
       body.reply_parent_message_id = replyToMessageId;
     }
 
-    const response = await this.fetch(
+    const response = await this.fetchUnlessMade(
       'https://api.twitch.tv/helix/chat/messages',
       {
         method: 'POST',

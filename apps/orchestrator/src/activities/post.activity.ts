@@ -96,6 +96,9 @@ function reanchorInterval(post: any) {
   return { ...post, publishDate: new Date(next) };
 }
 
+// PostOnce (D-217): see withHeartbeat
+const PUBLISHES = true;
+
 @Injectable()
 @Activity()
 export class PostActivity {
@@ -289,33 +292,21 @@ export class PostActivity {
           }))
         );
 
-        try {
-          return await getIntegration.comment(
-            integration.internalId,
-            postId,
-            lastPostId,
-            integration.token,
-            mappedPosts,
-            integration
-          );
-        } catch (err) {
-          if (err instanceof ApplicationFailure) {
-            throw err;
-          }
-
-          // PostOnce (D-214): the connection dropped, or the answer could not
-          // be read. The workflows - frozen once on main - send the comment
-          // again after an error they do not know, so it is thrown as BadBody
-          throw new BadBody(
-            integration.providerIdentifier,
-            JSON.stringify({
-              code: (err as any)?.code || (err as any)?.cause?.code,
-            }),
-            Buffer.from('{}'),
-            'We could not tell whether the comment arrived. The comment may be live, so look there before you send it again.'
-          );
-        }
-      })
+        return this.neverTwice(
+          integration,
+          'We could not tell whether the comment arrived. The comment may be live, so look there before you send it again.',
+          () =>
+            getIntegration.comment(
+              integration.internalId,
+              postId,
+              lastPostId,
+              integration.token,
+              mappedPosts,
+              integration
+            )
+        );
+      }),
+      PUBLISHES
     );
   }
 
@@ -469,8 +460,35 @@ export class PostActivity {
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
         this.postSocialBody(integration, posts, allowPending)
-      )
+      ),
+      PUBLISHES
     );
+  }
+
+  // PostOnce (D-214, D-216): the connection dropped, or the answer could not
+  // be read. The workflows - frozen once on main - send it again after an error
+  // they do not know, so it is thrown as BadBody
+  private async neverTwice<T>(
+    integration: Integration,
+    message: string,
+    send: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await send();
+    } catch (err) {
+      if (err instanceof ApplicationFailure) {
+        throw err;
+      }
+
+      throw new BadBody(
+        integration.providerIdentifier,
+        JSON.stringify({
+          code: (err as any)?.code || (err as any)?.cause?.code,
+        }),
+        Buffer.from('{}'),
+        message
+      );
+    }
   }
 
   private async postSocialBody(
@@ -531,19 +549,21 @@ export class PostActivity {
     );
 
     setHeartbeatDetails(`${integration.providerIdentifier}: publish`);
+    const pending = allowPending && !!getIntegration.postPending;
+    const send = () =>
+      getIntegration[pending ? 'postPending' : 'post']!(
+        integration.internalId,
+        integration.token,
+        mappedPosts,
+        integration
+      );
     const postNow =
-      allowPending && getIntegration.postPending
-        ? await getIntegration.postPending(
-            integration.internalId,
-            integration.token,
-            mappedPosts,
-            integration
-          )
-        : await getIntegration.post(
-            integration.internalId,
-            integration.token,
-            mappedPosts,
-            integration
+      pending && !getIntegration.publishesInPending
+        ? await send()
+        : await this.neverTwice(
+            integration,
+            'We could not tell whether the post arrived. The post may be live, so look there before you post it again.',
+            send
           );
 
     // The post is already published at this point: the streak is best-effort,
@@ -596,7 +616,8 @@ export class PostActivity {
         this.refreshAndRepeat(integration, (current) =>
           getIntegration.finalizePost(current.token, pendingData, current)
         )
-      )
+      ),
+      PUBLISHES
     );
   }
 

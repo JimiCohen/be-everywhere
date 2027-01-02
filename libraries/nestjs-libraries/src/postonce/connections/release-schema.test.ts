@@ -53,6 +53,24 @@ describe('D-212 a release that switches the bucket on needs all of its settings'
     for (const url of ['https://media.example.test/', 'http://media.example.test', 'https://pub-1.r2.dev']) expect(release({ ...bucket, CLOUDFLARE_BUCKET_URL: url }).said, url).toMatch(/REFUSED\. CLOUDFLARE_BUCKET_URL must/);
   });
 
+  it('D-215 with the storage address of Fly it asks for the settings Fly makes, and not for those of Cloudflare', () => {
+    const fly = { STORAGE_PROVIDER: 'cloudflare', STORAGE_ENDPOINT: 'https://fly.storage.tigris.dev', AWS_ACCESS_KEY_ID: 'made-up', AWS_SECRET_ACCESS_KEY: 'made-up', BUCKET_NAME: 'made-up', CLOUDFLARE_BUCKET_URL: 'https://media.example.test' };
+    expect(release(fly).said).toBe('');
+    expect(release(fly).failed).toMatch(/DATABASE_URL/);
+    expect(release({ ...fly, BUCKET_NAME: '', CLOUDFLARE_BUCKET_URL: '' }).said).toMatch(/Missing: BUCKET_NAME CLOUDFLARE_BUCKET_URL\. Set them/);
+    expect(release({ ...bucket, CLOUDFLARE_BUCKET_URL: 'https://media.example.test', STORAGE_ENDPOINT: 'https://fly.storage.tigris.dev' }).said).toMatch(/Missing: AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY BUCKET_NAME\./);
+  });
+
+  it('D-215 a storage company that the privacy page does not name stops it', () => {
+    for (const address of ['https://s3.example.test', 'http://fly.storage.tigris.dev', 'https://fly.storage.tigris.dev/', 'https://t3.storage.dev.example.test']) {
+      expect(release({ ...bucket, STORAGE_ENDPOINT: address }).said, address).toMatch(/REFUSED\. STORAGE_ENDPOINT/);
+    }
+  });
+
+  it('D-215 while files stay on the disk, none of it is asked for', () => {
+    expect(release({ STORAGE_PROVIDER: 'local', AWS_ACCESS_KEY_ID: 'made-up', BUCKET_NAME: 'made-up' }).said).toBe('');
+  });
+
   it('D-212 with all of them it goes on to the database, which this run does not have', () => {
     const run = release(bucket);
     expect(run.said).toBe('');

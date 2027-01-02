@@ -227,6 +227,9 @@ export interface SocialProvider
   // PostOnce (D-206): the platform asks the person to choose who sees a post on
   // a screen of its own rules, which only Schedule has
   onlyInSchedule?: boolean;
+  // PostOnce (D-217): postPending already makes the post, or hands over all the
+  // platform needs to make it, so it is never run again when its answer is lost
+  publishesInPending?: boolean;
   refreshWait?: boolean;
   // A token rejected by finalizePost means its mutation did not run (it makes
   // one mutating call): the post activity then refreshes the token and repeats

@@ -274,7 +274,7 @@ export class VkProvider extends SocialAbstract implements SocialProvider {
     }
 
     const all = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `https://api.vk.ru/method/wall.post?v=5.251&access_token=${accessToken}&client_id=${process.env.VK_ID}`,
         {
           method: 'POST',
@@ -320,7 +320,7 @@ export class VkProvider extends SocialAbstract implements SocialProvider {
     }
 
     const all = await (
-      await this.fetch(
+      await this.fetchUnlessMade(
         `https://api.vk.ru/method/wall.createComment?v=5.251&access_token=${accessToken}&client_id=${process.env.VK_ID}`,
         {
           method: 'POST',

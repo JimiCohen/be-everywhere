@@ -45,22 +45,24 @@ function normalizeExtension(filename: string): string | null {
   return multipartExtToMime()[ext] ? ext : null;
 }
 
-const {
-  CLOUDFLARE_ACCOUNT_ID,
-  CLOUDFLARE_ACCESS_KEY,
-  CLOUDFLARE_SECRET_ACCESS_KEY,
-  CLOUDFLARE_BUCKETNAME,
-  CLOUDFLARE_BUCKET_URL,
-} = process.env;
+const { CLOUDFLARE_BUCKET_URL } = process.env;
+const bucket = UploadFactory.bucket();
+const CLOUDFLARE_BUCKETNAME = bucket.name;
 
 const R2 = new S3Client({
   region: 'auto',
-  endpoint: `https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  endpoint: bucket.endpoint,
   credentials: {
-    accessKeyId: CLOUDFLARE_ACCESS_KEY!,
-    secretAccessKey: CLOUDFLARE_SECRET_ACCESS_KEY!,
+    accessKeyId: bucket.accessKey,
+    secretAccessKey: bucket.secretKey,
   },
+  requestChecksumCalculation: 'WHEN_REQUIRED',
 });
+
+// PostOnce (D-217): the error of the storage names the bucket and its server
+const STORAGE_FAILED = {
+  message: 'The storage did not take the file. Please try again.',
+};
 
 // Function to generate a random string
 function generateRandomString() {
@@ -170,7 +172,7 @@ export async function prepareUploadParts(req: Request, res: Response) {
       response.presignedUrls[part.number] = url;
     } catch (err) {
       console.log('Error', err);
-      return res.status(500).json(err);
+      return res.status(500).json(STORAGE_FAILED);
     }
   }
 
@@ -192,7 +194,7 @@ export async function listParts(req: Request, res: Response) {
     return res.status(200).json(response['Parts']);
   } catch (err) {
     console.log('Error', err);
-    return res.status(500).json(err);
+    return res.status(500).json(STORAGE_FAILED);
   }
 }
 
@@ -250,14 +252,13 @@ export async function completeMultipartUpload(req: Request, res: Response) {
         .json({ message: 'File contents do not match declared type.' });
     }
 
+    // PostOnce (D-215): the name we sent, because not every bucket gives it back
     response.Location =
-      process.env.CLOUDFLARE_BUCKET_URL +
-      '/' +
-      response?.Location?.split('/').at(-1);
+      process.env.CLOUDFLARE_BUCKET_URL + '/' + key.split('/').at(-1);
     return response;
   } catch (err) {
     console.log('Error', err);
-    return res.status(500).json(err);
+    return res.status(500).json(STORAGE_FAILED);
   }
 }
 
@@ -276,7 +277,7 @@ export async function abortMultipartUpload(req: Request, res: Response) {
     return res.status(200).json(response);
   } catch (err) {
     console.log('Error', err);
-    return res.status(500).json(err);
+    return res.status(500).json(STORAGE_FAILED);
   }
 }
 

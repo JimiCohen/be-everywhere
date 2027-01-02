@@ -36,6 +36,7 @@ import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorato
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
   identifier = 'tiktok';
   onlyInSchedule = true; // PostOnce (D-206)
+  publishesInPending = true; // PostOnce (D-217)
   requiredEnv = () => ['TIKTOK_CLIENT_ID', 'TIKTOK_CLIENT_SECRET'];
   name = 'Tiktok';
   isBetweenSteps = false;
@@ -986,24 +987,26 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       ? undefined
       : await this.mediaSize(videoPath, 'tiktok-error-upload');
 
+    const url = `https://open.tiktokapis.com/v2/post/publish${this.postingMethod(
+      this.contentPostingMethod(firstPost),
+      isPhoto
+    )}`;
+    const options = {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        ...this.buildTikokPostInfoBody(firstPost),
+        ...this.buildTikokSourceInfoBody(firstPost, videoSize),
+      }),
+    };
+    // PostOnce (D-217): pictures go out with this call, for a video it only opens the upload
     const init = await (
-      await this.fetch(
-        `https://open.tiktokapis.com/v2/post/publish${this.postingMethod(
-          this.contentPostingMethod(firstPost),
-          isPhoto
-        )}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json; charset=UTF-8',
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({
-            ...this.buildTikokPostInfoBody(firstPost),
-            ...this.buildTikokSourceInfoBody(firstPost, videoSize),
-          }),
-        }
-      )
+      isPhoto
+        ? await this.fetchUnlessMade(url, options)
+        : await this.fetch(url, options)
     ).json();
     const { publish_id, upload_url } = init?.data || {};
 

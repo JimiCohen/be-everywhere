@@ -46,7 +46,18 @@ fi
 # of its settings are there. The address goes in front of every file name.
 if [ "${STORAGE_PROVIDER:-local}" = "cloudflare" ]; then
   BUCKET_MISSING=""
-  for KEY in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ACCESS_KEY CLOUDFLARE_SECRET_ACCESS_KEY CLOUDFLARE_BUCKETNAME CLOUDFLARE_BUCKET_URL CLOUDFLARE_REGION; do
+  # D-215: another address than Cloudflare's goes with the names that
+  # `fly storage create` gives its secrets. Only a company that the privacy
+  # page names for it (postonce/legal/privacy.content.tsx).
+  case "${STORAGE_ENDPOINT:-}" in
+    "") BUCKET_KEYS="CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_ACCESS_KEY CLOUDFLARE_SECRET_ACCESS_KEY CLOUDFLARE_BUCKETNAME CLOUDFLARE_BUCKET_URL CLOUDFLARE_REGION" ;;
+    https://fly.storage.tigris.dev|https://t3.storage.dev) BUCKET_KEYS="AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY BUCKET_NAME CLOUDFLARE_BUCKET_URL" ;;
+    *)
+      echo "Release: REFUSED. STORAGE_ENDPOINT is not an address this site knows. Use https://fly.storage.tigris.dev, or unset it for Cloudflare."
+      exit 1
+      ;;
+  esac
+  for KEY in $BUCKET_KEYS; do
     eval "VALUE=\${$KEY:-}"
     if [ -z "$VALUE" ]; then BUCKET_MISSING="$BUCKET_MISSING $KEY"; fi
   done

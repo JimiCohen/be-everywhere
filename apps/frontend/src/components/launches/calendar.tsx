@@ -61,7 +61,10 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import copy from 'copy-to-clipboard';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
-import { wentOut } from '@gitroom/frontend/components/postonce/schedule/schedule';
+import {
+  mayBeOut,
+  wentOut,
+} from '@gitroom/frontend/components/postonce/schedule/schedule';
 import {
   fromUtc,
   newDayjs,
@@ -869,6 +872,7 @@ export const CalendarColumn: FC<{
       if (
         post &&
         (wentOut(post) ||
+          mayBeOut(post) ||
           (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
       ) {
         const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
@@ -878,10 +882,15 @@ export const CalendarColumn: FC<{
               children: (
                 <div className="flex flex-col">
                   <div className="text-[20px] mb-[20px]">
-                    {t(
-                      'post_already_published_republish_warning',
-                      'This post was already published. Republishing will publish it again to'
-                    )}{' '}
+                    {mayBeOut(post)
+                      ? t(
+                          'post_may_be_live_warning',
+                          'This post is marked as failed, but it may be live. Look there before you post it again to'
+                        )
+                      : t(
+                          'post_already_published_republish_warning',
+                          'This post was already published. Republishing will publish it again to'
+                        )}{' '}
                     {post.integration?.name}{' '}
                     {t('republish_at', 'at')} {getDate.format('DD/MM/YYYY HH:mm')}.
                     {(!!item.interval || !!post.intervalInDays) && (

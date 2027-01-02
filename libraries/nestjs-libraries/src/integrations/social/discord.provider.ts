@@ -188,7 +188,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
       );
 
       return data;
-    }, this.identifier);
+    }, this.identifier, 0, true);
   }
 
   private async assertChannelInGuild(guildId: string, channel: string) {

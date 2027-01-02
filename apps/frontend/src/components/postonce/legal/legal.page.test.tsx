@@ -135,6 +135,16 @@ describe('D-167 the privacy page says what the app and its settings do today', (
     expect(privacy()).toMatch(/Cloudflare, to store your files/);
     expect(privacy()).not.toMatch(/your files are stored there/);
     expect(privacy()).toMatch(/hosting company and Cloudflare, which stores/);
+    expect(privacy()).not.toMatch(/tigris/i);
+    // D-215: the storage company of Fly, named only while the files go there
+    vi.stubEnv('STORAGE_ENDPOINT', 'https://fly.storage.tigris.dev');
+    expect(privacy()).toMatch(/Tigris, to store your files/);
+    expect(privacy()).toMatch(/before we moved them to Tigris/);
+    expect(privacy()).toMatch(/hosting company and Tigris, which stores/);
+    expect(privacy()).not.toMatch(/cloudflare/i);
+    expect(renderToStaticMarkup(<PrivacyContent />)).toContain('href="https://www.tigrisdata.com/docs/legal/privacy-policy/"');
+    vi.stubEnv('STORAGE_PROVIDER', 'local');
+    expect(privacy()).not.toMatch(/tigris|cloudflare/i);
     vi.unstubAllEnvs();
     expect(fly).toContain('primary_region = "iad"');
     expect(privacy()).toMatch(/Fly\.io servers in the United States \(Virginia\)/);

@@ -362,7 +362,7 @@ export class WordpressProvider
       .filter((tag) => !isNaN(tag));
 
     const submit = await (
-      await this.fetch(`${body.domain}/wp-json/wp/v2/${type}`, {
+      await this.fetchUnlessMade(`${body.domain}/wp-json/wp/v2/${type}`, {
         headers: {
           Authorization: `Basic ${auth}`,
           'Content-Type': 'application/json',

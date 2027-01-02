@@ -41,7 +41,7 @@ class CloudflareStorage implements IUploadProvider {
   private _client: S3Client;
 
   constructor(
-    accountID: string,
+    endpoint: string,
     accessKey: string,
     secretKey: string,
     private region: string,
@@ -49,7 +49,7 @@ class CloudflareStorage implements IUploadProvider {
     private _uploadUrl: string
   ) {
     this._client = new S3Client({
-      endpoint: `https://${accountID}.r2.cloudflarestorage.com`,
+      endpoint,
       region,
       credentials: {
         accessKeyId: accessKey,

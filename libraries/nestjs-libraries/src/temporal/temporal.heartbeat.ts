@@ -42,7 +42,13 @@ export const setHeartbeatDetails = (details: string) => {
   }
 };
 
-export const withHeartbeat = async <T>(fn: () => Promise<T>): Promise<T> => {
+export const withHeartbeat = async <T>(
+  fn: () => Promise<T>,
+  // PostOnce (D-217): the workflow reads "no heartbeat at all" as "never
+  // started" and posts again, so an activity that publishes sends one before
+  // it does anything. The others wait for the first tick, to save the call
+  now = false
+): Promise<T> => {
   // Mark the activity as entered before anything can block. If a timed-out
   // activity carries no details at all, it never got this far - meaning the
   // task was dispatched to the worker and the function was never invoked,
@@ -50,6 +56,9 @@ export const withHeartbeat = async <T>(fn: () => Promise<T>): Promise<T> => {
   try {
     const ctx = Context.current() as any;
     setHeartbeatDetails(`${ctx.info?.activityType || 'activity'}: entered`);
+    if (now) {
+      ctx.heartbeat(readDetails(ctx));
+    }
   } catch (err) {
     /**empty**/
   }

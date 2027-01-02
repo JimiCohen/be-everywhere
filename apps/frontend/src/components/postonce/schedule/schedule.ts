@@ -200,6 +200,10 @@ export const composeWords = (written: boolean | undefined) => ({
 export const wentOut = (post: { state?: string | null; releaseId?: string | null } | undefined): boolean =>
   post?.state === 'PUBLISHED' || (post?.state === 'ERROR' && !!post.releaseId);
 
+/** A failed post of the Calendar without an ID of the platform: nothing proves that it is out, and nothing that it is not (D-216). */
+export const mayBeOut = (post: { state?: string | null; releaseId?: string | null } | undefined): boolean =>
+  post?.state === 'ERROR' && !post.releaseId;
+
 export const STATE_LABELS: Record<string, string> = {
   draft: 'Not scheduled',
   scheduled: 'Scheduled',

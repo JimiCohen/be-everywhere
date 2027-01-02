@@ -1,8 +1,18 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Context } from '@temporalio/activity';
 import { PostActivity } from '@gitroom/orchestrator/activities/post.activity';
 import { BadBody, RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { DiscordProvider } from '@gitroom/nestjs-libraries/integrations/social/discord.provider';
+import { FacebookProvider } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
+import { TiktokBusinessProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.business.provider';
+import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
+import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { withHeartbeat } from '@gitroom/nestjs-libraries/temporal/temporal.heartbeat';
+import { LemmyProvider } from '@gitroom/nestjs-libraries/integrations/social/lemmy.provider';
+import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
+import TelegramBot from 'node-telegram-bot-api';
 
 /**
  * D-080 (AR-2.3): PostOnce writes an upstream `Post` row for every target it publishes. Upstream's
@@ -12,6 +22,7 @@ import { BadBody, RefreshToken } from '@gitroom/nestjs-libraries/integrations/so
  * a PostOnce row as absent.
  */
 
+const PREPARE_ONLY = ['bluesky', 'instagram', 'instagram-standalone', 'linkedin', 'linkedin-page', 'mastodon', 'pinterest', 'reddit', 'threads', 'x', 'youtube'];
 const OWNED = 'post_owned_by_postonce';
 const row = (id: string) => ({ id, state: 'QUEUE', deletedAt: null, parentPostId: null, intervalInDays: null, publishDate: new Date() });
 
@@ -138,5 +149,143 @@ describe('D-214 a comment of the Calendar is not sent again when nobody knows wh
 
   it('D-214 a comment that goes well gives its answer', async () => {
     expect(await commenting({}).end).toEqual([{ id: 'c1' }]);
+  });
+});
+
+/** The same for the post itself, on a platform that posts in one step: the workflow would repeat it up to five times. */
+describe('D-216 a post of the Calendar is not sent again when nobody knows whether it arrived', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const posting = (provider: unknown, over: { settings?: unknown; media?: unknown[]; allowPending?: boolean; prepare?: () => Promise<unknown> } = {}) => {
+    const a = new PostActivity(
+      { updateTags: over.prepare ?? (async (_org: string, posts: unknown) => posts), updateMedia: async () => over.media ?? [] } as never,
+      null as never,
+      { getSocialIntegration: () => provider } as never,
+      { decryptTokens: async (integration: unknown) => integration } as never,
+      null as never,
+      null as never,
+      null as never,
+      { client: { getRawClient: () => ({ workflow: { start: async () => undefined } }) } } as never,
+      null as never,
+      { isSuspended: async () => false } as never
+    );
+    const channel = { organizationId: 'org', internalId: 'i', token: 'secret-token', providerIdentifier: 'one-step' };
+    const posts = [{ id: 'p1', content: 'A post', settings: JSON.stringify(over.settings ?? {}), image: '[]' }];
+    return (over.allowPending === false ? a.postSocial(channel as never, posts as never) : a.postSocialPending(channel as never, posts as never)).catch((err) => err);
+  };
+  const dropped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+  const unsure = { type: 'bad_body', message: expect.stringMatching(/The post may be live, so look there/) };
+
+  it('D-216 Telegram: a message, and a second group of pictures after the first went out', async () => {
+    const lost = Object.assign(new Error('EFATAL: Error: socket hang up'), { code: 'EFATAL' });
+    const message = vi.spyOn(TelegramBot.prototype, 'sendMessage').mockRejectedValue(lost);
+    const end = await posting(new TelegramProvider());
+    expect(end).toMatchObject(unsure);
+    expect(JSON.stringify(end)).not.toContain('secret-token');
+    expect(message).toHaveBeenCalledTimes(1);
+
+    const group = vi.spyOn(TelegramBot.prototype, 'sendMediaGroup').mockResolvedValueOnce([{ message_id: 1 }] as never).mockRejectedValueOnce(lost);
+    expect(await posting(new TelegramProvider(), { media: Array.from({ length: 11 }, (_, i) => ({ id: `${i}`, path: `https://files.example/${i}.png` })) })).toMatchObject(unsure);
+    expect(group).toHaveBeenCalledTimes(2);
+    message.mockRestore();
+    group.mockRestore();
+  });
+
+  it('D-216 Discord', async () => {
+    const post = vi.fn(() => Promise.reject(Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })));
+    const provider = Object.assign(new DiscordProvider(), { assertChannelInGuild: async () => undefined, getSsrfSafeAxios: () => ({ post }) });
+    expect(await posting(provider, { settings: { channel: 'c' } })).toMatchObject(unsure);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-216 Lemmy: the post is in the first community and the connection drops at the second', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ post_view: { post: { id: 1 } } }))).mockRejectedValueOnce(dropped);
+    vi.stubGlobal('fetch', fetch);
+    const provider = Object.assign(new LemmyProvider(), { getJwtAndService: async () => ({ jwt: 'j', service: 'https://lemmy.example' }) });
+    expect(await posting(provider, { settings: { subreddit: [{ value: { id: '1', title: 'a' } }, { value: { id: '2', title: 'a' } }] } })).toMatchObject(unsure);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('D-216 also for the workflows from before the posting in steps, which call `post` of every platform', async () => {
+    const provider = { editor: 'normal', post: () => Promise.reject(dropped), postPending: async () => [] };
+    expect(await posting(provider, { allowPending: false })).toMatchObject(unsure);
+  });
+
+  it('D-216 a refusal, a login to renew, and trouble before the platform stay as they are', async () => {
+    for (const err of [new BadBody('one-step', '{}', '{}', 'Too long'), new RefreshToken('one-step', '{}', '{}', 'Expired')]) {
+      expect(await posting({ editor: 'normal', post: () => Promise.reject(err) })).toBe(err);
+    }
+    const away = new Error('database away');
+    const post = vi.fn();
+    expect(await posting({ editor: 'normal', post }, { prepare: () => Promise.reject(away) })).toBe(away);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('D-216 a platform that posts in steps is left to its own memory, and a post that goes well gives its answer', async () => {
+    expect(await posting({ editor: 'normal', postPending: () => Promise.reject(dropped) })).toBe(dropped);
+    expect(await posting({ editor: 'normal', post: async () => [{ id: 'p1' }] })).toEqual([{ id: 'p1' }]);
+  });
+
+  it('D-217 a platform whose first step already publishes is not asked twice either', async () => {
+    expect(await posting({ editor: 'normal', publishesInPending: true, postPending: () => Promise.reject(dropped) })).toMatchObject(unsure);
+  });
+
+  it.each([
+    ['a text', /\/feed\?/, []],
+    ['a video', /\/videos\?/, [{ id: 'm', path: 'https://files.example/a.mp4' }]],
+  ])('D-217 Facebook: the connection drops on %s', async (_what, publishing, media) => {
+    const fetch = vi.fn().mockRejectedValue(dropped);
+    vi.stubGlobal('fetch', fetch);
+    expect(await posting(new FacebookProvider(), { media })).toMatchObject(unsure);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([expect.stringMatching(publishing)]);
+  });
+
+  it('D-217 TikTok for business: the connection drops on the video', async () => {
+    const fetch = vi.fn().mockRejectedValue(dropped);
+    vi.stubGlobal('fetch', fetch);
+    expect(await posting(new TiktokBusinessProvider(), { media: [{ id: 'm', path: 'https://files.example/a.mp4' }] })).toMatchObject(unsure);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-217 TikTok: the connection drops when the pictures are handed over', async () => {
+    const fetch = vi.fn().mockRejectedValue(dropped);
+    vi.stubGlobal('fetch', fetch);
+    expect(await posting(new TiktokProvider(), { media: [{ id: 'm', path: 'https://files.example/a.jpg' }] })).toMatchObject(unsure);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-217 which platforms publish in their first step is written down for each one', () => {
+    const inSteps = (socialIntegrationList as { identifier: string; postPending?: unknown; publishesInPending?: boolean }[]).filter((p) => p.postPending);
+    expect(inSteps.filter((p) => p.publishesInPending).map((p) => p.identifier).sort()).toEqual(['facebook', 'tiktok', 'tiktok-business']);
+    // read line by line: these only upload or prepare there, the post is made in finalizePost
+    expect(inSteps.filter((p) => !p.publishesInPending).map((p) => p.identifier).sort()).toEqual(PREPARE_ONLY);
+  });
+});
+
+describe('D-217 a worker that dies right after it began is not read as one that never began', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('D-217 the activities that publish say so on entry, the others stay as they were', async () => {
+    const heartbeat = vi.fn();
+    vi.spyOn(Context, 'current').mockReturnValue({ info: { activityType: 'postSocialPending' }, heartbeat } as never);
+    const seen: number[] = [];
+    await withHeartbeat(async () => seen.push(heartbeat.mock.calls.length));
+    await withHeartbeat(async () => seen.push(heartbeat.mock.calls.length), true);
+    expect(seen).toEqual([0, 1]);
+    // without details the workflow would still think that it never began
+    expect(heartbeat).toHaveBeenCalledWith('postSocialPending: entered');
+  });
+
+  it('D-217 a heartbeat that fails does not fail the post', async () => {
+    vi.spyOn(Context, 'current').mockImplementation(() => {
+      throw new Error('not in an activity');
+    });
+    expect(await withHeartbeat(async () => 'posted', true)).toBe('posted');
+  });
+
+  it('D-217 the post, its comments and the last step all do', () => {
+    const source = readFileSync(join(__dirname, '../../../../../apps/orchestrator/src/activities/post.activity.ts'), 'utf8');
+    expect(source.match(/withHeartbeat\(/g)).toHaveLength(3);
+    expect(source.match(/PUBLISHES\s*\)/g)).toHaveLength(3);
   });
 });

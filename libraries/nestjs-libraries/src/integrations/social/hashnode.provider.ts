@@ -206,7 +206,7 @@ export class HashnodeProvider extends SocialAbstract implements SocialProvider {
     );
 
     const { data, errors } = await (
-      await this.fetch('https://gql-beta.hashnode.com', {
+      await this.fetchUnlessMade('https://gql-beta.hashnode.com', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

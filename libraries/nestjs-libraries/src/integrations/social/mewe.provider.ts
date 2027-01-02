@@ -6,7 +6,10 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
-import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  SocialAbstract,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import dayjs from 'dayjs';
 import { Integration } from '@prisma/client';
 import { MeweDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/mewe.dto';
@@ -55,7 +58,7 @@ export class MeweProvider extends SocialAbstract implements SocialProvider {
     if (body.indexOf('Enhance Your Calm') > -1 || body.indexOf('420') > -1) {
       return {
         type: 'retry' as const,
-        value: 'Rate limited, retrying...',
+        value: 'MeWe stopped the post because of its rate limit, please try again later',
       };
     }
 
@@ -279,9 +282,15 @@ export class MeweProvider extends SocialAbstract implements SocialProvider {
 
     if (!postResponse.ok) {
       const errorText = await postResponse.text();
-      const handleError = this.handleErrors(errorText);
-      if (handleError) {
-        throw new Error(handleError.value);
+      // a server error can come after the post was made, a refusal cannot
+      if (postResponse.status < 500) {
+        throw new BadBody(
+          this.identifier,
+          errorText,
+          '{}',
+          this.handleErrors(errorText)?.value ||
+            `MeWe rejected the post with status ${postResponse.status}`
+        );
       }
       throw new Error('Failed to create MeWe post');
     }

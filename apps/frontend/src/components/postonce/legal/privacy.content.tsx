@@ -12,7 +12,13 @@ import {
 // Change it when the code or a setting changes: a new tracker, processor,
 // storage place or data type needs a line. What each platform asks this page
 // to say is listed in D-167.
-const inBucket = () => process.env.STORAGE_PROVIDER === 'cloudflare';
+// The release step takes no storage address but these two (D-215).
+const bucket = () => {
+  if (process.env.STORAGE_PROVIDER !== 'cloudflare') return null;
+  return process.env.STORAGE_ENDPOINT
+    ? { name: 'Tigris', policy: 'https://www.tigrisdata.com/docs/legal/privacy-policy/' }
+    : { name: 'Cloudflare', policy: 'https://www.cloudflare.com/privacypolicy/' };
+};
 
 export const PrivacyContent: FC = () => (
   <LegalPage title="Privacy Policy">
@@ -104,16 +110,16 @@ export const PrivacyContent: FC = () => (
         <li>
           <strong>Our hosting company.</strong> {BRAND.name} runs on Fly.io
           servers in the United States (Virginia). {' '}
-          {inBucket()
-            ? 'Your data is stored there, wherever you live, and so are copies of files uploaded before we moved them to Cloudflare.'
+          {bucket()
+            ? `Your data is stored there, wherever you live, and so are copies of files uploaded before we moved them to ${bucket()?.name}.`
             : 'Your data and your files are stored there, wherever you live.'}
         </li>
-        {inBucket() ? (
+        {bucket() ? (
           <li>
-            <strong>Cloudflare, to store your files.</strong> The pictures and
+            <strong>{bucket()?.name}, to store your files.</strong> The pictures and
             videos you upload, the versions we make of them for each platform
             and the profile pictures of your channels are stored with{' '}
-            <LegalLink href="https://www.cloudflare.com/privacypolicy/">Cloudflare</LegalLink>
+            <LegalLink href={bucket()?.policy}>{bucket()?.name}</LegalLink>
             , which may keep them in another country than yours.
           </li>
         ) : null}
@@ -157,7 +163,7 @@ export const PrivacyContent: FC = () => (
         encrypted, with your Google account ID, the channel&apos;s ID, name,
         handle and picture, and the link of each video we published. We keep
         statistics for up to an hour. We share none of it with anyone except our
-        hosting company{inBucket() ? ' and Cloudflare, which stores the pictures and videos' : ''}.
+        hosting company{bucket() ? ` and ${bucket()?.name}, which stores the pictures and videos` : ''}.
       </p>
       <p>
         {BRAND.name}&apos;s use and transfer of information received from Google

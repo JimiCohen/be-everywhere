@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
-import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, wentOut, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
+import { adaptRequest, approvedNow, buildRequest, canCancel, cancelConfirm, collaboratorWords, composeWords, defaultLocalTime, foldPreview, formatUsd, invitationsToAsk, listRefreshMs, mayBeOut, rowNote, stateLabel, textOnlyNote, totalUsd, variantStatusLabel, wentOut, withCaption, withSettings, type Draft, type ScheduledItem, type SchedulePlan } from './schedule';
 
 const d = (over: Partial<Draft> = {}): Draft => ({ selected: true, caption: '', confirmations: [], locked: false, approvedHash: null, generated: null, ...over });
 
@@ -248,5 +248,29 @@ describe('D-214 a post whose comment failed is out', () => {
       const source = readFileSync(join(__dirname, '../..', file), 'utf8');
       expect(source, file).toMatch(/wentOut\(/);
     }
+  });
+});
+
+describe('D-216 a failed post of the Calendar asks before it is sent again', () => {
+  it('D-216 a failed post without an ID of the platform may be out: nobody knows', () => {
+    expect(mayBeOut({ state: 'ERROR', releaseId: null })).toBe(true);
+    // this one is out for sure, which has its own words
+    expect(mayBeOut({ state: 'ERROR', releaseId: '123' })).toBe(false);
+    for (const state of ['PUBLISHED', 'QUEUE', 'DRAFT']) expect(mayBeOut({ state, releaseId: null })).toBe(false);
+    expect(mayBeOut(undefined)).toBe(false);
+  });
+
+  it('D-216 dragging and saving both ask, in words that do not say it was published', () => {
+    for (const file of ['launches/calendar.tsx', 'new-launch/manage.modal.tsx']) {
+      const source = readFileSync(join(__dirname, '../..', file), 'utf8');
+      expect(source, file).toMatch(/mayBeOut\(/);
+      expect(source, file).toContain('This post is marked as failed, but it may be live. Look there before you post it again to');
+    }
+  });
+
+  it('D-217 the list of channels says so when nothing is ticked and nothing waits', () => {
+    const source = readFileSync(join(__dirname, '../..', 'new-launch/manage.modal.tsx'), 'utf8');
+    expect(source).toMatch(/!!noneTicked && !ids\.length/);
+    expect(source).toMatch(/type === 'draft' \|\|\s*existingPosts\.some\(\(p\) => asItIs\(p\) === 'schedule'\)\s*\? undefined\s*: t\('nothing_will_be_posted', 'Nothing will be posted\.'\)/);
   });
 });

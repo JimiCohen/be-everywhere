@@ -173,9 +173,6 @@ export class SlackProvider extends SocialAbstract implements SocialProvider {
     ) {
       throw new RefreshToken(this.identifier, json, Buffer.from('{}'), message);
     }
-    if (all.error === 'ratelimited') {
-      throw new Error(message);
-    }
     throw new BadBody(this.identifier, json, Buffer.from('{}'), message);
   }
 

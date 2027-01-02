@@ -73,7 +73,10 @@ import { useShortlinkPreference } from '@gitroom/frontend/components/settings/sh
 import dayjs from 'dayjs';
 import { Button } from '@gitroom/react/form/button';
 import SafeImage from '@gitroom/react/helpers/safe.image';
-import { wentOut } from '@gitroom/frontend/components/postonce/schedule/schedule';
+import {
+  mayBeOut,
+  wentOut,
+} from '@gitroom/frontend/components/postonce/schedule/schedule';
 import { useClickOutside } from '@mantine/hooks';
 import {
   MediaSettingsSection,
@@ -413,6 +416,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             dayjs().isAfter((channelDates[p.integration] || date).utc()))
       );
 
+      // the channels that failed and may be live all the same
+      const unsure = existingPosts.filter((p) => mayBeOut(p.posts?.[0]));
+
       // the save that leaves a channel in its state
       const asItIs = (p: (typeof existingPosts)[number]) =>
         p.posts?.[0]?.state === 'DRAFT'
@@ -436,6 +442,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           const out = published.includes(p) && !waiting(p);
           // a channel that went out goes out again
           const again = type !== 'draft' && out;
+          // a failed channel that is saved as anything but a draft is sent again
+          const maybe = type !== 'draft' && unsure.includes(p);
           // a channel whose date already passed goes out right away
           const late = type === 'schedule' && !out && passed(p);
           // a published channel stays published on a draft
@@ -455,15 +463,25 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               : {}),
             locked,
             // a channel that would go out right away starts ticked only when
-            // it failed, or is the draft in view
+            // it is the draft in view, one that may be live never does
             checked:
               same ||
               (!out &&
-                (!late ||
-                  state === 'ERROR' ||
-                  (state === 'DRAFT' && p === channel))),
+                !maybe &&
+                (!late || (state === 'DRAFT' && p === channel))),
             effect:
-              again && type === 'schedule' && state === 'PUBLISHED' && passed(p)
+              maybe
+                ? {
+                    ticked: t(
+                      'channel_may_be_live_ticked',
+                      'will be posted again, and it may be live already'
+                    ),
+                    unticked: t(
+                      'channel_may_be_live_unticked',
+                      'may be live, look there before you tick it'
+                    ),
+                  }
+                : again && type === 'schedule' && state === 'PUBLISHED' && passed(p)
                 ? {
                     ticked: t(
                       'channel_will_post_again_now',
@@ -556,6 +574,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     </>
                   }
                   channels={rows}
+                  noneTicked={
+                    // a channel that waits for its date still goes out
+                    type === 'draft' ||
+                    existingPosts.some((p) => asItIs(p) === 'schedule')
+                      ? undefined
+                      : t('nothing_will_be_posted', 'Nothing will be posted.')
+                  }
                   confirmLabel={(ids) => {
                     // the ticked channels the save moves to another state
                     const moving = existingPosts.filter(
@@ -609,7 +634,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       }
 
       // the single channel that would go out again, or right away
-      const republishing = existingData.siblings?.length ? [] : published;
+      const republishing = existingData.siblings?.length
+        ? []
+        : [...published, ...unsure];
 
       if ((type === 'now' || type === 'schedule') && republishing.length) {
         // the post still waits for its saved date, only the editor's date passed
@@ -642,10 +669,15 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )
                   ) : (
                     <>
-                      {t(
-                        'post_already_published_republish_warning',
-                        'This post was already published. Republishing will publish it again to'
-                      )}{' '}
+                      {unsure.length
+                        ? t(
+                            'post_may_be_live_warning',
+                            'This post is marked as failed, but it may be live. Look there before you post it again to'
+                          )
+                        : t(
+                            'post_already_published_republish_warning',
+                            'This post was already published. Republishing will publish it again to'
+                          )}{' '}
                       {channels}.
                     </>
                   )}
@@ -1582,9 +1614,17 @@ const ChannelsChecklist: FC<{
     locked?: boolean;
   }[];
   needsChannel?: boolean;
+  noneTicked?: string;
   confirmLabel: (ids: string[]) => string;
   onConfirm: (ids: string[]) => void;
-}> = ({ description, channels, needsChannel, confirmLabel, onConfirm }) => {
+}> = ({
+  description,
+  channels,
+  needsChannel,
+  noneTicked,
+  confirmLabel,
+  onConfirm,
+}) => {
   const t = useT();
   const [ids, setIds] = useState(
     channels.filter((p) => p.checked).map((p) => p.id)
@@ -1657,6 +1697,9 @@ const ChannelsChecklist: FC<{
           </div>
         ))}
       </div>
+      {!!noneTicked && !ids.length && (
+        <div className="mb-[10px] text-[14px]">{noneTicked}</div>
+      )}
       <Button
         type="button"
         disabled={needsChannel && !ids.length}

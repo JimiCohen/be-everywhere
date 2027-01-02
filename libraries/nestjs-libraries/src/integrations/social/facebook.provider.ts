@@ -69,6 +69,7 @@ const AI_VIDEO_WAIT = 7 * 60 * 1000;
   ].join(' ')
 )
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
+  publishesInPending = true; // PostOnce (D-217)
   identifier = 'facebook';
   requiredEnv = () => ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'];
   name = 'Facebook Page';
